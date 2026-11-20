@@ -16,7 +16,6 @@ export const SYNC_DB = 'not.sync'
 /** The `kv` entries that are part of a vault (the rest of `kv` is private to this browser). */
 export const SYNCED_KV = ['settings', 'templates', 'tags', 'srs', 'reviewlog', 'savedSearches', 'tasksInbox', 'preferences', 'workspace'] as const
 const KINDS: [string, string][] = [['container', 'containers'], ['source', 'sources'], ['property', 'properties'], ['view', 'views'], ['relation', 'relations'], ['edge', 'edges'], ['template', 'templates'], ['workflow', 'workflows'], ['comment', 'comments'], ['principal', 'principals'], ['grant', 'grants'], ['event', 'events'], ['allocator', 'allocators']]
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const TRASH_KEEP_MS = 7 * 24 * 3600 * 1000
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error) })
@@ -31,7 +30,8 @@ export function encodeRecordId(id: string): string {
 const dirOf = (kind: string) => KINDS.find(([k]) => k === kind)?.[1]
 const kindOf = (dir: string) => KINDS.find(([, d]) => d === dir)?.[0]
 
-interface StateRow { id: string; blob: Uint8Array; proj: string; mtime: number }
+/** `pending`: the state is saved but the page in `not.db` is not yet rewritten from it (two databases cannot share a transaction). */
+interface StateRow { id: string; blob: Uint8Array; proj: string; mtime: number; pending?: boolean }
 
 export function openSyncDb(): Promise<IDBDatabase> {
   return new Promise((ok, bad) => {
@@ -67,7 +67,7 @@ export interface IdbStoreOptions {
   /** `not.db` of the app (`db()` in src/db.ts) */
   main: () => Promise<IDBDatabase>
   sync: () => Promise<IDBDatabase>
-  core: Core & { page_state_from_page(id: string, page: string): Uint8Array; page_state_project(blob: Uint8Array): string; page_state_ingest(blob: Uint8Array, from: string, to: string): Uint8Array }
+  core: Core & { page_state_migrate(id: string, page: string): [Uint8Array, string] | undefined; page_state_project(blob: Uint8Array): string; page_state_ingest(blob: Uint8Array, from: string, to: string): Uint8Array }
   /** told what changed in the app's data, so open screens reload (documents and databases publish on BroadcastChannels) */
   notify?: (what: { pages: boolean; kv: string[]; records: { kind: string; id: string }[] }) => void
   now?: () => number
@@ -85,34 +85,61 @@ export class IdbSyncStore implements SyncStore {
   async prepare() {
     const { core } = this.o
     const main = await this.o.main(), sync = await this.o.sync()
-    const pages = (await req(main.transaction('pages').objectStore('pages').getAll())) as { id: string; database?: unknown }[]
     const states = new Map(((await req(sync.transaction('states').objectStore('states').getAll())) as StateRow[]).map(s => [s.id, s]))
+
+    // a state whose page was not rewritten yet (the tab closed between the two databases): finish that first, from the state
+    for (const row of states.values()) {
+      if (!row.pending) continue
+      const tx = main.transaction('pages', 'readwrite')
+      tx.objectStore('pages').put(JSON.parse(row.proj))
+      await done(tx)
+      row.pending = false
+      const stx = sync.transaction('states', 'readwrite')
+      stx.objectStore('states').put(row)
+      await done(stx)
+    }
+    // read the pages only now: the repair above may have just written some
+    const pages = (await req(main.transaction('pages').objectStore('pages').getAll())) as { id: string }[]
     const out: StateRow[] = []
+    const rewrite: unknown[] = []
     const gone: string[] = []
     this.plain = new Map()
-    const seen = new Set<string>()
     for (const page of pages) {
-      seen.add(page.id)
       const text = JSON.stringify(page)
       const row = states.get(page.id)
       try {
-        if (!UUID.test(page.id) || page.database) throw new Error('not a state page')
         if (!row) {
-          const blob = core.page_state_from_page(page.id, text)
-          out.push({ id: page.id, blob, proj: core.page_state_project(blob), mtime: this.now() })
+          // the desktop's own decision (core): ordinary pages only, block ids made unique
+          const m = core.page_state_migrate(page.id, text)
+          if (!m) { this.plain.set(page.id, page); continue }
+          out.push({ id: page.id, blob: m[0], proj: m[1], mtime: this.now(), pending: true })
+          rewrite.push(JSON.parse(m[1]))
         } else if (!sameJson(core, text, row.proj)) {
           const blob = core.page_state_ingest(row.blob, row.proj, text)
           if (!equalBytes(blob, row.blob)) out.push({ id: page.id, blob, proj: core.page_state_project(blob), mtime: this.now() })
         }
       } catch {
-        if (row) continue // a page that was a state stays one; the failed edit is retried next round
-        this.plain.set(page.id, page)
+        if (!row) this.plain.set(page.id, page) // cannot be a state (e.g. an id that is not a uuid): synced as the page itself
+        // a page that already is a state stays one; the edit it could not take in is retried next round
       }
     }
-    for (const id of states.keys()) if (!seen.has(id)) gone.push(id)
-    if (out.length || gone.length) {
+    const seen = new Set(pages.map(p => p.id))
+    for (const [id, row] of states) if (!seen.has(id) && !row.pending) gone.push(id)
+    if (out.length) {
       const tx = sync.transaction('states', 'readwrite')
       for (const r of out) tx.objectStore('states').put(r)
+      await done(tx)
+    }
+    if (rewrite.length) {
+      const tx = main.transaction('pages', 'readwrite')
+      for (const p of rewrite) tx.objectStore('pages').put(p)
+      await done(tx)
+      const stx = sync.transaction('states', 'readwrite')
+      for (const r of out) if (r.pending) stx.objectStore('states').put({ ...r, pending: false })
+      await done(stx)
+    }
+    if (gone.length) {
+      const tx = sync.transaction('states', 'readwrite')
       for (const id of gone) tx.objectStore('states').delete(id)
       await done(tx)
     }
@@ -182,12 +209,16 @@ export class IdbSyncStore implements SyncStore {
     if (path.startsWith('pages-state/')) {
       const id = path.slice(12, 48)
       const proj = core.page_state_project(bytes)
+      const row: StateRow = { id, blob: bytes, proj, mtime: this.now(), pending: true }
       const tx = (await this.o.sync()).transaction('states', 'readwrite')
-      tx.objectStore('states').put({ id, blob: bytes, proj, mtime: this.now() } satisfies StateRow)
+      tx.objectStore('states').put(row)
       await done(tx)
       const ptx = main.transaction('pages', 'readwrite')
       ptx.objectStore('pages').put(JSON.parse(proj))
       await done(ptx)
+      const dtx = (await this.o.sync()).transaction('states', 'readwrite')
+      dtx.objectStore('states').put({ ...row, pending: false })
+      await done(dtx)
       change.pages = true
     } else if (/^pages\/(.+)\.json$/.test(path)) {
       const ptx = main.transaction('pages', 'readwrite')
@@ -218,12 +249,14 @@ export class IdbSyncStore implements SyncStore {
     const change = { pages: false, kv: [] as string[], records: [] as { kind: string; id: string }[] }
     if (path.startsWith('pages-state/')) {
       const id = path.slice(12, 48)
-      const tx = (await this.o.sync()).transaction('states', 'readwrite')
-      tx.objectStore('states').delete(id)
-      await done(tx)
+      // the page first: if the tab closes in between, the state is left without a page, which reads as "deleted here" and
+      // is sent as the deletion that was already meant; the other order would leave a page that gets a new state and returns
       const ptx = main.transaction('pages', 'readwrite')
       ptx.objectStore('pages').delete(id)
       await done(ptx)
+      const tx = (await this.o.sync()).transaction('states', 'readwrite')
+      tx.objectStore('states').delete(id)
+      await done(tx)
       change.pages = true
     } else if (/^pages\/(.+)\.json$/.test(path)) {
       const ptx = main.transaction('pages', 'readwrite')

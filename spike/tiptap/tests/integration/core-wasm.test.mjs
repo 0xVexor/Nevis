@@ -24,6 +24,13 @@ cases.forEach((c, i) => {
     let got
     try {
       const v = wasm[c.fn](...c.args.map(arg))
+      if (c.fn === 'page_state_migrate') {
+        // the blob and the page JSON it came with must agree; the random block ids are masked like on the native side
+        if (v === undefined) return assert.deepEqual({ migrate_shape: 'null' }, c.expected)
+        assert.equal(wasm.page_state_project(v[0]), v[1])
+        const strip = n => { if (Array.isArray(n)) n.forEach(strip); else if (n && typeof n === 'object') { if (typeof n.blockId === 'string') n.blockId = n.blockId.startsWith('b1_') ? '<legacy>' : '<id>'; Object.values(n).forEach(strip) } return n }
+        return assert.deepEqual({ migrate_shape: new TextDecoder().decode(wasm.canonical_json(JSON.stringify(strip(JSON.parse(v[1]))))) }, c.expected)
+      }
       got = { ok: v instanceof Uint8Array ? toHex(v) : v === undefined ? 'null' : String(v) }
     } catch (e) {
       got = { err: e instanceof Error ? e.message : String(e) }

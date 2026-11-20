@@ -2518,6 +2518,7 @@ dependencies = [
 name = "nevis-wasm"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "nevis-core",
  "wasm-bindgen",
 ]

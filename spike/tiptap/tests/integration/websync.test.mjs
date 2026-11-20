@@ -173,6 +173,22 @@ test('a file that cannot be merged keeps the server copy and sets ours aside', a
   assert.equal(JSON.parse(Buffer.from(b.store.trashed[0].bytes).toString()).t, 'b', 'our version is kept')
 })
 
+test('flashcard schedules from two devices are combined, not replaced', async () => {
+  const w = await world(), a = await w.device('a', w.first), b = await w.device('b')
+  a.store.put('kv/srs.json', core.canonical_json('{"c1":{"last":1,"reps":1,"due":2}}'))
+  await a.sync(); await b.sync()
+  a.store.put('kv/srs.json', core.canonical_json('{"c1":{"last":10,"reps":2,"due":9},"c2":{"last":3,"reps":1,"due":4}}'))
+  b.store.put('kv/srs.json', core.canonical_json('{"c1":{"last":1,"reps":1,"due":2},"c3":{"last":5,"reps":1,"due":6}}'))
+  await a.sync()
+  const r = await b.sync()
+  assert.deepEqual(r.merged, ['kv/srs.json'])
+  await a.sync()
+  equalStores(a.store, b.store)
+  const srs = JSON.parse(a.store.text('kv/srs.json'))
+  assert.deepEqual(Object.keys(srs).sort(), ['c1', 'c2', 'c3'])
+  assert.equal(srs.c1.last, 10, 'the more recent review of a card wins')
+})
+
 test('unrelated page states (different genesis) are never merged', async () => {
   const w = await world(), a = await w.device('a', w.first), b = await w.device('b')
   a.store.put(path, core.page_state_from_page(PID, JSON.stringify(page(['mine']))))

@@ -8,6 +8,25 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The merge of a kv file two devices changed (`kv/srs.json`, `kv/reviewlog.json`); `None` for any other path or unreadable
+/// input, where the caller's own rule (the newer copy wins, the other is kept) applies. Bytes in and out.
+pub fn merge_kv(path: &str, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
+    crate::kv_merge::merge_kv(path, local, remote)
+}
+
+/// The desktop's decision about turning a page into a state, as one function: `None` when the page cannot be a state
+/// (a database row, a folder, string content...), else the new state (NVPS blob) and the page JSON as it must be stored from
+/// now on (block ids made unique). Fresh random genesis, so two calls give different blobs.
+pub fn page_state_migrate(page_id: &str, page: &str) -> Res<Option<(Vec<u8>, String)>> {
+    let mut v = parse(page)?;
+    if !page_state::migratable(&v) {
+        return Ok(None);
+    }
+    page_state::assign_uuid_block_ids(&mut v["content"]);
+    let st = State::from_page(page_id, &v)?;
+    Ok(Some((st.to_blob(), st.project().to_string())))
+}
+
 /// Lower-case hex MD5 of some bytes: the content hash the server and the sync bookkeeping use.
 pub fn md5_hex(bytes: &[u8]) -> String {
     use md5::{Digest, Md5};

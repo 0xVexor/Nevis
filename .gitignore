@@ -22,5 +22,3 @@ db/*.db-shm
 .claude/*
 !.claude/launch.json
 
-# built by scripts/build-wasm.sh
-/wasm-out

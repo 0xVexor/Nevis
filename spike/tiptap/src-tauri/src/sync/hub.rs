@@ -115,6 +115,11 @@ impl Api {
         let url = self.url(path);
         self.send(|c| c.post(&url).json(body))?.json().map_err(|e| format!("{NETWORK}{e}"))
     }
+
+    pub fn patch(&self, path: &str, body: &Value) -> Res<Value> {
+        let url = self.url(path);
+        self.send(|c| c.patch(&url).json(body))?.json().map_err(|e| format!("{NETWORK}{e}"))
+    }
 }
 
 /// `HUB:<code>` for what the server said (its own error codes), `AUTH:unauthorized` when the token of this device is not accepted.
@@ -481,6 +486,10 @@ impl Remote for Hub {
 
     fn page_state_supported(&mut self) -> Res<bool> {
         self.has_capability("page_state")
+    }
+
+    fn require_protocol(&mut self, min: u32) -> Res<()> {
+        self.api.patch(&self.v(""), &json!({ "min_api": min })).map(|_| ())
     }
 
     fn check(&mut self) -> Res<()> {
@@ -927,6 +936,55 @@ mod e2e {
         let token = signup();
         let id = uuid::Uuid::new_v4().to_string();
         (Dev::new(&token, &id), Dev::new(&token, &id))
+    }
+
+    /// The desktop half of tests/integration/crossdevice.test.mjs: the web client (Node) and this engine on one vault.
+    /// Driven through files in NEVIS_CROSS_DIR: the web writes handoff.json and later c.done; this writes b.done and d.json.
+    #[test]
+    #[ignore]
+    fn e2e_cross_the_web_and_the_desktop_share_a_vault() {
+        let Ok(dir) = std::env::var("NEVIS_CROSS_DIR") else { return };
+        let dir = PathBuf::from(dir);
+        let wait = |name: &str| {
+            for _ in 0..1200 {
+                if dir.join(name).exists() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            panic!("timed out waiting for {name}");
+        };
+        let texts = |p: &Value| -> Vec<String> { p["content"]["content"].as_array().unwrap().iter().map(|b| b["content"][0]["text"].as_str().unwrap_or("").to_string()).collect() };
+        let h: Value = serde_json::from_slice(&std::fs::read(dir.join("handoff.json")).unwrap()).unwrap();
+        let (token, vault_id, pid) = (h["token"].as_str().unwrap(), h["vault"].as_str().unwrap(), h["page"].as_str().unwrap());
+        let mut d = Dev::new(token, vault_id);
+
+        // 1. what the web made arrives on the desktop: the page (as a state), the setting, the database record, byte for byte
+        d.sync();
+        assert!(d.has_state(pid), "the web's page arrived as a state");
+        assert_eq!(texts(&d.page(pid).unwrap()), ["WEB-base", "second"]);
+        let root = d.vault.root.clone();
+        let read = |rel: &str| String::from_utf8(std::fs::read(root.join(rel)).unwrap()).unwrap();
+        assert_eq!(read("kv/srs.json"), h["srs"].as_str().unwrap(), "a kv file written by the web is what the desktop would have written");
+        assert_eq!(read("databases/views/v.json"), h["record"].as_str().unwrap());
+
+        // 2. the desktop edits another block and adds a flashcard, and sends both
+        let mut page = d.page(pid).unwrap();
+        page["content"]["content"][1]["content"][0]["text"] = json!("DESKTOP");
+        page["updatedAt"] = json!(page["updatedAt"].as_i64().unwrap() + 10);
+        d.vault.save_pages(&[page], &[], false).unwrap();
+        let mut srs: Value = serde_json::from_str(&read("kv/srs.json")).unwrap();
+        srs["c9"] = json!({ "last": 20, "reps": 1, "due": 30 });
+        crate::vault::write_atomic(&d.vault.root.join("kv/srs.json"), srs.to_string().as_bytes()).unwrap();
+        d.sync();
+        std::fs::write(dir.join("b.done"), "ok").unwrap();
+
+        // 3. the web merges its own edit of block 1 with that and sends the result; the desktop adopts it
+        wait("c.done");
+        d.sync();
+        let merged = d.page(pid).unwrap();
+        let srs: Value = serde_json::from_str(&read("kv/srs.json")).unwrap();
+        std::fs::write(dir.join("d.json"), json!({ "texts": texts(&merged), "srs": srs }).to_string()).unwrap();
     }
 
     #[test]

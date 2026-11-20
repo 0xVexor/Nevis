@@ -10,3 +10,4 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 nevis-core = { path = "../nevis-core" }
 wasm-bindgen = "=0.2.130"
+js-sys = "0.3"

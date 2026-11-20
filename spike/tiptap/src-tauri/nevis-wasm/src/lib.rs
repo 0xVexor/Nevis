@@ -9,6 +9,24 @@ fn js<T>(r: Result<T, String>) -> Result<T, JsError> {
     r.map_err(|e| JsError::new(&e))
 }
 
+/// The merge of a kv file two devices changed; `undefined` when the path has no merge.
+#[wasm_bindgen]
+pub fn merge_kv(path: &str, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
+    api::merge_kv(path, local, remote)
+}
+
+/// A new page state and the page JSON to store, or `undefined` when the page cannot be a state. Returned as
+/// `[blob, json]` in a JS array.
+#[wasm_bindgen]
+pub fn page_state_migrate(page_id: &str, page: &str) -> Result<Option<js_sys::Array>, JsError> {
+    Ok(js(api::page_state_migrate(page_id, page))?.map(|(blob, json)| {
+        let out = js_sys::Array::new();
+        out.push(&js_sys::Uint8Array::from(blob.as_slice()));
+        out.push(&JsValue::from_str(&json));
+        out
+    }))
+}
+
 /// Lower-case hex MD5 of some bytes.
 #[wasm_bindgen]
 pub fn md5_hex(bytes: &[u8]) -> String {

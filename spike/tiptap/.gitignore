@@ -25,3 +25,6 @@ dist-ssr
 
 .vite-settings-study
 dist-settings-study
+
+# built by scripts/build-wasm.sh
+/wasm-out

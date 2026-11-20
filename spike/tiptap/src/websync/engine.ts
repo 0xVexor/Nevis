@@ -23,6 +23,8 @@ export interface Core {
   page_state_merge(local: Uint8Array, remote: Uint8Array): Uint8Array
   page_state_same_genesis(a: Uint8Array, b: Uint8Array): boolean
   page_state_check(pageId: string, blob: Uint8Array): void
+  /** the merge of a kv file (flashcard schedules, review counters); undefined when that file has none */
+  merge_kv(path: string, local: Uint8Array, remote: Uint8Array): Uint8Array | undefined
 }
 
 export interface LocalFile {
@@ -266,6 +268,8 @@ async function resolve(cfg: EngineConfig, p: string, r: RemoteEntry, rep: Report
       merged = mine // the newer edit wins, the other version is kept aside
       await store.trash?.(p, theirs, 'conflict')
     }
+  } else if (p.startsWith('kv/')) {
+    merged = core.merge_kv(p, mine, theirs) ?? null // the schedules and counters of two devices are combined, not replaced
   } else if (p.startsWith('databases/') && p.endsWith('.json')) {
     const out = JSON.parse(core.merge_db_records(dec.decode(mine), dec.decode(theirs))) as { merged: unknown; losers: unknown[] }
     merged = core.canonical_json(JSON.stringify(out.merged))

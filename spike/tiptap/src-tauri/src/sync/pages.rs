@@ -15,6 +15,9 @@ pub fn force_enabled(v: Option<bool>) {
     FORCE.with(|f| f.set(v));
 }
 
+/// The protocol version (`X-Nevis-Api`) of clients that read page states: a vault that holds states requires it.
+pub const STATE_PROTOCOL: u32 = 2;
+
 /// Migration of pages to states is on: release flag `pageState` (or a test override).
 pub fn enabled() -> bool {
     FORCE.with(|f| f.get()).unwrap_or_else(crate::release_features::page_state_enabled)
@@ -218,6 +221,7 @@ pub fn migrate(vault: &Vault, remote: &mut dyn Remote, state: &mut SyncState, rm
     let root = &vault.root;
     let ids: Vec<String> = fs::read_dir(root.join("pages")).into_iter().flatten().flatten().filter_map(|e| page_of_json(&format!("pages/{}", e.file_name().to_str()?)).filter(|_| e.file_name().len() == 41).map(str::to_string)).collect();
     let dead = snapshot::tombstones_at(root).unwrap_or_default();
+    let mut protocol_set = false;
     for id in ids {
         let path = format!("pages/{id}.json");
         let bin = ps::bin_rel(&id);
@@ -239,6 +243,11 @@ pub fn migrate(vault: &Vault, remote: &mut dyn Remote, state: &mut SyncState, rm
             let blob = ps::State::from_page(&id, &page)?.to_blob();
             if blob.len() > ps::WARN_BYTES {
                 rep.warnings.push(format!("PAGE_STATE:large:{id}"));
+            }
+            if !protocol_set {
+                // before the first state exists on the server: from here on, clients that cannot read it are turned away
+                remote.require_protocol(STATE_PROTOCOL)?;
+                protocol_set = true;
             }
             write_atomic(&ps::pending_path(root, &id), &blob)?;
             let up = match verified_upload(remote, &bin, None, &blob) {

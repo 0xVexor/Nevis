@@ -44,6 +44,10 @@ pub trait Remote {
     fn validate_paths(&mut self, _paths: &[String]) -> Res<()> { Ok(()) }
     /// The remote can store page states (`pages-state/`); pages only migrate when it can.
     fn page_state_supported(&mut self) -> Res<bool> { Ok(false) }
+    /// From now on only clients that speak protocol `min` may sync this vault (the server refuses older ones). Asked
+    /// before the first page state goes up: an older client does not read `pages-state/` and would drift away unnoticed.
+    /// The requirement only ever goes up. Remotes with no such rule do nothing.
+    fn require_protocol(&mut self, _min: u32) -> Res<()> { Ok(()) }
     fn download(&mut self, f: &RemoteFile) -> Res<Vec<u8>>;
     /// Creates the file, or replaces its content when `existing` is the id of the current remote file.
     fn upload(&mut self, path: &str, existing: Option<&str>, bytes: &[u8]) -> Res<RemoteFile>;
@@ -365,46 +369,7 @@ fn path_problem(p: &str) -> Option<&'static str> {
 
 fn safe_rel(p: &str) -> bool { path_problem(p).is_none() }
 
-/// Settings files that two devices change independently are merged instead of letting the newer file win:
-/// a review done on a phone must not be lost because the laptop saved its own schedule a minute later.
-fn merge_kv(path: &str, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
-    use serde_json::{Map, Value};
-    let (a, b): (Value, Value) = (serde_json::from_slice(local).ok()?, serde_json::from_slice(remote).ok()?);
-    let (a, b) = (a.as_object()?, b.as_object()?);
-    let mut out = Map::new();
-    match path {
-        // card key -> schedule: the more recently reviewed one wins (older files without `last`: more repetitions, then later due date)
-        "kv/srs.json" => {
-            let rank = |v: &Value| (v.get("last").and_then(Value::as_i64).unwrap_or(0), v.get("reps").and_then(Value::as_i64).unwrap_or(0), v.get("due").and_then(Value::as_i64).unwrap_or(0));
-            for k in a.keys().chain(b.keys()) {
-                let v = match (a.get(k), b.get(k)) {
-                    (Some(x), Some(y)) => if rank(y) > rank(x) { y } else { x },
-                    (Some(x), None) => x,
-                    (None, Some(y)) => y,
-                    (None, None) => continue,
-                };
-                out.insert(k.clone(), v.clone());
-            }
-        }
-        // day -> device -> number of reviews: counters only grow, so the larger one per device and day is the truth
-        "kv/reviewlog.json" => {
-            for day in a.keys().chain(b.keys()) {
-                let mut devices = Map::new();
-                for side in [a.get(day), b.get(day)].into_iter().flatten().filter_map(Value::as_object) {
-                    for (dev, n) in side {
-                        let n = n.as_i64().unwrap_or(0);
-                        if n > devices.get(dev).and_then(Value::as_i64).unwrap_or(-1) {
-                            devices.insert(dev.clone(), Value::from(n));
-                        }
-                    }
-                }
-                out.insert(day.clone(), Value::Object(devices));
-            }
-        }
-        _ => return None,
-    }
-    serde_json::to_vec(&Value::Object(out)).ok()
-}
+pub use nevis_core::kv_merge::merge_kv;
 
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Report {
@@ -1068,6 +1033,7 @@ mod tests {
         corrupt_uploads: bool, // the cloud reports another md5 than what was sent
         refuse_upload: Option<String>, // the server refuses this one path for good (too large...)
         no_tombstones: bool,   // an old server: it cannot list the deleted paths
+        min_protocol: u32,     // what the vault now requires of clients (`require_protocol`)
         on_download: Option<Rc<dyn Fn()>>,
         on_get: Option<Rc<dyn Fn()>>,
     }
@@ -1092,6 +1058,11 @@ mod tests {
         }
         fn page_state_supported(&mut self) -> Res<bool> {
             Ok(self.0.borrow().page_state)
+        }
+        fn require_protocol(&mut self, min: u32) -> Res<()> {
+            let mut m = self.0.borrow_mut();
+            m.min_protocol = m.min_protocol.max(min);
+            Ok(())
         }
         fn check(&mut self) -> Res<()> {
             if self.0.borrow().gone { Err(CLOUD_GONE.into()) } else { Ok(()) }
@@ -2087,6 +2058,30 @@ mod tests {
         let mut a = a;
         let mut b = b;
         assert!(!a.sync().changed() && !b.sync().changed(), "a quiet sync does nothing");
+    }
+
+    #[test]
+    fn migrating_pages_makes_the_vault_require_clients_that_read_states_before_the_first_state_goes_up() {
+        let (mut a, _b) = pair();
+        a.save_doc(P1, "T", &["hello"], 100);
+        a.sync();
+        assert_eq!(a.remote.0.borrow().min_protocol, 0, "no state yet: nothing is required");
+        a.ps = true;
+        a.remote.0.borrow_mut().page_state = true;
+        a.sync(); // migrates the page
+        assert!(a.has_bin(P1), "the page migrated");
+        assert_eq!(a.remote.0.borrow().min_protocol, pages::STATE_PROTOCOL);
+    }
+
+    #[test]
+    fn a_vault_with_the_migration_switched_off_never_changes_what_clients_it_needs() {
+        let (mut a, _b) = pair();
+        a.save_doc(P1, "T", &["hello"], 100);
+        a.remote.0.borrow_mut().page_state = true; // the server could take states; this build's flag is off
+        a.sync();
+        a.sync();
+        assert!(!a.has_bin(P1));
+        assert_eq!(a.remote.0.borrow().min_protocol, 0);
     }
 
     #[test]

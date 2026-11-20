@@ -17,6 +17,8 @@ tauri-build = { version = "2", features = [] }
 
 [workspace]
 members = ["nevis-core", "nevis-wasm"]
+# a plain `cargo test` / `cargo build` here covers the app and the core; the WASM bindings are built by scripts/build-wasm.sh
+default-members = [".", "nevis-core"]
 
 [dependencies]
 nevis-core = { path = "nevis-core" }

@@ -7,6 +7,7 @@
 pub mod api;
 pub mod blockmerge;
 pub mod db_merge;
+pub mod kv_merge;
 #[cfg(test)]
 mod parity;
 pub mod page_state;

@@ -22,7 +22,11 @@ self.addEventListener('fetch', (e) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok && res.type === 'basic') caches.open(CACHE).then((c) => c.put(req, res.clone()))
+            // clone before the response goes to the page: a body that is already being read cannot be cloned afterwards
+            if (res.ok && res.type === 'basic') {
+              const copy = res.clone()
+              caches.open(CACHE).then((c) => c.put(req, copy))
+            }
             return res
           }),
       ),
@@ -32,7 +36,10 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && res.type === 'basic' && (req.mode === 'navigate' || SHELL.some((s) => new URL(s, location.href).pathname === url.pathname))) caches.open(CACHE).then((c) => c.put(req.mode === 'navigate' ? './' : req, res.clone()))
+        if (res.ok && res.type === 'basic' && (req.mode === 'navigate' || SHELL.some((s) => new URL(s, location.href).pathname === url.pathname))) {
+          const copy = res.clone()
+          caches.open(CACHE).then((c) => c.put(req.mode === 'navigate' ? './' : req, copy))
+        }
         return res
       })
       .catch(() => caches.match(req.mode === 'navigate' ? './' : req).then((hit) => hit || Response.error())),

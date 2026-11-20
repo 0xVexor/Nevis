@@ -49,6 +49,20 @@ fn pm_page(texts: &[&str]) -> Value {
     json!({ "id": PID, "title": "T", "updatedAt": 100, "deletedAt": null, "content": { "type": "doc", "attrs": { "blockIdentityVersion": 1 }, "content": kids } })
 }
 
+/// Random block ids (`blockId` made unique by the migration) are replaced by a marker, so two runs compare equal.
+fn strip_ids(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::String(id)) = o.get_mut("blockId") {
+                *id = if id.starts_with("b1_") { "<legacy>".into() } else { "<id>".into() };
+            }
+            o.values_mut().for_each(strip_ids);
+        }
+        Value::Array(a) => a.iter_mut().for_each(strip_ids),
+        _ => {}
+    }
+}
+
 fn cases() -> Vec<Value> {
     let mut c: Vec<Value> = vec![];
     let mut add = |f: &str, args: Vec<Value>, result: Value| c.push(json!({ "fn": f, "args": args, "expected": result }));
@@ -72,6 +86,27 @@ fn cases() -> Vec<Value> {
     add("md5_hex", vec![b("سلام".as_bytes())], json!({ "ok": api::md5_hex("سلام".as_bytes()) }));
     for text in [r#"{"b":1,"a":{"z":[1,2,{"y":null,"x":"é"}],"c":1.5},"n":10}"#, "[]", "null", r#"{"title":"سلام 😀","n":1e3,"i":12345678901234}"#, "{bad"] {
         add("canonical_json", vec![json!({ "s": text })], out(api::canonical_json(text).map(|v| hex(&v))));
+    }
+
+    // kv merges (flashcard schedules and review counters must not be lost) and the page -> state decision
+    let srs_a = r#"{"c1":{"last":10,"reps":2,"due":5},"c2":{"last":3,"reps":1,"due":9}}"#;
+    let srs_b = r#"{"c1":{"last":12,"reps":3,"due":8},"c3":{"last":1,"reps":1,"due":2}}"#;
+    let log_a = r#"{"2026-11-01":{"dA":3},"2026-11-02":{"dA":1}}"#;
+    let log_b = r#"{"2026-11-01":{"dA":2,"dB":4}}"#;
+    for (path, x, y) in [("kv/srs.json", srs_a, srs_b), ("kv/srs.json", srs_b, srs_a), ("kv/reviewlog.json", log_a, log_b), ("kv/settings.json", srs_a, srs_b), ("kv/srs.json", "{bad", srs_b)] {
+        let got = api::merge_kv(path, x.as_bytes(), y.as_bytes()).map(|v| hex(&v)).unwrap_or_else(|| "null".into());
+        add("merge_kv", vec![json!({ "s": path }), b(x.as_bytes()), b(y.as_bytes())], json!({ "ok": got }));
+    }
+    let legacy = json!({ "id": PID, "title": "L", "updatedAt": 1, "deletedAt": null, "content": { "type": "doc", "content": [
+        { "type": "paragraph", "attrs": { "blockId": "b1_0" }, "content": [{ "type": "text", "text": "قدیمی" }] },
+        { "type": "paragraph", "attrs": { "blockId": "b1_1" } }, { "type": "paragraph" } ] } });
+    let dbpage = json!({ "id": PID, "title": "T", "content": { "type": "doc" }, "database": { "format": 1 } });
+    let folder = json!({ "id": PID, "title": "F", "kind": "folder", "content": { "type": "doc" } });
+    for pg in [&legacy, &pm_page(&["a", "b"]), &dbpage, &folder, &json!({ "id": PID, "content": "welcome" })] {
+        let r = api::page_state_migrate(PID, &pg.to_string()).unwrap();
+        // block ids made unique are random, so only the shape is pinned here: whether it migrates, and the page's other fields
+        let shown = r.map(|(blob, j)| { assert_eq!(api::page_state_project(&blob).unwrap(), j); let mut v: Value = serde_json::from_str(&j).unwrap(); strip_ids(&mut v); v.to_string() }).unwrap_or_else(|| "null".into());
+        add("page_state_migrate", vec![json!({ "s": PID }), s(pg)], json!({ "migrate_shape": shown }));
     }
 
     // merge_page_blocks
