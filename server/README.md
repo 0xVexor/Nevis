@@ -177,7 +177,7 @@ location / {
 
 ## Wire protocol (all under `/v1`, JSON unless noted)
 
-The protocol is the one of the earlier Node.js server, unchanged, so existing clients keep working. A few identifiers still carry the old product name because the client checks them: `/v1/health` answers `"name": "nevis-sync"`, the client sends its version in `X-Noviq-Api` (this server also reads `X-Nevis-Api`, and answers with both), and the vault marker path is `.nevis/vault.json`.
+The protocol is the one of the earlier Node.js server, so existing clients keep working. Version 2 only adds the per-vault `min_api` (below); no client shipped so far reads `api`, `min_api` or the version headers of the answers (checked in 1.0.0 and 1.2.0-beta.6/7: they only send `x-nevis-api`). A few identifiers still carry the old product name because the client checks them: `/v1/health` answers `"name": "nevis-sync"`, the client sends its version in `X-Noviq-Api` (this server also reads `X-Nevis-Api`, and answers with both), and the vault marker path is `.nevis/vault.json`.
 
 | | |
 |---|---|
