@@ -89,12 +89,16 @@ func (s *Server) authed(pattern string, h authedFunc) {
 }
 
 func (s *Server) routes() {
-	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.fail(w, r, apierr.New(404, "not_found")) })
-	s.route("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
-		w.Header().Set("Content-Type", "text/plain")
-		_, err := io.WriteString(w, "nevis-sync")
-		return err
-	})
+	if s.Cfg.WebDir != "" {
+		s.route("/", s.webApp) // the web app, from the same origin as the API
+	} else {
+		s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.fail(w, r, apierr.New(404, "not_found")) })
+		s.route("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
+			w.Header().Set("Content-Type", "text/plain")
+			_, err := io.WriteString(w, "nevis-sync")
+			return err
+		})
+	}
 	s.route("GET /v1/health", s.health)
 	s.accountRoutes()
 	s.vaultRoutes()
@@ -119,6 +123,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		rec := &recorder{ResponseWriter: w, status: 200}
 		h := rec.Header()
 		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set(currentAPIHeader, strconv.Itoa(config.API))
 		h.Set(legacyAPIHeader, strconv.Itoa(config.API))
 		if tooOld(r) {

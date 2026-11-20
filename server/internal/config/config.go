@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +46,10 @@ type Config struct {
 	BackupDelay time.Duration
 	BackupKeep  int
 
+	// WebDir is the built web app (index.html and its assets). When set, the server serves it from the same origin as the
+	// API, so the browser needs no CORS. Empty: API only.
+	WebDir string
+
 	// TrustProxy lists the peers whose X-Forwarded-For header is believed.
 	TrustProxy []netip.Prefix
 }
@@ -66,6 +72,7 @@ func Load(getenv func(string) string) (Config, []string) {
 		RegisterPerHour: integer(getenv("REGISTER_PER_HOUR"), 30),
 		BackupDelay:     time.Duration(integer(getenv("BACKUP_DELAY_SEC"), 20)) * time.Second,
 		BackupKeep:      integer(getenv("BACKUP_KEEP"), 24),
+		WebDir:          strings.TrimSpace(getenv("WEB_DIR")),
 	}
 	proxies, err := ParseTrustProxy(getenv("TRUST_PROXY"))
 	c.TrustProxy = proxies
@@ -85,6 +92,11 @@ func (c Config) problems(proxyErr error) []string {
 	}
 	if proxyErr != nil {
 		bad = append(bad, proxyErr.Error())
+	}
+	if c.WebDir != "" {
+		if info, err := os.Stat(filepath.Join(c.WebDir, "index.html")); err != nil || info.IsDir() {
+			bad = append(bad, "WEB_DIR must be a folder with the web app's index.html in it")
+		}
 	}
 	return bad
 }

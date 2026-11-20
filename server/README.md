@@ -54,6 +54,7 @@ go test -race ./...                        # the same with the race detector (ne
 | `POW_BITS` | `18` | Difficulty of the sign-up proof of work (a few hundred ms on a laptop). `0` turns it off. |
 | `BACKUP_DELAY_SEC` | `20` | How soon after the last write the database is copied to `DATA_DIR/backup/`. |
 | `BACKUP_KEEP` | `24` | How many copies are kept; the oldest are deleted. |
+| `WEB_DIR` | *(none)* | A built web app (a folder with `index.html`). When set, the server serves it from the same origin as the API, so the browser needs no CORS, under a strict Content-Security-Policy; `/v1/...` stays the API. The files under `assets/` are cached for a year, so name them with a content hash. |
 | `INSTANCE_LOCK` | on | `off` skips the lock file that keeps a second server away from the same `DATA_DIR`. |
 | `TRUST_PROXY` | *(nobody)* | Whose `X-Forwarded-For` header is believed: a comma separated list of addresses and networks, or the word `loopback`. See below. |
 
