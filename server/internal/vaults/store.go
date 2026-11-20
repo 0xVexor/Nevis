@@ -54,12 +54,15 @@ type Vault struct {
 	ID, UserID, Name, Epoch string
 	Seq, Compacted          int64
 	DeletedAt               sql.NullInt64
+	// MinAPI is the lowest client protocol version (X-Nevis-Api) allowed to sync this vault; 0: any. It only goes up:
+	// once a vault holds data an older client would misread, that client has to be refused, not drift away silently.
+	MinAPI int
 }
 
 func vaultRow(ctx context.Context, q querier, id string) (*Vault, error) {
 	var v Vault
-	err := q.QueryRowContext(ctx, "SELECT id, user_id, name, epoch, seq, compacted, deleted_at FROM vaults WHERE id = ?", id).
-		Scan(&v.ID, &v.UserID, &v.Name, &v.Epoch, &v.Seq, &v.Compacted, &v.DeletedAt)
+	err := q.QueryRowContext(ctx, "SELECT id, user_id, name, epoch, seq, compacted, deleted_at, min_api FROM vaults WHERE id = ?", id).
+		Scan(&v.ID, &v.UserID, &v.Name, &v.Epoch, &v.Seq, &v.Compacted, &v.DeletedAt, &v.MinAPI)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -208,6 +211,16 @@ func (s *Store) Rename(ctx context.Context, v *Vault, name string) error {
 		return err
 	}
 	_, err = s.DB.ExecContext(ctx, "UPDATE vaults SET name = ? WHERE id = ?", clean, v.ID)
+	return err
+}
+
+// RaiseMinAPI requires clients of this vault to speak at least protocol `min`. It never lowers the requirement and
+// cannot ask for a version this server does not know (such a vault could not be synced by anyone).
+func (s *Store) RaiseMinAPI(ctx context.Context, v *Vault, min, serverAPI int) error {
+	if min < 0 || min > serverAPI {
+		return apierr.New(400, "bad_min_api")
+	}
+	_, err := s.DB.ExecContext(ctx, "UPDATE vaults SET min_api = MAX(min_api, ?) WHERE id = ?", min, v.ID)
 	return err
 }
 

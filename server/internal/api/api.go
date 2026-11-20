@@ -140,6 +140,19 @@ func tooOld(r *http.Request) bool {
 	return err == nil && n < config.MinAPI
 }
 
+// clientAPI is the protocol version the client says it speaks; 0 when it says nothing (the first clients did not).
+func clientAPI(r *http.Request) int {
+	v := r.Header.Get(currentAPIHeader)
+	if v == "" {
+		v = r.Header.Get(legacyAPIHeader)
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 type recorder struct {
 	http.ResponseWriter
 	status int

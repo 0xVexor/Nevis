@@ -44,7 +44,7 @@ func parseRange(h string) (*vaults.Range, error) {
 }
 
 func (s *Server) putBlob(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func (s *Server) putBlob(w http.ResponseWriter, r *http.Request, p *auth.Princip
 }
 
 func (s *Server) headBlob(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (s *Server) headBlob(w http.ResponseWriter, r *http.Request, p *auth.Princi
 }
 
 func (s *Server) getBlob(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (s *Server) getBlob(w http.ResponseWriter, r *http.Request, p *auth.Princip
 // getRevision serves the content of one revision (the one the client was told about in `changes`), even if the
 // path has moved on since.
 func (s *Server) getRevision(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}

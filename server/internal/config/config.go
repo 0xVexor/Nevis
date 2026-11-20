@@ -15,7 +15,7 @@ const mb = 1024 * 1024
 
 // Protocol versions: a client that sends a lower X-Nevis-Api than MinAPI is told to upgrade.
 const (
-	API    = 1
+	API    = 2
 	MinAPI = 1
 )
 

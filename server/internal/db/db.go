@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS vaults (
   seq INTEGER NOT NULL DEFAULT 0,
   compacted INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  deleted_at INTEGER,
+  min_api INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS files (
   vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
@@ -112,7 +113,25 @@ func Open(path string) (*DB, error) {
 		conn.Close()
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
+	if err := addColumn(conn, "vaults", "min_api", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("upgrade schema: %w", err)
+	}
 	return &DB{DB: conn}, nil
+}
+
+// addColumn brings a database created by an older server up to the schema (CREATE TABLE IF NOT EXISTS leaves an
+// existing table as it was).
+func addColumn(conn *sql.DB, table, column, def string) error {
+	var n int
+	if err := conn.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", table, column).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := conn.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + def)
+	return err
 }
 
 // Write runs fn in one transaction while holding the writer lock. A commit is therefore atomic and serialized

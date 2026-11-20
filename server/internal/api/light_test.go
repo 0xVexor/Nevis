@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -47,10 +48,10 @@ func TestHealthNamesTheServerTheWayTheClientExpects(t *testing.T) {
 	if len(caps) != 2 || caps[0] != "database_sync" || caps[1] != "page_state" {
 		t.Fatalf("capabilities %v", body["capabilities"])
 	}
-	if body.num("api") != 1 || body.num("min_api") != 1 || body.str("registration") != "open" || body.num("pow_bits") != 4 || body.num("server_time") == 0 {
+	if body.num("api") != int64(config.API) || body.num("min_api") != int64(config.MinAPI) || body.str("registration") != "open" || body.num("pow_bits") != 4 || body.num("server_time") == 0 {
 		t.Fatalf("health %v", body)
 	}
-	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Nevis-Api") != "1" || rec.Header().Get("X-Noviq-Api") != "1" {
+	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Nevis-Api") != strconv.Itoa(config.API) || rec.Header().Get("X-Noviq-Api") != strconv.Itoa(config.API) {
 		t.Fatalf("headers %v", rec.Header())
 	}
 }

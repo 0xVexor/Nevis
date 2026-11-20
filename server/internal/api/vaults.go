@@ -6,6 +6,7 @@ import (
 
 	"github.com/0xVexor/Nevis/server/internal/apierr"
 	"github.com/0xVexor/Nevis/server/internal/auth"
+	"github.com/0xVexor/Nevis/server/internal/config"
 	"github.com/0xVexor/Nevis/server/internal/vaults"
 )
 
@@ -30,6 +31,19 @@ func (s *Server) syncRoutes() {
 	s.authed("GET /v1/vaults/{id}/revisions", s.revisions)
 	s.authed("POST /v1/vaults/{id}/commit", s.commit)
 	s.authed("POST /v1/vaults/{id}/restore", s.restore)
+}
+
+// syncVault is `vault` for the routes that read or write the vault's files: a client older than the vault's `min_api`
+// is refused with 426 instead of being served data it would misread (or overwrite).
+func (s *Server) syncVault(r *http.Request, p *auth.Principal) (*vaults.Vault, error) {
+	v, err := s.vault(r, p)
+	if err != nil {
+		return nil, err
+	}
+	if v.MinAPI > clientAPI(r) {
+		return nil, apierr.With(426, "upgrade_required", map[string]any{"min": v.MinAPI, "scope": "vault"})
+	}
+	return v, nil
 }
 
 // vault is the vault named in the path, if it is the caller's.
@@ -68,9 +82,21 @@ func (s *Server) renameVault(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	if err != nil {
 		return err
 	}
-	var b struct{ Name string }
+	var b struct {
+		Name string
+		// MinAPI raises the protocol version clients need to sync this vault (never lowers it).
+		MinAPI *int `json:"min_api"`
+	}
 	if err := readJSON(w, r, &b); err != nil {
 		return err
+	}
+	if b.MinAPI != nil {
+		if err := s.Vaults.RaiseMinAPI(r.Context(), v, *b.MinAPI, config.API); err != nil {
+			return err
+		}
+		if b.Name == "" {
+			return ok(w)
+		}
 	}
 	if err := s.Vaults.Rename(r.Context(), v, b.Name); err != nil {
 		return err
@@ -127,7 +153,7 @@ func (s *Server) purgeVault(w http.ResponseWriter, r *http.Request, p *auth.Prin
 // state answers with the vault's state; with `since` and `wait` it answers as soon as the vault moves past `since`
 // (or after `wait` seconds).
 func (s *Server) state(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -170,7 +196,7 @@ func (s *Server) waitFor(r *http.Request, v *vaults.Vault, since int64, d time.D
 }
 
 func (s *Server) changes(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -212,7 +238,7 @@ func pathParam(r *http.Request) string {
 }
 
 func (s *Server) file(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -225,7 +251,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, p *auth.Principal)
 }
 
 func (s *Server) revisions(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -238,7 +264,7 @@ func (s *Server) revisions(w http.ResponseWriter, r *http.Request, p *auth.Princ
 }
 
 func (s *Server) commit(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}
@@ -258,7 +284,7 @@ func (s *Server) commit(w http.ResponseWriter, r *http.Request, p *auth.Principa
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	v, err := s.vault(r, p)
+	v, err := s.syncVault(r, p)
 	if err != nil {
 		return err
 	}

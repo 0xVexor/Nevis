@@ -122,6 +122,7 @@ export function syncError(e: unknown): string {
     'HUB:weak_password': t('The password is too short or too weak.'),
     'HUB:registration_closed': t('This server does not take new accounts.'),
     'HUB:bad_invite': t('The invite code is wrong.'),
+    'HUB:upgrade_required': t('This workspace needs a newer version of Nevis. Update the app to keep syncing.'),
     'HUB:invite_used': t('This invite code has been used up.'),
     'HUB:bad_recovery_key': t('The recovery key is wrong.'),
     'HUB:rate_limited': t('Too many attempts. Wait a little and try again.'),

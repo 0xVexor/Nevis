@@ -34,7 +34,8 @@ pub fn is_auth(m: &str) -> bool {
     m.contains(AUTH)
 }
 
-const API_VERSION: &str = "1";
+/// 2: this client understands page-state vaults and the per-vault minimum (`min_api`) that refuses older clients.
+const API_VERSION: &str = "2";
 /// Contents up to this size travel in one request; bigger ones in pieces that can be resumed.
 const SINGLE: usize = 2 << 20;
 const PIECE: usize = 1 << 20;

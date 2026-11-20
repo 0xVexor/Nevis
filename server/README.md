@@ -202,6 +202,8 @@ Everything except the public routes needs `Authorization: Bearer <device token>`
 - **Paths** may live under `pages/`, `files/`, `history/`, `kv/`, `.trash/` and `databases/<kind>/<name>.json`, plus the marker `.nevis/vault.json`. No traversal, no absolute paths, no Windows-reserved names or characters, NFC normalized, at most 240 UTF-16 units; two paths that differ only in letter case count as one.
 - **Epoch.** Each vault has an `epoch` that changes when the server is restored from a backup. A client that sees another epoch starts over from what it holds.
 
+**Protocol versions.** `api` is 2 (the client sends it in `X-Nevis-Api`); `min_api` (1) is the lowest the whole server accepts. A *vault* can require more: `PATCH /v1/vaults/{id}` with `{"min_api": 2}` raises that vault's requirement (it only goes up, and cannot exceed `api`). From then on the sync routes of that vault (`state`, `changes`, `file`, `revisions`, `commit`, `restore`, blobs, `rev`) answer a client that sends a lower version, or none, with `426 {"error": "upgrade_required", "min": 2, "scope": "vault"}`. Listing, renaming and trashing stay open to every client. This is what keeps a client that does not understand a vault's data (for example page states under `pages-state/`) from writing to it and drifting away unnoticed; set it before such data is introduced.
+
 Errors are `{ "error": "<code>" }` with a fitting status: `400 bad_request`, `401 unauthorized` / `bad_credentials`, `403`, `404 no_such_vault` (also for someone else's vault), `409`, `410 since_too_old`, `413 too_large`, `422`, `426 upgrade_required`, `429 rate_limited` (with `Retry-After`), `507 quota_exceeded`.
 
 ## Code
