@@ -226,6 +226,27 @@ test('a page that has a state is not also synced as JSON', async () => {
   assert.equal(b.store.files.has(path), true)
 })
 
+test('paths this device cannot hold are left alone, on the server too', async () => {
+  const w = await world(), a = await w.device('a', w.first), b = await w.device('b')
+  // an attachment, as the desktop uploads it (the web does not sync attachments yet)
+  const att = new Uint8Array([1, 2, 3])
+  await w.first.putBlob(w.vault, att)
+  const { createHash } = await import('node:crypto')
+  await w.first.commit(w.vault, 'op-attachment-1', [{ op: 'put', path: 'files/ab/abcdef', base_rev: 0, sha256: createHash('sha256').update(att).digest('hex') }])
+  a.store.put('kv/unknown-setting.json', core.canonical_json('{"x":1}'))
+  a.store.put('kv/tags.json', core.canonical_json('{"t":1}'))
+  await a.sync()
+  b.store.accepts = p => p.startsWith('kv/tags')
+  for (let i = 0; i < 3; i++) {
+    const r = await b.sync()
+    assert.deepEqual(r.errors, [])
+    assert.deepEqual(r.deleted, [], 'a file never stored here is not "deleted here"')
+  }
+  assert.deepEqual([...b.store.files.keys()], ['kv/tags.json'])
+  const remote = (await w.first.snapshot(w.vault)).files.map(f => f.path).sort()
+  assert.deepEqual(remote, ['files/ab/abcdef', 'kv/tags.json', 'kv/unknown-setting.json'], 'the server still has everything')
+})
+
 test('another account never syncs into this vault', async () => {
   const w = await world(), a = await w.device('a', w.first)
   a.store.put('kv/x.json', core.canonical_json('{}'))

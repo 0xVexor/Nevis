@@ -35,6 +35,9 @@ export interface LocalFile {
 
 /** Where the synced files live on this device. Paths are the vault paths (`pages-state/<uuid>.bin`, `kv/x.json`, ...). */
 export interface SyncStore {
+  /** Whether this store can hold `path`. A path it cannot hold is left alone on both sides: not downloaded, and never
+   * mistaken for "deleted here" later (a file that was never stored locally must not delete the server's copy). */
+  accepts?(path: string): boolean
   /** Folds edits made since the last round into the files (a page edited as JSON becomes a new state). Optional. */
   prepare?(): Promise<void>
   list(): Promise<Map<string, LocalFile>>
@@ -95,7 +98,7 @@ export interface EngineConfig {
   bookkeeping: Bookkeeping
 }
 
-const SYNCED = ['pages-state/', 'databases/', 'kv/', 'files/']
+const SYNCED = ['pages-state/', 'databases/', 'kv/']
 const PAGE_JSON = /^pages\/([A-Za-z0-9_-]{1,80})\.json$/
 export const isSynced = (p: string) => PAGE_JSON.test(p) || (SYNCED.some(r => p.startsWith(r)) && (!p.startsWith('pages-state/') || /^pages-state\/[0-9a-f-]{36}\.bin$/.test(p)))
 /** `pages/<id>.json` of a page that has a state (here or on the server) is derived from it and is not synced. */
@@ -125,7 +128,8 @@ export async function syncOnce(cfg: EngineConfig): Promise<Report> {
   if (state.epoch && state.epoch !== snap.epoch) state = { ...freshState(cfg.account, vault) }
   state.epoch = snap.epoch
 
-  const listed = new Map([...(await store.list())].filter(([p]) => isSynced(p)))
+  const holds = (p: string) => isSynced(p) && (store.accepts?.(p) ?? true)
+  const listed = new Map([...(await store.list())].filter(([p]) => holds(p)))
   const withState = new Set<string>()
   for (const f of snap.files) if (!f.deleted && f.path.startsWith('pages-state/')) withState.add(f.path.slice(12, 48))
   for (const p of listed.keys()) if (p.startsWith('pages-state/')) withState.add(p.slice(12, 48))
@@ -133,7 +137,7 @@ export async function syncOnce(cfg: EngineConfig): Promise<Report> {
     const id = stateOf(p)
     return id !== undefined && withState.has(id)
   }
-  const remote = new Map<string, RemoteEntry>(snap.files.filter(f => !f.deleted && isSynced(f.path) && !derived(f.path)).map(f => [f.path, f]))
+  const remote = new Map<string, RemoteEntry>(snap.files.filter(f => !f.deleted && holds(f.path) && !derived(f.path)).map(f => [f.path, f]))
   const local = new Map([...listed].filter(([p]) => !derived(p)))
   for (const p of Object.keys(state.files)) if (derived(p)) delete state.files[p] // it became a state: the JSON is no longer synced
   const entry = (p: string) => state.files[p]
@@ -190,7 +194,8 @@ export async function syncOnce(cfg: EngineConfig): Promise<Report> {
     ...by('delete_remote').map(p => ({ path: p, side: 'remote' as const, base_md5: entry(p)?.base ?? remote.get(p)!.md5 })),
   ]
   const known = Math.max(local.size, remote.size)
-  const hold = dels.length > Math.max(BULK_MIN, Math.floor(known / 5)) && !state.allowDeletesOnce
+  const confirmed = state.allowDeletesOnce
+  const hold = dels.length > Math.max(BULK_MIN, Math.floor(known / 5)) && !confirmed
   state.allowDeletesOnce = false
   state.held = hold ? dels : []
   rep.held = state.held
@@ -208,7 +213,9 @@ export async function syncOnce(cfg: EngineConfig): Promise<Report> {
       else remoteDeletes.push({ op: 'delete', path: d.path, base_rev: remote.get(d.path)!.rev })
     for (let i = 0; i < remoteDeletes.length; i += BATCH) {
       const ops = remoteDeletes.slice(i, i + BATCH)
-      const res = await hub.commit(vault, opId(), ops, { confirmBulk: true })
+      // the server's own limit on mass deletions is a second guard behind the hold above: it is lifted only for deletions
+      // the person has just confirmed
+      const res = await hub.commit(vault, opId(), ops, { confirmBulk: confirmed })
       res.results.forEach((r, j) => {
         if (r.ok) {
           delete state.files[ops[j].path]

@@ -146,6 +146,14 @@ export class IdbSyncStore implements SyncStore {
     await this.pruneTrash(sync)
   }
 
+  /** What this store keeps. Anything else on the server (attachments, unknown settings, other record kinds) is not ours to touch. */
+  accepts(path: string): boolean {
+    if (/^pages-state\/[0-9a-f-]{36}\.bin$/.test(path) || /^pages\/[A-Za-z0-9_-]{1,80}\.json$/.test(path)) return true
+    const kv = /^kv\/(.+)\.json$/.exec(path)
+    if (kv) return (SYNCED_KV as readonly string[]).includes(kv[1])
+    return this.recordKey(path) !== null
+  }
+
   async list(): Promise<Map<string, LocalFile>> {
     const { core } = this.o
     const out = new Map<string, LocalFile>()
@@ -227,14 +235,14 @@ export class IdbSyncStore implements SyncStore {
       change.pages = true
     } else if (/^kv\/(.+)\.json$/.test(path)) {
       const key = /^kv\/(.+)\.json$/.exec(path)![1]
-      if (!(SYNCED_KV as readonly string[]).includes(key)) return
+      if (!(SYNCED_KV as readonly string[]).includes(key)) throw new Error(`unsupported path ${path}`)
       const tx = main.transaction('kv', 'readwrite')
       tx.objectStore('kv').put(JSON.parse(new TextDecoder().decode(bytes)), key)
       await done(tx)
       change.kv.push(key)
     } else {
       const key = this.recordKey(path)
-      if (!key) return
+      if (!key) throw new Error(`unsupported path ${path}`)
       const tx = main.transaction('db_records', 'readwrite')
       tx.objectStore('db_records').put(JSON.parse(new TextDecoder().decode(bytes)), key)
       await done(tx)
@@ -265,14 +273,14 @@ export class IdbSyncStore implements SyncStore {
       change.pages = true
     } else if (/^kv\/(.+)\.json$/.test(path)) {
       const key = /^kv\/(.+)\.json$/.exec(path)![1]
-      if (!(SYNCED_KV as readonly string[]).includes(key)) return
+      if (!(SYNCED_KV as readonly string[]).includes(key)) throw new Error(`unsupported path ${path}`)
       const tx = main.transaction('kv', 'readwrite')
       tx.objectStore('kv').delete(key)
       await done(tx)
       change.kv.push(key)
     } else {
       const key = this.recordKey(path)
-      if (!key) return
+      if (!key) throw new Error(`unsupported path ${path}`)
       const tx = main.transaction('db_records', 'readwrite')
       tx.objectStore('db_records').delete(key)
       await done(tx)

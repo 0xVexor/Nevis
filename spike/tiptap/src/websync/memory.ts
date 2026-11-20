@@ -3,6 +3,7 @@ import type { Bookkeeping, Core, LocalFile, SyncStateData, SyncStore } from './e
 
 export class MemoryStore implements SyncStore {
   readonly files = new Map<string, Uint8Array>()
+  accepts?: (path: string) => boolean
   readonly trashed: { path: string; bytes: Uint8Array; why: string }[] = []
   private mtimes = new Map<string, number>()
   private clock = 1

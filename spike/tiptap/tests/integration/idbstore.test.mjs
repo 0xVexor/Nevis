@@ -123,6 +123,14 @@ test('kv files and database records map to the vault paths the desktop uses', as
   assert.equal(await store.read('kv/other.json'), null)
 })
 
+test('the store says which paths it holds and refuses to pretend about the rest', async () => {
+  const { store } = await setup()
+  for (const p of [`pages-state/${ID}.bin`, 'pages/tbl1.json', 'kv/srs.json', 'databases/views/v.json']) assert.equal(store.accepts(p), true, p)
+  for (const p of ['files/ab/abcdef', 'kv/something-else.json', 'databases/unknown-kind/x.json', 'history/p/1.json']) assert.equal(store.accepts(p), false, p)
+  await assert.rejects(store.write('files/ab/abcdef', new Uint8Array([1])), /unsupported/)
+  await assert.rejects(store.write('kv/something-else.json', new Uint8Array([1])), /unsupported/)
+})
+
 test('record ids round-trip through file names', () => {
   for (const id of ['a', 'v 1', 'é/ü', 'x~y', 'سلام']) assert.equal(decodeRecordId(encodeRecordId(id)), id)
   assert.equal(encodeRecordId('v 1'), 'v~201')
