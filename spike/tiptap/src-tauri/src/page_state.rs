@@ -1167,6 +1167,83 @@ mod tests {
         assert_eq!(State::from_blob(&blob).unwrap().to_blob(), blob);
     }
 
+    // ---- yrs <-> yjs / y-tiptap compatibility (driven by scripts/yjs-compat.sh; both tests are #[ignore]d) ----
+
+    fn compat_pages() -> Vec<(&'static str, Value)> {
+        let marks = json!([{ "type": "bold" }, { "type": "link", "attrs": { "href": "https://x.y", "target": null } }]);
+        let rich = json!({ "type": "paragraph", "attrs": { "blockId": bid(1) }, "content": [
+            { "type": "text", "text": "plain " }, { "type": "text", "text": "bold link", "marks": marks },
+            { "type": "hardBreak" }, { "type": "mathInline", "attrs": { "latex": "x^2" } },
+            { "type": "text", "text": "سلام 😀 ok", "marks": [{ "type": "italic" }] } ] });
+        let nested = json!({ "type": "bulletList", "attrs": { "blockId": bid(2) }, "content": [
+            { "type": "listItem", "attrs": { "blockId": bid(3) }, "content": [ p(4, "a"), { "type": "orderedList", "attrs": { "blockId": bid(5), "start": 1 }, "content": [
+                { "type": "listItem", "attrs": { "blockId": bid(6) }, "content": [p(7, "deep")] } ] } ] } ] });
+        let table = json!({ "type": "table", "attrs": { "blockId": bid(8) }, "content": [ { "type": "tableRow", "attrs": { "blockId": bid(9) }, "content": [
+            { "type": "tableHeader", "attrs": { "blockId": bid(10), "colspan": 1 }, "content": [p(11, "h")] }, { "type": "tableCell", "attrs": { "blockId": bid(12) }, "content": [p(13, "c")] } ] } ] });
+        let layout = json!({ "type": "layoutGroup", "attrs": { "blockId": bid(14), "widths": [1, 2] }, "content": [
+            { "type": "layoutColumn", "attrs": { "blockId": bid(15) }, "content": [p(16, "L")] }, { "type": "layoutColumn", "attrs": { "blockId": bid(17) }, "content": [p(18, "R")] } ] });
+        let callout = json!({ "type": "callout", "attrs": { "blockId": bid(19) }, "content": [p(20, "")] });
+        let heading = json!({ "type": "heading", "attrs": { "blockId": bid(21), "level": 2 }, "content": [{ "type": "text", "text": "عنوان" }] });
+        let rule = json!({ "type": "horizontalRule", "attrs": { "blockId": bid(22) } });
+        let quote = json!({ "type": "blockquote", "attrs": { "blockId": bid(23) }, "content": [p(24, "q")] });
+        vec![
+            ("rich", page(vec![rich])),
+            ("structure", page(vec![nested, table, layout, callout])),
+            ("headings", page(vec![heading, rule, quote, p(25, "end")])),
+            ("empty", page(vec![p(26, "")])),
+        ]
+    }
+
+    /// Writes `<dir>/<name>.page.json` (input), `.state.bin` (the NVPS blob) and `.projected.json` (what Rust reads back).
+    #[test]
+    #[ignore]
+    fn export_yjs_fixtures() {
+        let dir = PathBuf::from(std::env::var("NEVIS_YJS_FIXTURES").expect("set NEVIS_YJS_FIXTURES"));
+        fs::create_dir_all(&dir).unwrap();
+        for (name, v) in compat_pages() {
+            let st = State::from_page(PID, &v).unwrap();
+            fs::write(dir.join(format!("{name}.page.json")), v.to_string()).unwrap();
+            fs::write(dir.join(format!("{name}.state.bin")), st.to_blob()).unwrap();
+            fs::write(dir.join(format!("{name}.projected.json")), st.project().to_string()).unwrap();
+        }
+        // concurrent edits: Rust edits the second paragraph while JS edits the first (see merge_with_js)
+        let base = State::from_page(PID, &page(vec![p(1, "alpha"), p(2, "beta")])).unwrap();
+        let blob = base.to_blob();
+        let rust = fork(&blob);
+        rust.ingest(&rust.project(), &page(vec![p(1, "alpha"), p(2, "beta!")])).unwrap();
+        fs::write(dir.join("merge.base.bin"), &blob).unwrap();
+        fs::write(dir.join("merge.rust.bin"), rust.to_blob()).unwrap();
+    }
+
+    /// The JS device's state (`js/merge.js.bin`) and the Rust device's (`merge.rust.bin`) merged by `merge`.
+    #[test]
+    #[ignore]
+    fn merge_with_js() {
+        let dir = PathBuf::from(std::env::var("NEVIS_YJS_FIXTURES").expect("set NEVIS_YJS_FIXTURES"));
+        let (js, rust) = (fs::read(dir.join("js/merge.js.bin")).unwrap(), fs::read(dir.join("merge.rust.bin")).unwrap());
+        let (a, _) = merge(&rust, &js).unwrap();
+        let (b, _) = merge(&js, &rust).unwrap();
+        assert_eq!(a, b, "merge order must not matter");
+        fs::write(dir.join("js/merge.got.json"), State::from_blob(&a).unwrap().project().to_string()).unwrap();
+    }
+
+    /// Reads the states y-tiptap produced (`<dir>/js/<name>.state.bin`) and writes what Rust projects from them to
+    /// `<name>.got.json`; the JS side then compares that to what it expects (modulo schema defaults).
+    #[test]
+    #[ignore]
+    fn import_yjs_edits() {
+        let dir = PathBuf::from(std::env::var("NEVIS_YJS_FIXTURES").expect("set NEVIS_YJS_FIXTURES")).join("js");
+        let mut n = 0;
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let Some(name) = path.file_name().and_then(|f| f.to_str()).and_then(|f| f.strip_suffix(".state.bin")) else { continue };
+            let got = State::from_blob(&fs::read(&path).unwrap()).unwrap().project();
+            fs::write(dir.join(format!("{name}.got.json")), got.to_string()).unwrap();
+            n += 1;
+        }
+        assert!(n > 0, "no JS-edited fixtures in {}", dir.display());
+    }
+
     #[test]
     fn migratable_pages_and_legacy_ids() {
         assert!(migratable(&page(vec![p(1, "x")])));

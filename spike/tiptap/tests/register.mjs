@@ -18,7 +18,7 @@ registerHooks({
   load(url, context, next) {
     if (url === 'nevis-test:i18n') return { format: 'module', shortCircuit: true, source: "export const t = (s, vars) => s.replace(/\\{(\\w+)\\}/g, (_, k) => String(vars?.[k] ?? ''))" }
     if (url === 'nevis-test:settings') return { format: 'module', shortCircuit: true, source: `export const getSettings = () => ({ lang: 'en', theme: 'light' }); export const useSettings = getSettings; export const DEFAULTS = getSettings(); export const FONTS = [], PRESETS = [], ACCENTS = [], TEXT_COLORS = []; export const isDark = () => false; export const loadFont = () => {}; export const apply = () => {}; export const updateSettings = () => { throw new Error('Unexpected settings write in schema tests') }` }
-    if (url === 'nevis-test:dialog') return { format: 'module', shortCircuit: true, source: "export const confirmDialog = async () => { throw new Error('Unexpected UI confirmation in structural tests') }; export const promptDialog = confirmDialog" }
+    if (url === 'nevis-test:dialog') return { format: 'module', shortCircuit: true, source: "export const confirmDialog = async () => { throw new Error('Unexpected UI confirmation in structural tests') }; export const promptDialog = confirmDialog; export const alertDialog = confirmDialog" }
     if (/\.tsx?$/.test(url)) return { format: 'module', source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { fileName: fileURLToPath(url), compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.ReactJSX } }).outputText, shortCircuit: true }
     return next(url, context)
   },
