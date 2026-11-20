@@ -6,6 +6,7 @@ description = "Nevis merge and sync decisions with no I/O: one implementation fo
 
 [dependencies]
 serde_json = "1"
+md-5 = "0.10"
 serde = { version = "1", features = ["derive"] }
 yrs = "0.28.1"
 uuid = { version = "1", features = ["v4"] }

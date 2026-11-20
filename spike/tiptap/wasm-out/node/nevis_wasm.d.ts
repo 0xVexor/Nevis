@@ -2,6 +2,16 @@
 /* eslint-disable */
 
 /**
+ * The bytes the sync stores for a JSON file.
+ */
+export function canonical_json(text: string): Uint8Array;
+
+/**
+ * Lower-case hex MD5 of some bytes.
+ */
+export function md5_hex(bytes: Uint8Array | number[]): string;
+
+/**
  * `{"merged": page, "losers": [page, ...]}`.
  */
 export function merge_db_pages(a: string, b: string): string;

@@ -9,6 +9,18 @@ fn js<T>(r: Result<T, String>) -> Result<T, JsError> {
     r.map_err(|e| JsError::new(&e))
 }
 
+/// Lower-case hex MD5 of some bytes.
+#[wasm_bindgen]
+pub fn md5_hex(bytes: &[u8]) -> String {
+    api::md5_hex(bytes)
+}
+
+/// The bytes the sync stores for a JSON file.
+#[wasm_bindgen]
+pub fn canonical_json(text: &str) -> Result<Vec<u8>, JsError> {
+    js(api::canonical_json(text))
+}
+
 /// `{local, remote, base, unknown, resurrected}` (JSON) -> `[{"action": "upload", "path": "..."}, ...]`.
 #[wasm_bindgen]
 pub fn sync_plan(input: &str) -> Result<String, JsError> {

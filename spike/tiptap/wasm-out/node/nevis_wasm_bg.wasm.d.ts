@@ -1,6 +1,8 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const canonical_json: (a: number, b: number, c: number) => void;
+export const md5_hex: (a: number, b: number, c: number) => void;
 export const merge_db_pages: (a: number, b: number, c: number, d: number, e: number) => void;
 export const merge_db_records: (a: number, b: number, c: number, d: number, e: number) => void;
 export const merge_page_blocks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

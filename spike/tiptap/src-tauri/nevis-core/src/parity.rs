@@ -67,6 +67,13 @@ fn cases() -> Vec<Value> {
     add("sync_plan", vec![s(&json!({ "local": {}, "remote": {} }))], out(api::sync_plan(r#"{"local":{},"remote":{}}"#)));
     add("sync_plan", vec![s(&json!("not an object"))], out(api::sync_plan("\"not an object\"")));
 
+    // content hash and the serializer of synced JSON files (key order and layout must be the same everywhere)
+    add("md5_hex", vec![b(b"")], json!({ "ok": api::md5_hex(b"") }));
+    add("md5_hex", vec![b("سلام".as_bytes())], json!({ "ok": api::md5_hex("سلام".as_bytes()) }));
+    for text in [r#"{"b":1,"a":{"z":[1,2,{"y":null,"x":"é"}],"c":1.5},"n":10}"#, "[]", "null", r#"{"title":"سلام 😀","n":1e3,"i":12345678901234}"#, "{bad"] {
+        add("canonical_json", vec![json!({ "s": text })], out(api::canonical_json(text).map(|v| hex(&v))));
+    }
+
     // merge_page_blocks
     let base = page("T", &[("a", "one"), ("b", "two")], 1);
     let (x, y) = (page("T", &[("a", "ONE"), ("b", "two")], 2), page("T", &[("a", "one"), ("b", "TWO")], 3));

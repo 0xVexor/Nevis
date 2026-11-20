@@ -8,6 +8,18 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Lower-case hex MD5 of some bytes: the content hash the server and the sync bookkeeping use.
+pub fn md5_hex(bytes: &[u8]) -> String {
+    use md5::{Digest, Md5};
+    Md5::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The bytes the sync stores for a JSON file (same as `canonical`): parsed and pretty-printed with the keys in the
+/// order serde_json keeps them, so every device writes the same bytes for the same content.
+pub fn canonical_json(text: &str) -> Res<Vec<u8>> {
+    crate::canonical(&parse(text)?)
+}
+
 fn parse(s: &str) -> Res<Value> {
     serde_json::from_str(s).map_err(err)
 }
