@@ -23,3 +23,20 @@ npm run tauri build    # installers in src-tauri/target/release/bundle (nsis/*.e
 
 A macOS installer can only be built on a Mac. Without one, push the repo to GitHub and run the
 `Build installers` workflow (`.github/workflows/release.yml`): it builds both and attaches them to the run.
+
+
+## Web build
+
+The app also runs in a browser against the sync server (ADR-0007). The server serves it from its own origin:
+
+```bash
+npm run build:web                      # builds the WASM core (scripts/build-wasm.sh) and the app into dist/
+WEB_DIR=$PWD/dist nevis-server         # from server/: see server/README.md (WEB_DIR, REGISTRATION, ...)
+```
+
+`build:wasm` needs `rustup target add wasm32-unknown-unknown` and a `wasm-bindgen` CLI of the version pinned in
+`src-tauri/nevis-wasm/Cargo.toml` (`WASM_BINDGEN=/path/to/wasm-bindgen` if it is not on PATH).
+The web build syncs workspaces whose pages are Yjs states (server `min_api` ≥ 2) and workspaces it creates itself.
+
+Integration checks (they build the WASM core and the Go server first): `npm run test:integration`
+(`scripts/yjs-compat.sh` yrs↔yjs, `scripts/core-parity.sh` WASM vs native, `scripts/websync-test.sh` two web devices vs the server).
