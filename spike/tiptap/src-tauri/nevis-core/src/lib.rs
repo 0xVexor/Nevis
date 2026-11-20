@@ -7,6 +7,7 @@
 pub mod blockmerge;
 pub mod db_merge;
 pub mod page_state;
+pub mod plan;
 
 pub type Res<T> = Result<T, String>;
 

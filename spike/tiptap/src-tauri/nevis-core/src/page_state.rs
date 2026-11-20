@@ -16,7 +16,7 @@
 //! 16 byte genesis uuid, u32 payload_len LE, payload = Yjs update v1. The header is plain (later AEAD associated data).
 //! Two states with different genesis are unrelated documents and are never merged (it would duplicate every block).
 
-use crate::{err, Res};
+use crate::Res;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
