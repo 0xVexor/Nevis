@@ -100,6 +100,11 @@ export class Hub {
     return body as T
   }
 
+  /** Any JSON endpoint of the server (account management, vault trash...). Errors are `HubError`s. */
+  api<T = Record<string, unknown>>(method: string, path: string, json?: unknown): Promise<T> {
+    return this.json<T>(method, path, json === undefined ? {} : { json })
+  }
+
   health() {
     return this.json<{ name: string; api: number; min_api: number; registration: string; pow_bits: number; capabilities: string[]; server_time: number }>('GET', '/v1/health')
   }

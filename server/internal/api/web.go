@@ -20,15 +20,17 @@ func init() {
 	_ = mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8")
 }
 
-// contentSecurityPolicy is what the web app runs under. A script injected into the page (pasted HTML, a diagram,
+// contentSecurityPolicy is what the web app runs under (the desktop app's policy, except that it may only talk to this
+// server: `connect-src 'self'`; images and media from https pages are shown, never fetched by script). A script injected into the page (pasted HTML, a diagram,
 // a drawing) would hold the account's token, so nothing may load from or talk to another origin, and no inline script
 // may run. 'wasm-unsafe-eval' is only for compiling the WebAssembly core; style-src keeps 'unsafe-inline' because the
 // editor and KaTeX set inline styles.
 const contentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self' 'wasm-unsafe-eval'; " +
 	"style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' data: blob:; " +
-	"font-src 'self' data:; " +
+	"img-src 'self' data: blob: https:; " +
+	"media-src 'self' data: blob: https:; " +
+	"font-src 'self' data: https://esm.sh; " +
 	"connect-src 'self'; " +
 	"worker-src 'self' blob:; " +
 	"manifest-src 'self'; " +

@@ -1,0 +1,11 @@
+{
+  "name": "Nevis",
+  "short_name": "Nevis",
+  "description": "Offline notes with full Persian/RTL support",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fcfcfb",
+  "theme_color": "#087f74",
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

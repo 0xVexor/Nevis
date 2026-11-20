@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { Icon } from '../design-system'
-import { isTauri } from '../db'
 import { SYNC_ENABLED } from '../releaseFeatures'
 export type SettingsTab = 'appearance' | 'editor' | 'language' | 'general' | 'data' | 'sync' | 'database' | 'shortcuts' | 'connections' | 'about'
 const ALL_TABS: { id: SettingsTab; label: string; title: string; hint: string; icon: ReactNode }[] = [
@@ -17,4 +16,4 @@ const ALL_TABS: { id: SettingsTab; label: string; title: string; hint: string; i
 ]
 
 /** Sync is a desktop feature, and a release can leave it out. */
-export const SETTINGS_TABS = ALL_TABS.filter(tab => tab.id !== 'sync' || (SYNC_ENABLED && isTauri))
+export const SETTINGS_TABS = ALL_TABS.filter(tab => tab.id !== 'sync' || SYNC_ENABLED)

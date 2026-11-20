@@ -359,6 +359,13 @@ function SignedIn({ status, refresh, onKey }: { status: SyncStatus; refresh: () 
   }
   const download = (v: ServerVault) =>
     run(async () => {
+      if (!isTauri) {
+        // the browser has one workspace: link it to this cloud workspace; the sync brings its notes in
+        await cloudDownload(v.id, v.name, '')
+        await load()
+        refresh()
+        return
+      }
       const { open } = await import('@tauri-apps/plugin-dialog')
       const parent = await open({ directory: true, title: t('Choose the folder to put “{name}” in').replace('{name}', v.name) })
       if (typeof parent !== 'string') return
@@ -859,8 +866,10 @@ export function SyncSettings() {
       .catch(() => {})
   }, [])
   useEffect(() => {
-    if (!isTauri) return
     refresh()
+    // the browser's own sync tells the same way: it publishes its status whenever it changes
+    let unsubscribe: (() => void) | undefined
+    if (!isTauri) void import('../websync/commands').then((m) => m.webSync()).then((w) => (unsubscribe = w.subscribe(() => refresh())))
     // the app says when the status changes; the slow poll is only a safety net
     const timer = window.setInterval(refresh, 20000)
     let closed = false
@@ -875,16 +884,11 @@ export function SyncSettings() {
     return () => {
       closed = true
       unlisten?.()
+      unsubscribe?.()
       window.clearInterval(timer)
     }
   }, [refresh])
 
-  if (!isTauri)
-    return (
-      <PreferenceGroup title={t('Sync')}>
-        <p className="prefs-note">{t('Sync is available in the desktop app.')}</p>
-      </PreferenceGroup>
-    )
   if (!status) return <p role="status">{t('Loading…')}</p>
   const onKey = (text: string, username: string) => setKey({ text, username })
   return (

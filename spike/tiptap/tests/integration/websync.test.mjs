@@ -8,13 +8,13 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after, before } from 'node:test'
-import { Hub, HubError } from '../src/websync/hub.ts'
-import { syncOnce, allowHeldDeletes } from '../src/websync/engine.ts'
-import { MemoryBookkeeping, MemoryStore } from '../src/websync/memory.ts'
+import { Hub, HubError } from '../../src/websync/hub.ts'
+import { syncOnce, allowHeldDeletes } from '../../src/websync/engine.ts'
+import { MemoryBookkeeping, MemoryStore } from '../../src/websync/memory.ts'
 
 const bin = process.env.NEVIS_SERVER_BIN
 if (!bin) throw new Error('set NEVIS_SERVER_BIN (scripts/websync-test.sh does)')
-const core = createRequire(import.meta.url)('../wasm-out/node/nevis_wasm.js')
+const core = createRequire(import.meta.url)('../../wasm-out/node/nevis_wasm.js')
 
 const freePort = () => new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)) }) })
 let server, base, dataDir
@@ -182,6 +182,32 @@ test('unrelated page states (different genesis) are never merged', async () => {
   assert.deepEqual(r.conflicts, [path])
   assert.deepEqual(texts(b.store.files.get(path)), ['mine'])
   assert.equal(b.store.trashed.length, 1)
+})
+
+test('a database page (not a state) syncs as JSON and merges cell by cell', async () => {
+  const w = await world(), a = await w.device('a', w.first), b = await w.device('b')
+  const cell = (v, counter, dev) => ({ value: { kind: 'number', value: v }, stamp: { counter, deviceId: dev, opId: 'x' } })
+  const dbpage = (rev, at, cells) => core.canonical_json(JSON.stringify({ id: 'tbl1', title: 'T', updatedAt: at, recordMeta: { format: 1, revision: rev, lastOperationId: `op${rev}` }, database: { format: 1, sourceId: 's', revision: rev, cells, allocatedIds: {} } }))
+  a.store.put('pages/tbl1.json', dbpage(1, 1, {}))
+  await a.sync(); await b.sync()
+  a.store.put('pages/tbl1.json', dbpage(2, 100, { cost: cell(10, 2, 'D1') }))
+  b.store.put('pages/tbl1.json', dbpage(2, 90, { notes: cell(7, 2, 'D2') }))
+  await a.sync()
+  const r = await b.sync()
+  assert.deepEqual(r.merged, ['pages/tbl1.json'])
+  await a.sync()
+  equalStores(a.store, b.store)
+  const cells = JSON.parse(a.store.text('pages/tbl1.json')).database.cells
+  assert.deepEqual(Object.keys(cells).sort(), ['cost', 'notes'])
+})
+
+test('a page that has a state is not also synced as JSON', async () => {
+  const w = await world(), a = await w.device('a', w.first), b = await w.device('b')
+  a.store.put(path, core.page_state_from_page(PID, JSON.stringify(page(['x']))))
+  a.store.put(`pages/${PID}.json`, JSON.stringify(page(['x']))) // the derived copy
+  await a.sync(); await b.sync()
+  assert.equal(b.store.files.has(`pages/${PID}.json`), false)
+  assert.equal(b.store.files.has(path), true)
 })
 
 test('another account never syncs into this vault', async () => {

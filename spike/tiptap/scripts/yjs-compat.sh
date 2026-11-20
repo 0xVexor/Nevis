@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export NEVIS_YJS_FIXTURES="${NEVIS_YJS_FIXTURES:-$(mktemp -d)}"
 rm -rf "$NEVIS_YJS_FIXTURES"/*
-node_test() { node --import ./tests/register.mjs --test tests/yjs-compat.test.mjs; }
+node_test() { node --import ./tests/register.mjs --test tests/integration/yjs-compat.test.mjs; }
 (cd src-tauri && cargo test -p nevis-core page_state::tests::export_yjs_fixtures -- --ignored)
 node_test
 (cd src-tauri && cargo test -p nevis-core page_state::tests::import_yjs_edits -- --ignored)

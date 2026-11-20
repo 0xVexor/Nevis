@@ -96,3 +96,22 @@ func TestVaultMinAPIIsTheOwnersToSet(t *testing.T) {
 		t.Errorf("the vault must be untouched: %d", r.status)
 	}
 }
+
+// The vault list says what each vault needs, so a client can tell the vaults it understands before it syncs one.
+func TestVaultListShowsMinAPI(t *testing.T) {
+	f := newFixture(t)
+	list := func() J {
+		o := api("2")
+		o.token = f.a.token
+		return f.call("GET", "/v1/vaults", o).body.list("vaults")[0]
+	}
+	if got := list().num("min_api"); got != 0 {
+		t.Fatalf("a new vault needs nothing: %d", got)
+	}
+	o := api("2")
+	o.token, o.json = f.a.token, J{"min_api": config.API}
+	f.call("PATCH", "/v1/vaults/"+f.v, o)
+	if got := list().num("min_api"); got != int64(config.API) {
+		t.Fatalf("after raising: %d", got)
+	}
+}

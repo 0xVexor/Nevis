@@ -32,7 +32,10 @@
     "test:document-mcp": "npm run -s build:documents && node --test ../../db/test-document-mcp.mjs",
     "test:document-tables": "npm run -s build:documents && node --test ../../db/test-document-tables.mjs",
     "dev:settings": "vite --config vite.settings.config.ts",
-    "build:settings": "tsc -p tsconfig.app.json --noEmit --incremental false && vite build --config vite.settings.config.ts"
+    "build:settings": "tsc -p tsconfig.app.json --noEmit --incremental false && vite build --config vite.settings.config.ts",
+    "build:wasm": "scripts/build-wasm.sh web",
+    "build:web": "npm run build:wasm && npm run build",
+    "test:integration": "scripts/yjs-compat.sh && scripts/core-parity.sh && scripts/websync-test.sh"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",

@@ -17,6 +17,13 @@ import { Button, Dialog, Notice } from './design-system'
 import { DesktopFrame } from './DesktopFrame'
 
 initInputMenu()
+// the browser build: keep the shell available offline, and ask the browser not to evict the notes under storage pressure
+if (!isTauri && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {})
+    void navigator.storage?.persist?.().catch(() => {})
+  })
+}
 const root = createRoot(document.getElementById('root')!)
 const render = (content: ReactNode) => {
   root.render(<DesktopFrame>{content}</DesktopFrame>)

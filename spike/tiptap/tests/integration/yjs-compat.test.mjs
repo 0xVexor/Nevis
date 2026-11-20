@@ -18,7 +18,7 @@ globalThis.localStorage = { getItem() { return null }, setItem() {} }
 globalThis.document = { documentElement: { dataset: {} }, body: {} }
 globalThis.getComputedStyle = () => ({ colorScheme: 'light' })
 globalThis.MutationObserver = class { observe() {} }
-const { extensions } = await import('../src/editor/extensions.ts')
+const { extensions } = await import('../../src/editor/extensions.ts')
 const schema = getSchema(extensions)
 
 const names = readdirSync(dir).filter(f => f.endsWith('.state.bin')).map(f => f.replace('.state.bin', ''))

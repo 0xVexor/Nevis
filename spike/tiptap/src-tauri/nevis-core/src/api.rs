@@ -14,10 +14,11 @@ pub fn md5_hex(bytes: &[u8]) -> String {
     Md5::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The bytes the sync stores for a JSON file (same as `canonical`): parsed and pretty-printed with the keys in the
-/// order serde_json keeps them, so every device writes the same bytes for the same content.
+/// The bytes of a synced JSON file (`kv/*.json`, `databases/*/*.json`): compact, keys in serde_json's order, which is
+/// exactly what the desktop writes (`Value::to_string()`). The web must write the same bytes, or a file that was only
+/// read and saved again would look edited on every device and conflict.
 pub fn canonical_json(text: &str) -> Res<Vec<u8>> {
-    crate::canonical(&parse(text)?)
+    Ok(parse(text)?.to_string().into_bytes())
 }
 
 fn parse(s: &str) -> Res<Value> {
@@ -103,4 +104,19 @@ pub fn page_state_same_genesis(a: &[u8], b: &[u8]) -> bool {
 /// Checks that a blob is a well-formed state of `page_id` (errors as `PAGE_STATE:...`).
 pub fn page_state_check(page_id: &str, blob: &[u8]) -> Res<()> {
     page_state::check_blob(page_id, blob).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the desktop writes for a value is `Value::to_string()`; the web's serializer must give the same bytes.
+    #[test]
+    fn canonical_json_is_what_the_desktop_writes() {
+        for text in [r#"{"b":1,"a":{"z":[1,2,{"y":null,"x":"é"}],"c":1.5},"n":10}"#, r#"{ "title" : "سلام 😀", "n": 1e3 }"#, "[1, 2]", "null"] {
+            let v: Value = serde_json::from_str(text).unwrap();
+            assert_eq!(canonical_json(text).unwrap(), v.to_string().into_bytes());
+        }
+        assert_eq!(canonical_json(r#"{"b":1,"a":2}"#).unwrap(), br#"{"a":2,"b":1}"#, "keys are sorted, like the desktop's");
+    }
 }

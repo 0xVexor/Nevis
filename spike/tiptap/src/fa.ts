@@ -1315,6 +1315,7 @@ export const FA: Record<string, string> = {
   "The password is too short or too weak.": "رمز عبور خیلی کوتاه یا ضعیف است.",
   "This server does not take new accounts.": "این سرور حساب جدید نمی‌پذیرد.",
   "The invite code is wrong.": "کد دعوت درست نیست.",
+  "This workspace was made by an older version of Nevis. Open it once in the desktop app after updating, then it can sync here.": "این فضای کار با نسخهٔ قدیمی‌تر نویس ساخته شده. پس از به‌روزرسانی یک بار آن را در برنامهٔ دسکتاپ باز کنید تا اینجا هم همگام شود.",
   "This workspace needs a newer version of Nevis. Update the app to keep syncing.": "این فضای کار به نسخهٔ جدیدتر نویس نیاز دارد. برنامه را به‌روز کنید تا همگام‌سازی ادامه یابد.",
   "This invite code has been used up.": "این کد دعوت تمام شده است.",
   "The recovery key is wrong.": "کلید بازیابی درست نیست.",

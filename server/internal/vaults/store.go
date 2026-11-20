@@ -100,6 +100,8 @@ type Info struct {
 	DeletedAt *int64 `json:"deleted_at"`
 	Files     int64  `json:"files"`
 	Bytes     int64  `json:"bytes"`
+	// MinAPI: the lowest protocol version that may sync it (0: any), so a client can tell a vault it understands.
+	MinAPI int `json:"min_api"`
 }
 
 // List returns the live vaults of a user, or the trashed ones.
@@ -109,7 +111,7 @@ func (s *Store) List(ctx context.Context, userID string, trashed bool) ([]Info, 
 		cond = "v.deleted_at IS NOT NULL"
 	}
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT v.id, v.name, v.seq, v.created_at, v.deleted_at,
+		`SELECT v.id, v.name, v.seq, v.created_at, v.deleted_at, v.min_api,
 		        (SELECT COUNT(*) FROM files f WHERE f.vault_id = v.id AND f.deleted = 0),
 		        (SELECT COALESCE(SUM(size), 0) FROM blobs b WHERE b.vault_id = v.id)
 		   FROM vaults v WHERE v.user_id = ? AND `+cond+` ORDER BY v.created_at`, userID)
@@ -121,7 +123,7 @@ func (s *Store) List(ctx context.Context, userID string, trashed bool) ([]Info, 
 	for rows.Next() {
 		var i Info
 		var deleted sql.NullInt64
-		if err := rows.Scan(&i.ID, &i.Name, &i.Seq, &i.CreatedAt, &deleted, &i.Files, &i.Bytes); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.Seq, &i.CreatedAt, &deleted, &i.MinAPI, &i.Files, &i.Bytes); err != nil {
 			return nil, err
 		}
 		if deleted.Valid {

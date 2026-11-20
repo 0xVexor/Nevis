@@ -1,8 +1,10 @@
 // The web sync engine. It decides with the same Rust core the desktop uses (WASM: `sync_plan`, the merges, md5, the JSON
 // serializer) and does only I/O itself: the server through `Hub`, local data through a `SyncStore`.
 //
-// The web syncs vaults whose pages are Yjs states (`pages-state/<uuid>.bin`, server `min_api` >= 2). The legacy
-// `pages/<id>.json`, `history/` and `.trash/` are not its business: it neither downloads nor deletes them.
+// The web syncs vaults whose pages are Yjs states (`pages-state/<uuid>.bin`, server `min_api` >= 2). A page that cannot
+// be a state (a database page, an id that is not a uuid) is still a plain `pages/<id>.json` there, and the web syncs that
+// too, merging database pages cell by cell. Conflict copies (`pages/<id> (cloud).json`), `history/` and `.trash/` are not
+// its business: it neither downloads nor deletes them.
 //
 // A round: ask the store to fold local edits into its states (`prepare`), read the server's files and the local ones, let
 // `sync_plan` say what to do per path, then do it: downloads and merges first, deletions (held when there are many),
@@ -92,7 +94,10 @@ export interface EngineConfig {
 }
 
 const SYNCED = ['pages-state/', 'databases/', 'kv/', 'files/']
-export const isSynced = (p: string) => SYNCED.some(r => p.startsWith(r)) && (!p.startsWith('pages-state/') || /^pages-state\/[0-9a-f-]{36}\.bin$/.test(p))
+const PAGE_JSON = /^pages\/([A-Za-z0-9_-]{1,80})\.json$/
+export const isSynced = (p: string) => PAGE_JSON.test(p) || (SYNCED.some(r => p.startsWith(r)) && (!p.startsWith('pages-state/') || /^pages-state\/[0-9a-f-]{36}\.bin$/.test(p)))
+/** `pages/<id>.json` of a page that has a state (here or on the server) is derived from it and is not synced. */
+const stateOf = (p: string) => PAGE_JSON.exec(p)?.[1]
 const SEEN_MAX = 8
 const BULK_MIN = 5
 const BATCH = 50
@@ -118,8 +123,17 @@ export async function syncOnce(cfg: EngineConfig): Promise<Report> {
   if (state.epoch && state.epoch !== snap.epoch) state = { ...freshState(cfg.account, vault) }
   state.epoch = snap.epoch
 
-  const remote = new Map<string, RemoteEntry>(snap.files.filter(f => !f.deleted && isSynced(f.path)).map(f => [f.path, f]))
-  const local = new Map([...(await store.list())].filter(([p]) => isSynced(p)))
+  const listed = new Map([...(await store.list())].filter(([p]) => isSynced(p)))
+  const withState = new Set<string>()
+  for (const f of snap.files) if (!f.deleted && f.path.startsWith('pages-state/')) withState.add(f.path.slice(12, 48))
+  for (const p of listed.keys()) if (p.startsWith('pages-state/')) withState.add(p.slice(12, 48))
+  const derived = (p: string) => {
+    const id = stateOf(p)
+    return id !== undefined && withState.has(id)
+  }
+  const remote = new Map<string, RemoteEntry>(snap.files.filter(f => !f.deleted && isSynced(f.path) && !derived(f.path)).map(f => [f.path, f]))
+  const local = new Map([...listed].filter(([p]) => !derived(p)))
+  for (const p of Object.keys(state.files)) if (derived(p)) delete state.files[p] // it became a state: the JSON is no longer synced
   const entry = (p: string) => state.files[p]
   const record = (p: string, md5: string, rev: number) => {
     const seen = [...(entry(p)?.seen ?? []).filter(m => m !== md5), md5].slice(-SEEN_MAX)
@@ -241,6 +255,17 @@ async function resolve(cfg: EngineConfig, p: string, r: RemoteEntry, rep: Report
   if (p.startsWith('pages-state/')) {
     // unrelated documents (different genesis) are never merged: every block would appear twice
     if (core.page_state_same_genesis(mine, theirs)) merged = core.page_state_merge(mine, theirs)
+  } else if (PAGE_JSON.test(p)) {
+    const [a, b] = [JSON.parse(dec.decode(mine)), JSON.parse(dec.decode(theirs))]
+    if (a?.database && b?.database) {
+      // database rows merge cell by cell; the complete version that was not kept stays recoverable
+      const out = JSON.parse(core.merge_db_pages(dec.decode(mine), dec.decode(theirs))) as { merged: unknown; losers: unknown[] }
+      merged = core.canonical_json(JSON.stringify(out.merged))
+      for (const loser of out.losers) await store.trash?.(p, core.canonical_json(JSON.stringify(loser)), 'conflict')
+    } else if (Number(a?.updatedAt ?? 0) > Number(b?.updatedAt ?? 0)) {
+      merged = mine // the newer edit wins, the other version is kept aside
+      await store.trash?.(p, theirs, 'conflict')
+    }
   } else if (p.startsWith('databases/') && p.endsWith('.json')) {
     const out = JSON.parse(core.merge_db_records(dec.decode(mine), dec.decode(theirs))) as { merged: unknown; losers: unknown[] }
     merged = core.canonical_json(JSON.stringify(out.merged))

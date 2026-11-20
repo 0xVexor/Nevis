@@ -8,7 +8,7 @@ import test from 'node:test'
 
 const dir = process.env.NEVIS_PARITY_DIR
 if (!dir) throw new Error('set NEVIS_PARITY_DIR (scripts/core-parity.sh does)')
-const wasm = createRequire(import.meta.url)('../wasm-out/node/nevis_wasm.js')
+const wasm = createRequire(import.meta.url)('../../wasm-out/node/nevis_wasm.js')
 const cases = JSON.parse(readFileSync(join(dir, 'parity.json'), 'utf8'))
 
 const fromHex = h => Uint8Array.from(h.match(/../g) ?? [], x => parseInt(x, 16))
