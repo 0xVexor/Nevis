@@ -1,0 +1,8 @@
+[package]
+name = "nevis-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nevis merge and sync decisions with no I/O: one implementation for the desktop app and the web client (WASM)."
+
+[dependencies]
+serde_json = "1"

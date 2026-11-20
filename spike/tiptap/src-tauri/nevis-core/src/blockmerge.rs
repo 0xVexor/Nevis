@@ -201,7 +201,7 @@ mod tests {
     }
 
     fn bytes(v: &Value) -> Vec<u8> {
-        crate::sync::snapshot::canonical(v).unwrap()
+        crate::canonical(v).unwrap()
     }
 
     /// merge(base, a, b) and merge(base, b, a) must be the same bytes.

@@ -2478,6 +2478,7 @@ dependencies = [
  "hyper-util",
  "keyring",
  "md-5",
+ "nevis-core",
  "objc2",
  "objc2-app-kit",
  "objc2-core-graphics",
@@ -2500,6 +2501,13 @@ dependencies = [
  "unicode-normalization",
  "uuid",
  "yrs",
+]
+
+[[package]]
+name = "nevis-core"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

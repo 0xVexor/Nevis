@@ -51,9 +51,7 @@ fn copy_verified(source: &Path, target: &Path, expected: &str) -> Res<()> {
     }
     result
 }
-pub fn canonical(v: &Value) -> Res<Vec<u8>> {
-    serde_json::to_vec_pretty(v).map_err(err)
-}
+pub use nevis_core::canonical;
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Snapshot {
     pub format: u32,

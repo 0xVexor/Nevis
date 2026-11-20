@@ -7,17 +7,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub type Res<T> = Result<T, String>;
+pub use nevis_core::{check_id, err, is_id, Res};
 
 pub const KEEP_VERSIONS: usize = 40;
 /// A save was refused for some pages because their deletion is final; the other pages of that save were written.
 /// The error is this code, then lines `ids=<id>,<id>` (the refused pages) and `kept=<id>,...`.
 pub const PERMANENTLY_DELETED: &str = "SYNC:permanently_deleted";
 pub const TRASH_KEEP_MS: i64 = 7 * 24 * 3600 * 1000;
-
-pub fn err<E: ToString>(e: E) -> String {
-    e.to_string()
-}
 
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -61,16 +57,8 @@ pub(crate) fn effective_at(saved_at: i64, bound: Option<i64>, now: i64, offset: 
     (saved_at.saturating_add(offset).min(bound.unwrap_or(i64::MAX)).min(now.saturating_add(offset)), true)
 }
 
-fn is_id(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
 fn looks_like_uuid(s: &str) -> bool {
     s.len() == 36 && s.bytes().enumerate().all(|(i, b)| if [8, 13, 18, 23].contains(&i) { b == b'-' } else { b.is_ascii_hexdigit() })
-}
-
-pub fn check_id(s: &str) -> Res<&str> {
-    if is_id(s) { Ok(s) } else { Err(format!("bad id: {s}")) }
 }
 
 /// Write a file so that a reader (or a crash, or the sync client) never sees half of it.

@@ -15,7 +15,11 @@ mcp-write-acceptance = ["mcp-writes"]
 serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
+[workspace]
+members = ["nevis-core"]
+
 [dependencies]
+nevis-core = { path = "nevis-core" }
 tauri = { version = "2", features = [] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }

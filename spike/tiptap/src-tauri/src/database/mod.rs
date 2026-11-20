@@ -14,7 +14,7 @@
 //! that matches neither the expected old revision nor the new one fails closed (`RECOVERY_REQUIRED`) and nothing is overwritten.
 
 pub mod index;
-pub mod merge;
+pub use nevis_core::db_merge as merge;
 
 use crate::vault::{err, write_atomic, Res};
 use serde_json::{json, Map, Value};

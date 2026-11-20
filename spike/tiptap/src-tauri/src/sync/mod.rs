@@ -10,7 +10,7 @@
 //! changed while we were talking to the server is never overwritten.
 
 pub mod account;
-pub mod blockmerge;
+pub use nevis_core::blockmerge;
 pub mod hub;
 pub mod pages;
 pub mod snapshot;
