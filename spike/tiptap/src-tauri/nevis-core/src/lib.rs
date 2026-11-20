@@ -4,8 +4,11 @@
 //! byte-identical merge results (ADR-0004), so there is exactly one implementation. Keep this crate free of fs, tokio,
 //! rusqlite, tauri and reqwest, and keep it buildable for `wasm32-unknown-unknown`.
 
+pub mod api;
 pub mod blockmerge;
 pub mod db_merge;
+#[cfg(test)]
+mod parity;
 pub mod page_state;
 pub mod plan;
 

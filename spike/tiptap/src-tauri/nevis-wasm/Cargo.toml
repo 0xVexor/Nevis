@@ -1,0 +1,12 @@
+[package]
+name = "nevis-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "WASM bindings of nevis-core for the web client: JSON and bytes in, JSON and bytes out."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nevis-core = { path = "../nevis-core" }
+wasm-bindgen = "=0.2.130"

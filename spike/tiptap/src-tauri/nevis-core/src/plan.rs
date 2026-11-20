@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct RemoteFile {
     pub id: String,
     pub path: String,
@@ -42,7 +42,7 @@ pub struct Entry {
 }
 
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Local {
     pub md5: String,
     pub size: u64,

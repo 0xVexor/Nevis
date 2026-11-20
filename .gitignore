@@ -21,3 +21,6 @@ db/*.db-shm
 # Claude Code local files (the shared launch.json stays)
 .claude/*
 !.claude/launch.json
+
+# built by scripts/build-wasm.sh
+/wasm-out

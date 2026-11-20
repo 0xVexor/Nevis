@@ -16,7 +16,7 @@ serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [workspace]
-members = ["nevis-core"]
+members = ["nevis-core", "nevis-wasm"]
 
 [dependencies]
 nevis-core = { path = "nevis-core" }
