@@ -815,58 +815,65 @@ struct Home: View {
                     .padding(.vertical, 8)
                 Spacer(minLength: 0)
             } else {
-                List {
-                    ForEach(matches) { page in
-                        recentRow(page)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Paper.card)
-                            .listRowSeparatorTint(Paper.border)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                if library.writable {
-                                    Button(role: .destructive) {
-                                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                        Task {
-                                            do { try await library.trashItem(id: page.id) }
-                                            catch { library.problem = error.localizedDescription }
-                                        }
-                                    } label: {
-                                        Label(phrase("Delete", "حذف"), systemImage: "trash")
-                                    }
-                                }
-                            }
-                            .contextMenu {
-                                Button {
-                                    togglePageLock(page.id)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, page in
+                            HStack(spacing: 4) {
+                                recentRow(page)
+                                Menu {
+                                    pageRowActions(page)
                                 } label: {
-                                    Label(
-                                        library.isPageLocked(page.id) ? phrase("Remove lock", "حذف قفل") : phrase("Lock with Face ID", "قفل با Face ID"),
-                                        systemImage: library.isPageLocked(page.id) ? "lock.open" : "lock"
-                                    )
+                                    Image(systemName: "ellipsis")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 34, height: 34)
+                                        .contentShape(Rectangle())
                                 }
-                                if library.space != nil {
-                                    Button {
-                                        sharePagePublicly(page.id)
-                                    } label: {
-                                        Label(phrase("Share public link", "اشتراک‌گذاری لینک عمومی"), systemImage: "square.and.arrow.up")
-                                    }
-                                }
-                                if library.writable {
-                                    Button(role: .destructive) {
-                                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                        Task {
-                                            do { try await library.trashItem(id: page.id) }
-                                            catch { library.problem = error.localizedDescription }
-                                        }
-                                    } label: {
-                                        Label(phrase("Delete", "حذف"), systemImage: "trash")
-                                    }
-                                }
+                                .padding(.trailing, 8)
                             }
+                            .contextMenu { pageRowActions(page) }
+                            if index < matches.count - 1 {
+                                Divider().padding(.leading, 60)
+                            }
+                        }
                     }
+                    .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
                 .scrollDismissesKeyboard(.interactively)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pageRowActions(_ page: PageSummary) -> some View {
+        Button {
+            togglePageLock(page.id)
+        } label: {
+            Label(
+                library.isPageLocked(page.id) ? phrase("Remove lock", "حذف قفل") : phrase("Lock with Face ID", "قفل با Face ID"),
+                systemImage: library.isPageLocked(page.id) ? "lock.open" : "lock"
+            )
+        }
+        if library.space != nil {
+            Button {
+                sharePagePublicly(page.id)
+            } label: {
+                Label(phrase("Share public link", "اشتراک‌گذاری لینک عمومی"), systemImage: "square.and.arrow.up")
+            }
+        }
+        if library.writable {
+            Button(role: .destructive) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                Task {
+                    do { try await library.trashItem(id: page.id) }
+                    catch { library.problem = error.localizedDescription }
+                }
+            } label: {
+                Label(phrase("Delete", "حذف"), systemImage: "trash")
             }
         }
     }
