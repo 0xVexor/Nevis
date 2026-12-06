@@ -34,6 +34,7 @@ struct DocumentScreen: View {
                 let corner: CGFloat = drag != 0 ? 44 : 0
                 ZStack(alignment: .bottom) {
                     EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
+                        .ignoresSafeArea(.container, edges: .bottom)
 
                     if editable && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
                         VStack {
@@ -77,6 +78,7 @@ struct DocumentScreen: View {
                                     .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
                                 }
                                 .buttonStyle(.plain)
+                                Spacer()
                             }
                             .padding(.horizontal, 18)
                             .padding(.bottom, editing ? 66 : 16)

@@ -594,23 +594,34 @@ function mount(editing) {
         return
       }
       if (!page?.editing && e.target instanceof Element) {
+        const li = e.target.closest('li[data-type="taskItem"]')
         const label = e.target.closest('li[data-type="taskItem"] > label')
-        const li = label?.closest('li[data-type="taskItem"]')
         if (label && li && page.editor) {
           e.preventDefault()
           e.stopPropagation()
           if (writable() && !locked()) {
             try {
               const view = page.editor.view
-              const pos = view.posAtDOM(li, 0)
+              const contentEl = li.querySelector(':scope > div') ?? li
+              const pos = view.posAtDOM(contentEl, 0)
               const resolved = view.state.doc.resolve(pos)
-              for (let d = resolved.depth; d >= 0; d--) {
-                const node = resolved.node(d)
-                if (node.type.name === 'taskItem') {
-                  const nodePos = resolved.before(d)
-                  view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
-                  break
+              let nodePos = -1
+              let targetNode = null
+              if (resolved.nodeAfter?.type.name === 'taskItem') {
+                nodePos = pos
+                targetNode = resolved.nodeAfter
+              } else {
+                for (let d = resolved.depth; d >= 0; d--) {
+                  const n = resolved.node(d)
+                  if (n.type.name === 'taskItem') {
+                    nodePos = resolved.before(d)
+                    targetNode = n
+                    break
+                  }
                 }
+              }
+              if (nodePos >= 0 && targetNode) {
+                view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...targetNode.attrs, checked: !targetNode.attrs.checked }))
               }
             } catch { /* ignore */ }
           }
