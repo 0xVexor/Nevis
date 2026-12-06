@@ -178,8 +178,8 @@ body:has(> .lightbox[open]) > .image-bubble { display: none; }
   transform: scaleX(-1);
 }
 
-/* Voice note recorder card */
-.voice-rec-bar { display: flex; flex-direction: column; gap: var(--ds-s3); margin-block: var(--ds-s3); padding: var(--ds-s3) var(--ds-s4); border: 1px solid var(--ds-line); border-radius: var(--ds-r-lg); background: var(--ds-raised); box-shadow: var(--ds-shadow-lift); }
+/* Voice note recorder floating card */
+.voice-rec-bar { position: fixed; inset-block-end: var(--ds-s5); inset-inline: var(--ds-s4); margin-inline: auto; max-inline-size: 420px; z-index: var(--ds-z-float); display: flex; flex-direction: column; gap: var(--ds-s3); padding: var(--ds-s3) var(--ds-s4); border: 1px solid var(--ds-line-strong); border-radius: var(--ds-r-lg); background: var(--ds-raised); box-shadow: var(--ds-shadow-pop); }
 .voice-rec-head { display: flex; align-items: center; gap: var(--ds-s3); min-inline-size: 0; }
 .voice-rec-badge { width: var(--ds-control); height: var(--ds-control); border-radius: var(--ds-r); background: var(--ds-accent-soft); color: var(--ds-accent); display: grid; place-items: center; flex: none; }
 .voice-rec-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-inline-size: 0; }

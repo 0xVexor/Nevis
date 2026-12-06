@@ -162,7 +162,7 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
       </div>
       <div className="voice-rec-acts">
         <Button size="sm" variant="default" disabled={saving} icon={<Icon name={paused ? 'play' : 'pause'} size={14} />} onClick={togglePause}>{paused ? t('Resume') : t('Pause')}</Button>
-        <Button size="sm" variant="ghost" disabled={saving} onClick={cancel}>{t('Cancel')}</Button>
+        <Button size="sm" variant="default" disabled={saving} icon={<Icon name="x" size={14} />} onClick={cancel}>{t('Cancel')}</Button>
         <Button size="sm" variant="primary" disabled={saving} icon={<Icon name="check" size={14} />} onClick={stopAndSave}>{t('Save')}</Button>
       </div>
     </div>
