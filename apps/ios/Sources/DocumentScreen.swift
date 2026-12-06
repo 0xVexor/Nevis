@@ -37,6 +37,7 @@ struct DocumentScreen: View {
 
                     if editable && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
                         VStack {
+                            Spacer()
                             HStack {
                                 Spacer()
                                 Button {
@@ -49,29 +50,36 @@ struct DocumentScreen: View {
                                         }
                                     }
                                 } label: {
-                                    Label(
-                                        editing ? phrase("Done", "انجام شد") : phrase("Edit", "ویرایش"),
-                                        systemImage: editing ? "checkmark" : "pencil"
-                                    )
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(editing ? .white : .primary)
-                                    .padding(.horizontal, 12)
+                                    HStack(spacing: 8) {
+                                        Image(systemName: editing ? "checkmark" : "pencil")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(editing ? .white : prefs.accentColor)
+                                            .frame(width: 26, height: 26)
+                                            .background(
+                                                editing ? Color.white.opacity(0.18) : prefs.accentColor.opacity(0.12),
+                                                in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                            )
+                                        Text(editing ? phrase("Done", "انجام شد") : phrase("Edit", "ویرایش"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(editing ? .white : .primary)
+                                    }
+                                    .padding(.leading, 7)
+                                    .padding(.trailing, 13)
                                     .padding(.vertical, 7)
                                     .background(
-                                        editing ? prefs.accentColor : Paper.card.opacity(0.92),
-                                        in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        editing ? prefs.accentColor : Paper.card,
+                                        in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                            .strokeBorder(editing ? Color.clear : Paper.border, lineWidth: 0.7)
+                                        RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
+                                            .strokeBorder(editing ? Color.clear : Paper.border, lineWidth: 0.8)
                                     )
-                                    .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+                                    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 8)
-                            Spacer()
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, editing ? 66 : 16)
                         }
                     }
 

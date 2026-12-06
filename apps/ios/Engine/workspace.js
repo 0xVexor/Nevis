@@ -593,25 +593,35 @@ function mount(editing) {
         window.webkit?.messageHandlers?.openUrl?.postMessage(href)
         return
       }
-      if (!page?.editing && writable() && !locked() && e.target instanceof Element) {
-        const cb = e.target.closest('li[data-type="taskItem"] > label input[type="checkbox"]')
-        const li = cb?.closest('li[data-type="taskItem"]')
-        if (cb && li && page.editor) {
+      if (!page?.editing && e.target instanceof Element) {
+        const label = e.target.closest('li[data-type="taskItem"] > label')
+        const li = label?.closest('li[data-type="taskItem"]')
+        if (label && li && page.editor) {
           e.preventDefault()
           e.stopPropagation()
-          try {
-            const view = page.editor.view
-            const pos = view.posAtDOM(li, 0)
-            const resolved = view.state.doc.resolve(pos)
-            for (let d = resolved.depth; d >= 0; d--) {
-              const node = resolved.node(d)
-              if (node.type.name === 'taskItem') {
-                const nodePos = resolved.before(d)
-                view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
-                break
+          if (writable() && !locked()) {
+            try {
+              const view = page.editor.view
+              const pos = view.posAtDOM(li, 0)
+              const resolved = view.state.doc.resolve(pos)
+              for (let d = resolved.depth; d >= 0; d--) {
+                const node = resolved.node(d)
+                if (node.type.name === 'taskItem') {
+                  const nodePos = resolved.before(d)
+                  view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
+                  break
+                }
               }
-            }
-          } catch { /* ignore */ }
+            } catch { /* ignore */ }
+          }
+          return
+        }
+        const toggle = e.target.closest('.toggle')
+        if (toggle && (e.target.closest('.toggle-btn') || e.target.closest('.toggle-body > :first-child'))) {
+          e.preventDefault()
+          e.stopPropagation()
+          toggle.classList.toggle('open')
+          return
         }
       }
     }, true)
