@@ -24,13 +24,11 @@ export function HomeRoute({ ws, onOpen, onNewPage, onTemplate, onWorkspaces }: {
   useEffect(() => { const f = () => setVoiceOpen(true); window.addEventListener('nevis:quick-voice', f); return () => window.removeEventListener('nevis:quick-voice', f) }, [])
   useEffect(() => { let live = true; void ws.reviewData().then(d => { if (live) setDue(ws.search.cards().filter(c => isDue(d.recs.get(c.id), Date.now())).length) }); return () => { live = false } }, [ws, ws.data, ws.search.ready, ws.search.progress.done])
   const voiceBar = voiceOpen ? (
-    <div style={{ padding: '0 20px 12px', maxWidth: 720, margin: '0 auto' }}>
-      <VoiceRecorder
-        onSaveFile={async file => { const id = await createQuickVoiceNote(ws, file); onOpen(id) }}
-        onDone={() => setVoiceOpen(false)}
-        onError={msg => ws.notify(msg)}
-      />
-    </div>
+    <VoiceRecorder
+      onSaveFile={async file => { const id = await createQuickVoiceNote(ws, file); onOpen(id) }}
+      onDone={() => setVoiceOpen(false)}
+      onError={msg => ws.notify(msg)}
+    />
   ) : null
   return (
     <div data-testid="home">

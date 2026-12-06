@@ -42,6 +42,7 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
     let timer = 0
     let meterTimer = 0
     let meterCtx: AudioContext | null = null
+    let meterStream: MediaStream | null = null
     const start = async () => {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
         cbRef.current.onError(t('Voice recording is not supported in this browser.'))
@@ -56,9 +57,10 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
         try {
           const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
           if (Ctx) {
+            meterStream = stream.clone()
             meterCtx = new Ctx()
             if (meterCtx.state === 'suspended') void meterCtx.resume().catch(() => undefined)
-            const src = meterCtx.createMediaStreamSource(stream)
+            const src = meterCtx.createMediaStreamSource(meterStream)
             const analyser = meterCtx.createAnalyser()
             analyser.fftSize = 64
             src.connect(analyser)
@@ -78,10 +80,17 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
         recRef.current = rec
         chunksRef.current = []
         rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunksRef.current.push(e.data) }
+        rec.onerror = () => {
+          if (!alive) return
+          setSaving(false)
+          cbRef.current.onError(t('Microphone access was denied or unavailable.'))
+          cbRef.current.onDone()
+        }
         rec.onstop = () => {
           window.clearInterval(timer)
           window.clearInterval(meterTimer)
           if (meterCtx) { void meterCtx.close().catch(() => undefined); meterCtx = null }
+          meterStream?.getTracks().forEach(tr => tr.stop()); meterStream = null
           stream.getTracks().forEach(tr => tr.stop())
           if (!saveOnStopRef.current || !alive) return
           const rawMime = rec.mimeType || mime || 'audio/webm'
@@ -104,7 +113,7 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
             if (alive) { setSaving(false); doneFn() }
           })
         }
-        rec.start(1000)
+        rec.start()
         timer = window.setInterval(() => {
           if (alive && !pausedRef.current) setSeconds(s => s + 1)
         }, 1000)
@@ -125,6 +134,7 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
       window.clearInterval(timer)
       window.clearInterval(meterTimer)
       if (meterCtx) { void meterCtx.close().catch(() => undefined); meterCtx = null }
+      meterStream?.getTracks().forEach(tr => tr.stop()); meterStream = null
       if (recRef.current && recRef.current.state !== 'inactive') {
         try { recRef.current.stop() } catch { /* ignore */ }
       }
@@ -148,7 +158,6 @@ export function VoiceRecorder({ editor, onSaveFile, onDone, onError }: {
     setSaving(true)
     const rec = recRef.current
     if (rec && rec.state !== 'inactive') {
-      try { if (rec.state === 'recording') rec.requestData() } catch { /* ignore */ }
       rec.stop()
     } else {
       setSaving(false)
