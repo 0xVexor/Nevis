@@ -564,6 +564,11 @@ window.addEventListener('pick-page-link', e => {
   if (e.detail && typeof e.detail.from === 'number') openMetaSheet('link', e.detail)
 })
 
+window.addEventListener('nevis:done-editing', () => {
+  if (!page?.editing) return
+  void call('done')
+})
+
 function mount(editing) {
   const current = page
   current.editor?.destroy()
@@ -1014,6 +1019,8 @@ export async function execute(command, data) {
       closeMetaSheet()
       await finishEditing()
       page.editing = false
+      page.editor.setEditable(false)
+      title().contentEditable = 'false'
       toolbar.hide()
       renderPageMeta()
       document.activeElement?.blur()

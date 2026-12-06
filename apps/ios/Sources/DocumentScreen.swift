@@ -36,7 +36,7 @@ struct DocumentScreen: View {
                     EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
                         .ignoresSafeArea(.container, edges: .bottom)
 
-                    if editable && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
+                    if editable && !editing && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
                         VStack {
                             Spacer()
                             HStack {
@@ -45,35 +45,35 @@ struct DocumentScreen: View {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     Task {
                                         do {
-                                            _ = try await action(editing ? "done" : "edit")
+                                            _ = try await action("edit")
                                         } catch {
                                             self.error = error.localizedDescription
                                         }
                                     }
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Image(systemName: editing ? "checkmark" : "pencil")
+                                        Image(systemName: "pencil")
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(editing ? .white : prefs.accentColor)
+                                            .foregroundStyle(prefs.accentColor)
                                             .frame(width: 26, height: 26)
                                             .background(
-                                                editing ? Color.white.opacity(0.18) : prefs.accentColor.opacity(0.12),
+                                                prefs.accentColor.opacity(0.12),
                                                 in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
                                             )
-                                        Text(editing ? phrase("Done", "انجام شد") : phrase("Edit", "ویرایش"))
+                                        Text(phrase("Edit", "ویرایش"))
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(editing ? .white : .primary)
+                                            .foregroundStyle(.primary)
                                     }
                                     .padding(.leading, 7)
                                     .padding(.trailing, 13)
                                     .padding(.vertical, 7)
                                     .background(
-                                        editing ? prefs.accentColor : Paper.card,
+                                        Paper.card,
                                         in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                            .strokeBorder(editing ? Color.clear : Paper.border, lineWidth: 0.8)
+                                            .strokeBorder(Paper.border, lineWidth: 0.8)
                                     )
                                     .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
                                 }
@@ -81,7 +81,7 @@ struct DocumentScreen: View {
                                 Spacer()
                             }
                             .padding(.horizontal, 18)
-                            .padding(.bottom, editing ? 66 : 16)
+                            .padding(.bottom, 16)
                         }
                     }
 

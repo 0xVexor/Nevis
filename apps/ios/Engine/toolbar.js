@@ -451,6 +451,7 @@ export const toolbar = {
       titleEl?.blur()
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       hideDock()
+      window.dispatchEvent(new CustomEvent('nevis:done-editing'))
     }, true)
     hide.className = 'hide-kb'
     bar.append(strip, hide)
