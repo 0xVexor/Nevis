@@ -25,6 +25,8 @@ struct TasksScreen: View {
     @State private var draft = ""
     @State private var adding = false
     @State private var reminderTarget: TaskItem?
+    @State private var actionTask: TaskItem?
+    @State private var confirmDeleteTask: TaskItem?
     @State private var reminderDetent: PresentationDetent = .medium
     @FocusState private var draftFocused: Bool
     @StateObject private var reminderManager = TaskReminderManager.shared
@@ -129,6 +131,60 @@ struct TasksScreen: View {
         .onChange(of: reminderTarget?.id) { id in
             if id != nil { reminderDetent = .medium }
         }
+        .sheet(item: $actionTask) { item in
+            DSActionMenuSheet(
+                title: item.text,
+                subtitle: item.pageTitle.isEmpty ? nil : item.pageTitle,
+                items: taskActionItems(item)
+            )
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
+        .sheet(item: $confirmDeleteTask) { item in
+            DSConfirmSheet(
+                title: phrase("Delete task?", "حذف کار؟"),
+                message: phrase("“\(item.text)” will be removed from your inbox.", "«\(item.text)» از صندوق ورودی حذف می‌شود."),
+                confirmLabel: phrase("Delete", "حذف"),
+                destructive: true
+            ) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                reminderManager.removeReminder(for: item.id)
+                Task {
+                    do { try await library.deleteTask(item) }
+                    catch { library.problem = error.localizedDescription }
+                }
+            }
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
+    }
+
+    private func taskActionItems(_ item: TaskItem) -> [DSActionItem] {
+        let canDelete = item.isInbox && library.writable
+        var items: [DSActionItem] = []
+        if !item.checked {
+            items.append(DSActionItem(
+                title: reminderManager.reminderDate(for: item.id) == nil
+                    ? phrase("Set reminder", "تنظیم یادآور")
+                    : phrase("Edit reminder", "ویرایش یادآور"),
+                subtitle: phrase("Schedule a notification for this task", "زمان‌بندی اعلان برای این کار"),
+                icon: "bell",
+                destructive: false
+            ) {
+                reminderTarget = item
+            })
+        }
+        if canDelete {
+            items.append(DSActionItem(
+                title: phrase("Delete", "حذف"),
+                subtitle: phrase("Remove task from inbox", "حذف کار از صندوق ورودی"),
+                icon: "trash",
+                destructive: true
+            ) {
+                confirmDeleteTask = item
+            })
+        }
+        return items
     }
 
     private var header: some View {
@@ -367,32 +423,14 @@ struct TasksScreen: View {
                     ) {
                         taskRow(item)
                     }
-                    .contextMenu {
-                        if !item.checked {
-                            Button {
-                                reminderTarget = item
-                            } label: {
-                                Label(
-                                    reminderManager.reminderDate(for: item.id) == nil
-                                        ? phrase("Set reminder", "تنظیم یادآور")
-                                        : phrase("Edit reminder", "ویرایش یادآور"),
-                                    systemImage: "bell"
-                                )
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.4)
+                            .onEnded { _ in
+                                guard !item.checked || (item.isInbox && library.writable) else { return }
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                actionTask = item
                             }
-                        }
-                        if canDelete {
-                            Button(role: .destructive) {
-                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                reminderManager.removeReminder(for: item.id)
-                                Task {
-                                    do { try await library.deleteTask(item) }
-                                    catch { library.problem = error.localizedDescription }
-                                }
-                            } label: {
-                                Label(phrase("Delete", "حذف"), systemImage: "trash")
-                            }
-                        }
-                    }
+                    )
                     if index < filteredItems.count - 1 {
                         Divider().padding(.leading, 50)
                     }

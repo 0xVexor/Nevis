@@ -145,6 +145,7 @@ struct FilesScreen: View {
     @State private var showAll = false
     @State private var query = ""
     @State private var showNewFolder = false
+    @State private var showAddMenu = false
     @State private var newFolderName = ""
     @State private var renameTarget: TreeNode?
     @State private var renameText = ""
@@ -257,6 +258,38 @@ struct FilesScreen: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $showAddMenu) {
+            DSActionMenuSheet(
+                title: phrase("Create", "ساختن"),
+                subtitle: nil,
+                items: [
+                    DSActionItem(
+                        title: phrase("New folder", "پوشهٔ جدید"),
+                        subtitle: phrase("Organize pages into a folder", "مرتب‌سازی صفحه‌ها در پوشه"),
+                        icon: "folder.badge.plus",
+                        destructive: false
+                    ) {
+                        newFolderName = ""
+                        showNewFolder = true
+                    },
+                    DSActionItem(
+                        title: phrase("New page", "صفحهٔ جدید"),
+                        subtitle: phrase("Start writing a new page", "شروع نوشتن یک صفحهٔ جدید"),
+                        icon: "doc.badge.plus",
+                        destructive: false
+                    ) {
+                        Task {
+                            do {
+                                let id = try await library.create(parent: showAll ? "" : currentParent)
+                                onOpen(id, true)
+                            } catch { library.problem = error.localizedDescription }
+                        }
+                    }
+                ]
+            )
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
         .sheet(isPresented: $showNewFolder) {
             DSTextPromptSheet(
                 title: phrase("New folder", "پوشهٔ جدید"),
@@ -429,28 +462,15 @@ struct FilesScreen: View {
             }
             Spacer()
             if library.writable {
-                Menu {
-                    Button {
-                        newFolderName = ""
-                        showNewFolder = true
-                    } label: {
-                        Label(phrase("New folder", "پوشهٔ جدید"), systemImage: "folder.badge.plus")
-                    }
-                    Button {
-                        Task {
-                            do {
-                                let id = try await library.create(parent: showAll ? "" : currentParent)
-                                onOpen(id, true)
-                            } catch { library.problem = error.localizedDescription }
-                        }
-                    } label: {
-                        Label(phrase("New page", "صفحهٔ جدید"), systemImage: "doc.badge.plus")
-                    }
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showAddMenu = true
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
                         .foregroundStyle(prefs.accentColor)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(phrase("Add file or folder", "افزودن پوشه یا صفحه"))
             }
         }
