@@ -57,6 +57,7 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 .tiptap ul:not([data-type='taskList']) {padding-inline-start:1.5em}
 .tiptap ul[data-type='taskList'] li > label {cursor:pointer;pointer-events:auto;min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center}
 .tiptap[contenteditable='false'] ul[data-type='taskList'] li > label input[type='checkbox'] {opacity:1}
+.tiptap ul[data-type='taskList'] li[data-checked='true'] > label input[type='checkbox'] {background-color:var(--ds-accent);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");border-color:var(--ds-accent)}
 .toggle-btn {min-width:28px;min-height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ds-r-sm,7px)}
 .tiptap ol:has(> li[dir='rtl']),.tiptap ul:has(> li[dir='rtl']) {direction:rtl}
 .tiptap ol:has(> li[dir='ltr']),.tiptap ul:has(> li[dir='ltr']) {direction:ltr}

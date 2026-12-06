@@ -626,7 +626,15 @@ function mount(editing) {
                 }
               }
               if (nodePos >= 0 && targetNode) {
-                view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...targetNode.attrs, checked: !targetNode.attrs.checked }))
+                const nextChecked = !targetNode.attrs.checked
+                view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...targetNode.attrs, checked: nextChecked }))
+                const syncBox = () => {
+                  const box = li.querySelector('input[type="checkbox"]')
+                  if (box) box.checked = nextChecked
+                }
+                syncBox()
+                queueMicrotask(syncBox)
+                requestAnimationFrame(syncBox)
               }
             } catch { /* ignore */ }
           }
