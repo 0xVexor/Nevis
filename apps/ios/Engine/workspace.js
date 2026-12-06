@@ -594,8 +594,8 @@ function mount(editing) {
         return
       }
       if (!page?.editing && e.target instanceof Element) {
-        const li = e.target.closest('li[data-type="taskItem"]')
-        const label = e.target.closest('li[data-type="taskItem"] > label')
+        const label = e.target.closest('ul[data-type="taskList"] li > label')
+        const li = label?.closest('li')
         if (label && li && page.editor) {
           e.preventDefault()
           e.stopPropagation()
