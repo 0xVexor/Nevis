@@ -576,17 +576,56 @@ function mount(editing) {
       const href = a?.getAttribute('href')?.trim() ?? ''
       return /^(https?:|mailto:|tel:)/i.test(href) ? href : ''
     }
+    const isInteractiveControl = target =>
+      target instanceof Element &&
+      target.closest('a[href], .toggle-btn, ul[data-type="taskList"] label, ul[data-type="taskList"] input[type="checkbox"], .file-audio-card, .file-card, .file-remove, button') !== null
+
     host.addEventListener('mousedown', e => {
-      if (externalHref(e.target)) e.preventDefault()
+      if (isInteractiveControl(e.target)) e.preventDefault()
     }, true)
+
     host.addEventListener('click', e => {
       const href = externalHref(e.target)
-      if (!href) return
-      e.preventDefault()
-      e.stopPropagation()
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      window.webkit?.messageHandlers?.openUrl?.postMessage(href)
+      if (href) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        window.webkit?.messageHandlers?.openUrl?.postMessage(href)
+        return
+      }
+      if (!page?.editing && writable() && !locked() && e.target instanceof Element) {
+        const cb = e.target.closest('li[data-type="taskItem"] > label input[type="checkbox"]')
+        const li = cb?.closest('li[data-type="taskItem"]')
+        if (cb && li && page.editor) {
+          e.preventDefault()
+          e.stopPropagation()
+          try {
+            const view = page.editor.view
+            const pos = view.posAtDOM(li, 0)
+            const resolved = view.state.doc.resolve(pos)
+            for (let d = resolved.depth; d >= 0; d--) {
+              const node = resolved.node(d)
+              if (node.type.name === 'taskItem') {
+                const nodePos = resolved.before(d)
+                view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
+                break
+              }
+            }
+          } catch { /* ignore */ }
+        }
+      }
     }, true)
+
+    host.addEventListener('dblclick', e => {
+      if (page?.editing || !writable() || locked() || isInteractiveControl(e.target)) return
+      page.editing = true
+      page.editor.setEditable(true)
+      title().contentEditable = 'plaintext-only'
+      toolbar.attach(page.editor, true)
+      renderPageMeta()
+      page.editor.commands.focus()
+      publishAccess()
+    })
   }
   current.editor = createWorkspaceEditor({
     rt, pageList: () => pages, notify: status,

@@ -353,7 +353,7 @@ struct GraphScreen: View {
                 }
                 Spacer()
                 Button {
-                    onOpen(node.id, library.writable)
+                    onOpen(node.id, false)
                 } label: {
                     HStack(spacing: 4) {
                         Text(phrase("Open", "باز کردن"))

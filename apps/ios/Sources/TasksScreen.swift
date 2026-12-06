@@ -201,7 +201,7 @@ struct TasksScreen: View {
             Spacer()
             if case .page(let pageId) = source {
                 Button {
-                    onOpen(pageId, library.writable)
+                    onOpen(pageId, false)
                 } label: {
                     HStack(spacing: 4) {
                         Text(phrase("Open page", "باز کردن صفحه"))
@@ -491,7 +491,7 @@ struct TasksScreen: View {
 
                 if source == .all {
                     Button {
-                        onOpen(item.pageId, library.writable)
+                        onOpen(item.pageId, false)
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: item.isInbox ? "tray" : "doc.text")

@@ -152,7 +152,7 @@ struct Home: View {
         .sheet(item: $widgetCardSheet) { sheet in
             FlashcardReviewModal(title: sheet.title, initialCards: sheet.cards) { pageId in
                 widgetCardSheet = nil
-                presentDocument(id: pageId, editing: library.writable)
+                presentDocument(id: pageId, editing: false)
             }
             .tint(prefs.accentColor)
             .preferredColorScheme(prefs.colorScheme)
@@ -1195,7 +1195,7 @@ struct Home: View {
             defer { opening = false }
             do {
                 if let page {
-                    presentDocument(id: page.id, editing: library.writable)
+                    presentDocument(id: page.id, editing: false)
                 } else {
                     presentDocument(id: try await library.create(), editing: true)
                 }

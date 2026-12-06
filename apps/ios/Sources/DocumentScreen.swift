@@ -35,6 +35,46 @@ struct DocumentScreen: View {
                 ZStack(alignment: .bottom) {
                     EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
 
+                    if editable && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    Task {
+                                        do {
+                                            _ = try await action(editing ? "done" : "edit")
+                                        } catch {
+                                            self.error = error.localizedDescription
+                                        }
+                                    }
+                                } label: {
+                                    Label(
+                                        editing ? phrase("Done", "انجام شد") : phrase("Edit", "ویرایش"),
+                                        systemImage: editing ? "checkmark" : "pencil"
+                                    )
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(editing ? .white : .primary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        editing ? prefs.accentColor : Paper.card.opacity(0.92),
+                                        in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                            .strokeBorder(editing ? Color.clear : Paper.border, lineWidth: 0.7)
+                                    )
+                                    .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            Spacer()
+                        }
+                    }
+
                     if library.isPageLocked(id) && !library.isPageUnlockedInSession(id) {
                         VStack(spacing: 14) {
                             Image(systemName: "lock.fill")

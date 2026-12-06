@@ -125,7 +125,7 @@ struct FlashcardsScreen: View {
                 onOpenSource: { pageId in
                     session = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        onOpen(pageId, library.writable)
+                        onOpen(pageId, false)
                     }
                 }
             )
@@ -332,7 +332,7 @@ struct FlashcardsScreen: View {
                 ForEach(Array(decks.enumerated()), id: \.element.id) { index, deck in
                     HStack(spacing: 12) {
                         Button {
-                            onOpen(deck.id, library.writable)
+                            onOpen(deck.id, false)
                         } label: {
                             PageIconView(icon: prefs.showIcons ? deck.icon : nil, fallback: "rectangle.on.rectangle", boxSize: 36, cornerRadius: prefs.smallRadius)
                         }

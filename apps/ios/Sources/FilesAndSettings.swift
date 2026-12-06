@@ -653,7 +653,7 @@ struct FilesScreen: View {
                             showAll = false
                             stack.append(node)
                         } else if node.isDoc {
-                            onOpen(node.id, library.writable)
+                            onOpen(node.id, false)
                         } else if node.children > 0 {
                             showAll = false
                             stack.append(node)
@@ -753,7 +753,7 @@ struct FilesScreen: View {
         }
         if !node.folder && node.isDoc {
             items.append(DSActionItem(title: phrase("Open page", "باز کردن صفحه"), subtitle: nil, icon: "doc.text", destructive: false) {
-                onOpen(node.id, library.writable)
+                onOpen(node.id, false)
             })
         }
         items.append(DSActionItem(title: phrase("New page inside", "صفحهٔ جدید داخل این مورد"), subtitle: nil, icon: "doc.badge.plus", destructive: false) {
