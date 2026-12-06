@@ -17,3 +17,10 @@
 .plp-list { max-height: 300px; overflow: auto; padding: var(--ds-s1) var(--ds-s2) var(--ds-s2); }
 .page-link[title] { cursor: var(--cursor-hand, pointer); }
 
+
+.tiptap ol > li[data-dir='rtl']::marker,
+.tiptap ol > li[dir='rtl']::marker {
+  content: '\2067' counter(list-item, persian) '.\2069 ';
+  direction: rtl;
+  unicode-bidi: isolate;
+}

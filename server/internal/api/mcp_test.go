@@ -1,0 +1,377 @@
+package api
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestRemoteMCPAndOAuthFlow(t *testing.T) {
+	m := newM4(t)
+	ownerTok := m.signup(t, "mcpowner", "laptop").body["token"].(string)
+	otherTok := m.signup(t, "mcpother", "phone").body["token"].(string)
+	wsID := m.do(t, "POST", "/v1/ws", map[string]any{"name": "AI Notes"}, bearer(ownerTok)).body["id"].(string)
+
+	// 1. Unauthenticated /mcp returns 401 + WWW-Authenticate metadata
+	req401 := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	w401 := httptest.NewRecorder()
+	m.srv.Config.Handler.ServeHTTP(w401, req401)
+	if w401.Code != 401 || !strings.Contains(w401.Header().Get("WWW-Authenticate"), "oauth-protected-resource") {
+		t.Fatalf("expected 401 with WWW-Authenticate, got %d %q", w401.Code, w401.Header().Get("WWW-Authenticate"))
+	}
+
+	// 2. OAuth discovery + Dynamic Client Registration + PKCE S256
+	reg := m.do(t, "POST", "/oauth/register", map[string]any{
+		"client_name":   "ChatGPT",
+		"redirect_uris": []string{"https://chatgpt.com/connector_platform_oauth_redirect"},
+	}, nil)
+	if reg.code != 201 {
+		t.Fatalf("register = %d %v", reg.code, reg.body)
+	}
+	clientID := reg.body["client_id"].(string)
+
+	verifier := "test-pkce-verifier-0123456789abcdef"
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+
+	form := url.Values{
+		"client_id":      {clientID},
+		"redirect_uri":   {"https://chatgpt.com/connector_platform_oauth_redirect"},
+		"state":          {"st123"},
+		"code_challenge": {challenge},
+		"scope":          {"mcp:read mcp:write"},
+		"action":         {"allow"},
+		"username":       {"mcpowner"},
+		"password":       {"correct horse battery"},
+	}
+	authReq := httptest.NewRequest("POST", "/oauth/authorize", strings.NewReader(form.Encode()))
+	authReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	authW := httptest.NewRecorder()
+	m.srv.Config.Handler.ServeHTTP(authW, authReq)
+	if authW.Code != http.StatusFound {
+		t.Fatalf("authorize = %d", authW.Code)
+	}
+	loc, _ := url.Parse(authW.Header().Get("Location"))
+	code := loc.Query().Get("code")
+	if code == "" || loc.Query().Get("state") != "st123" {
+		t.Fatalf("unexpected redirect %q", authW.Header().Get("Location"))
+	}
+
+	tokForm := url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"client_id":     {clientID},
+		"redirect_uri":  {"https://chatgpt.com/connector_platform_oauth_redirect"},
+		"code_verifier": {verifier},
+	}
+	tokReq := httptest.NewRequest("POST", "/oauth/token", strings.NewReader(tokForm.Encode()))
+	tokReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	tokW := httptest.NewRecorder()
+	m.srv.Config.Handler.ServeHTTP(tokW, tokReq)
+	if tokW.Code != 200 {
+		t.Fatalf("token = %d %s", tokW.Code, tokW.Body.String())
+	}
+	var tokJSON map[string]any
+	_ = json.Unmarshal(tokW.Body.Bytes(), &tokJSON)
+	oauthAccess := tokJSON["access_token"].(string)
+
+	// 3. Personal MCP Token CRUD
+	createdTok := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "Claude"}, bearer(ownerTok))
+	if createdTok.code != 201 {
+		t.Fatalf("create mcp token = %d %v", createdTok.code, createdTok.body)
+	}
+	personalToken := createdTok.body["token"].(string)
+	personalID := createdTok.body["id"].(string)
+
+	callMCP := func(tok string, id int, method string, params any) map[string]any {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(string(body)))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		m.srv.Config.Handler.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("mcp %s = %d %s", method, w.Code, w.Body.String())
+		}
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+
+	// Initialize + list tools via OAuth token
+	initRes := callMCP(oauthAccess, 1, "initialize", map[string]any{})
+	if initRes["result"] == nil {
+		t.Fatalf("initRes = %v", initRes)
+	}
+	toolsRes := callMCP(oauthAccess, 2, "tools/list", map[string]any{})
+	tools := toolsRes["result"].(map[string]any)["tools"].([]any)
+	if len(tools) < 10 {
+		t.Fatalf("expected >=10 tools, got %d", len(tools))
+	}
+	seenTools := map[string]bool{}
+	for _, rawTool := range tools {
+		tool := rawTool.(map[string]any)
+		name := tool["name"].(string)
+		seenTools[name] = true
+		schema := tool["inputSchema"].(map[string]any)
+		req, ok := schema["required"].([]any)
+		if !ok || req == nil {
+			t.Fatalf("tool %s has nil or invalid required field: %#v", name, schema["required"])
+		}
+		if tool["annotations"] == nil {
+			t.Fatalf("tool %s missing annotations", name)
+		}
+	}
+	if !seenTools["search"] || !seenTools["fetch"] {
+		t.Fatalf("expected search and fetch tools in tools/list, got %v", seenTools)
+	}
+
+	// Create page via Personal Token
+	createRes := callMCP(personalToken, 3, "tools/call", map[string]any{
+		"name": "create_page",
+		"arguments": map[string]any{
+			"workspaceId": wsID,
+			"title":       "یادداشت هوش مصنوعی",
+			"content":     "# برنامه\n- [ ] تست تسک",
+		},
+	})
+	txt := createRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	var createdPage map[string]any
+	_ = json.Unmarshal([]byte(txt), &createdPage)
+	pageID := createdPage["id"].(string)
+
+	// Toggle task + read page
+	_ = callMCP(oauthAccess, 4, "tools/call", map[string]any{
+		"name": "toggle_task",
+		"arguments": map[string]any{
+			"workspaceId": wsID,
+			"pageId":      pageID,
+			"index":       0,
+			"checked":     true,
+		},
+	})
+	readRes := callMCP(oauthAccess, 5, "tools/call", map[string]any{
+		"name": "read_page",
+		"arguments": map[string]any{
+			"workspaceId": wsID,
+			"pageId":      pageID,
+		},
+	})
+	readText := readRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(readText, "[x] تست تسک") {
+		t.Fatalf("expected checked Persian task in read_page, got %s", readText)
+	}
+
+	// ChatGPT Connector search + fetch tools
+	searchRes := callMCP(oauthAccess, 50, "tools/call", map[string]any{
+		"name":      "search",
+		"arguments": map[string]any{"query": "هوش مصنوعی"},
+	})
+	searchText := searchRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(searchText, wsID+":"+pageID) {
+		t.Fatalf("expected workspaceId:pageId in search result, got %s", searchText)
+	}
+	fetchRes := callMCP(oauthAccess, 51, "tools/call", map[string]any{
+		"name":      "fetch",
+		"arguments": map[string]any{"id": wsID + ":" + pageID},
+	})
+	fetchText := fetchRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(fetchText, "[x] تست تسک") {
+		t.Fatalf("expected checked task in fetch result, got %s", fetchText)
+	}
+
+	// Workspace settings
+	setCalRes := callMCP(oauthAccess, 52, "tools/call", map[string]any{
+		"name":      "set_workspace_setting",
+		"arguments": map[string]any{"workspaceId": wsID, "key": "calendar", "value": "gregorian"},
+	})
+	if setCalRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("set_workspace_setting failed: %v", setCalRes)
+	}
+	getSetRes := callMCP(oauthAccess, 53, "tools/call", map[string]any{
+		"name":      "get_workspace_settings",
+		"arguments": map[string]any{"workspaceId": wsID},
+	})
+	getSetText := getSetRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(getSetText, `"gregorian"`) {
+		t.Fatalf("expected gregorian in workspace settings, got %s", getSetText)
+	}
+
+	// Add Inbox task with due reminder + set_task_due
+	addTaskRes := callMCP(oauthAccess, 54, "tools/call", map[string]any{
+		"name":      "add_task",
+		"arguments": map[string]any{"workspaceId": wsID, "text": "مرور جزوه JDBC", "due": "2026-12-05T09:00"},
+	})
+	if addTaskRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("add_task failed: %v", addTaskRes)
+	}
+	tasksRes := callMCP(oauthAccess, 55, "tools/call", map[string]any{
+		"name":      "list_tasks",
+		"arguments": map[string]any{"workspaceId": wsID},
+	})
+	tasksText := tasksRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(tasksText, "2026-12-05T09:00") || !strings.Contains(tasksText, `"isInbox": true`) {
+		t.Fatalf("expected Inbox task with due in list_tasks, got %s", tasksText)
+	}
+
+	// Flashcards: create, list, review
+	createCardRes := callMCP(oauthAccess, 56, "tools/call", map[string]any{
+		"name":      "create_flashcard",
+		"arguments": map[string]any{"workspaceId": wsID, "pageId": pageID, "question": "PreparedStatement چیست؟", "answer": "برای جلوگیری از SQL Injection استفاده می‌شود."},
+	})
+	if createCardRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("create_flashcard failed: %v", createCardRes)
+	}
+	listCardsRes := callMCP(oauthAccess, 57, "tools/call", map[string]any{
+		"name":      "list_flashcards",
+		"arguments": map[string]any{"workspaceId": wsID, "dueOnly": true},
+	})
+	cardsText := listCardsRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	var cards []map[string]any
+	_ = json.Unmarshal([]byte(cardsText), &cards)
+	if len(cards) != 1 {
+		t.Fatalf("expected 1 flashcard, got %s", cardsText)
+	}
+	cardID := cards[0]["cardId"].(string)
+	revCardRes := callMCP(oauthAccess, 58, "tools/call", map[string]any{
+		"name":      "review_flashcard",
+		"arguments": map[string]any{"workspaceId": wsID, "cardId": cardID, "rating": 2},
+	})
+	if revCardRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("review_flashcard failed: %v", revCardRes)
+	}
+	listDueAfter := callMCP(oauthAccess, 59, "tools/call", map[string]any{
+		"name":      "list_flashcards",
+		"arguments": map[string]any{"workspaceId": wsID, "dueOnly": true},
+	})
+	dueAfterText := listDueAfter["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if strings.TrimSpace(dueAfterText) != "[]" {
+		t.Fatalf("expected 0 due flashcards after Good review, got %s", dueAfterText)
+	}
+
+	// Databases: create_database, add_database_property, create_database_row, update_database_row, read_database, list_databases
+	createDBRes := callMCP(oauthAccess, 60, "tools/call", map[string]any{
+		"name":      "create_database",
+		"arguments": map[string]any{"workspaceId": wsID, "title": "دانشجویان", "titlePropertyName": "نام"},
+	})
+	var dbCreated map[string]any
+	_ = json.Unmarshal([]byte(createDBRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)), &dbCreated)
+	dbID := dbCreated["databaseId"].(string)
+
+	_ = callMCP(oauthAccess, 61, "tools/call", map[string]any{
+		"name":      "add_database_property",
+		"arguments": map[string]any{"workspaceId": wsID, "databaseId": dbID, "name": "وضعیت", "type": "select", "options": []string{"در حال تحصیل", "فارغ‌التحصیل"}},
+	})
+	_ = callMCP(oauthAccess, 62, "tools/call", map[string]any{
+		"name":      "add_database_property",
+		"arguments": map[string]any{"workspaceId": wsID, "databaseId": dbID, "name": "نمره", "type": "number"},
+	})
+	createRowRes := callMCP(oauthAccess, 63, "tools/call", map[string]any{
+		"name": "create_database_row",
+		"arguments": map[string]any{
+			"workspaceId": wsID,
+			"databaseId":  dbID,
+			"cells":       map[string]any{"نام": "علی رضایی", "وضعیت": "در حال تحصیل", "نمره": 18.5},
+		},
+	})
+	var rowCreated map[string]any
+	_ = json.Unmarshal([]byte(createRowRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)), &rowCreated)
+	rowID := rowCreated["rowId"].(string)
+
+	_ = callMCP(oauthAccess, 64, "tools/call", map[string]any{
+		"name": "update_database_row",
+		"arguments": map[string]any{
+			"workspaceId": wsID,
+			"databaseId":  dbID,
+			"rowId":       rowID,
+			"cells":       map[string]any{"نمره": 19.75},
+		},
+	})
+	readDBRes := callMCP(oauthAccess, 65, "tools/call", map[string]any{
+		"name":      "read_database",
+		"arguments": map[string]any{"workspaceId": wsID, "databaseId": dbID},
+	})
+	readDBText := readDBRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(readDBText, "علی رضایی") || !strings.Contains(readDBText, "19.75") || !strings.Contains(readDBText, "در حال تحصیل") {
+		t.Fatalf("unexpected read_database output: %s", readDBText)
+	}
+
+	// Board view + rename_database
+	boardRes := callMCP(oauthAccess, 66, "tools/call", map[string]any{
+		"name":      "create_database_view",
+		"arguments": map[string]any{"workspaceId": wsID, "databaseId": dbID, "name": "بورد وضعیت", "type": "board", "groupByProperty": "وضعیت"},
+	})
+	if boardRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("create_database_view failed: %v", boardRes)
+	}
+
+	// Tags + replace_page_content with [[pageLink]] + workspace_overview
+	tagRes := callMCP(oauthAccess, 67, "tools/call", map[string]any{
+		"name":      "create_tag",
+		"arguments": map[string]any{"workspaceId": wsID, "name": "آموزش", "color": "teal"},
+	})
+	var tagObj map[string]any
+	_ = json.Unmarshal([]byte(tagRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)), &tagObj)
+	tagID := tagObj["tagId"].(string)
+	_ = callMCP(oauthAccess, 68, "tools/call", map[string]any{
+		"name":      "tag_page",
+		"arguments": map[string]any{"workspaceId": wsID, "pageId": pageID, "tagId": tagID},
+	})
+
+	otherPageRes := callMCP(oauthAccess, 69, "tools/call", map[string]any{
+		"name":      "create_page",
+		"arguments": map[string]any{"workspaceId": wsID, "title": "صفحه مقصد", "content": "لینک به [[یادداشت هوش مصنوعی]]"},
+	})
+	var otherPage map[string]any
+	_ = json.Unmarshal([]byte(otherPageRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)), &otherPage)
+	otherPageID := otherPage["id"].(string)
+
+	_ = callMCP(oauthAccess, 70, "tools/call", map[string]any{
+		"name":      "replace_page_content",
+		"arguments": map[string]any{"workspaceId": wsID, "pageId": otherPageID, "content": "# جایگزین\nارجاع به [[یادداشت هوش مصنوعی]]"},
+	})
+	readOther := callMCP(oauthAccess, 71, "tools/call", map[string]any{
+		"name":      "read_page",
+		"arguments": map[string]any{"workspaceId": wsID, "pageId": otherPageID},
+	})
+	readOtherText := readOther["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(readOtherText, "[[یادداشت هوش مصنوعی]]") || !strings.Contains(readOtherText, "# جایگزین") {
+		t.Fatalf("unexpected replace_page_content output: %s", readOtherText)
+	}
+
+	overviewRes := callMCP(oauthAccess, 72, "tools/call", map[string]any{
+		"name":      "workspace_overview",
+		"arguments": map[string]any{"workspaceId": wsID},
+	})
+	overviewText := overviewRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(overviewText, `"totalDatabases":1`) || !strings.Contains(overviewText, `"آموزش"`) {
+		t.Fatalf("unexpected workspace_overview: %s", overviewText)
+	}
+
+	// Stranger gets ACCESS_DENIED
+	otherMCPTok := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "Stranger"}, bearer(otherTok)).body["token"].(string)
+	deniedRes := callMCP(otherMCPTok, 6, "tools/call", map[string]any{
+		"name":      "list_pages",
+		"arguments": map[string]any{"workspaceId": wsID},
+	})
+	if deniedRes["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("expected isError for stranger, got %v", deniedRes)
+	}
+
+	// Revoke personal token -> 401
+	if r := m.do(t, "DELETE", "/v1/mcp/tokens/"+personalID, nil, bearer(ownerTok)); r.code != 200 {
+		t.Fatalf("revoke = %d", r.code)
+	}
+	revReq := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":7,"method":"tools/list"}`))
+	revReq.Header.Set("Authorization", "Bearer "+personalToken)
+	revW := httptest.NewRecorder()
+	m.srv.Config.Handler.ServeHTTP(revW, revReq)
+	if revW.Code != 401 {
+		t.Fatalf("expected 401 after revoke, got %d", revW.Code)
+	}
+}

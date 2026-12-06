@@ -2,11 +2,12 @@
 // and needs nothing from the server.
 import { useSyncExternalStore } from 'react'
 
-export type Route = { name: 'home' | 'all' | 'templates' | 'graph' | 'tasks' | 'trash' | 'cards' | 'databases' | 'drawings' | 'files' } | { name: 'settings'; tab?: string } | { name: 'page'; id: string } | { name: 'row'; db: string; id: string }
+export type Route = { name: 'home' | 'all' | 'templates' | 'graph' | 'tasks' | 'trash' | 'cards' | 'databases' | 'drawings' | 'files' } | { name: 'settings'; tab?: string } | { name: 'page'; id: string } | { name: 'row'; db: string; id: string } | { name: 'share'; token: string }
 
 export function parse(hash: string): Route {
   const [, a, b] = /^#\/?([^/]*)\/?(.*)$/.exec(hash) ?? []
   if (a === 'page' && b) return { name: 'page', id: decodeURIComponent(b) }
+  if (a === 'share' && b) return { name: 'share', token: decodeURIComponent(b) }
   if (a === 'row' && b) { const [db, id] = b.split('/'); if (db && id) return { name: 'row', db: decodeURIComponent(db), id: decodeURIComponent(id) } }
   if (a === 'settings') return { name: 'settings', tab: b || undefined }
   if (a === 'all' || a === 'templates' || a === 'graph' || a === 'tasks' || a === 'trash' || a === 'cards' || a === 'databases' || a === 'drawings' || a === 'files') return { name: a }
@@ -14,6 +15,7 @@ export function parse(hash: string): Route {
 }
 export const href = (r: Route): string => {
   if (r.name === 'page') return `#/page/${encodeURIComponent(r.id)}`
+  if (r.name === 'share') return `#/share/${encodeURIComponent(r.token)}`
   if (r.name === 'row') return `#/row/${encodeURIComponent(r.db)}/${encodeURIComponent(r.id)}`
   if (r.name === 'settings' && r.tab) return `#/settings/${encodeURIComponent(r.tab)}`
   return `#/${r.name}`

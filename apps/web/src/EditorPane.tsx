@@ -2,13 +2,16 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { PageChrome } from './shell/pageChrome'
 import { Toolbar } from './shell/Toolbar'
-import { ResponsiveProperties } from './shell/ResponsiveProperties'
+import { MobileBlockBar } from './editor/MobileBlockBar'
+import { go } from './router'
 import { createWorkspaceEditor } from './editor/createWorkspaceEditor'
 import { LayoutControls } from './LayoutControls'
 import { TableBubble } from './TableBubble'
 import { ImageBubble } from './ImageBubble'
 import { closeCommandPalette } from './editor/commandPalette'
 import { EditorMenus } from './editor/EditorMenus'
+import { VoiceRecorder } from './editor/VoiceRecorder'
+import { enrollBiometric, hasBiometricEnrolled, isBiometricSupported, isPageCurrentlyLocked, unlockPageInSession, usePageLockState, verifyBiometric, verifyLockPin } from './pageLock'
 import { getTemplates, templateDoc, type Template } from './shell/oldTemplates'
 import { Glyph } from './ds/iconSet'
 import type { Editor } from '@tiptap/core'
@@ -21,7 +24,6 @@ import { toneOf } from './shell/PageIcon'
 import { isGlyph, parseIcon } from './ds/iconSet'
 import { CoverBanner, CoverPicker } from './shell/Cover'
 import { PageStatusChip } from './shell/PageStatusChip'
-import { STATUS } from './shell/meta'
 import { iconNode } from './ds/iconSet'
 import { legacyPages } from './shell/adapt'
 import type { Cover } from './shell/model'
@@ -33,6 +35,10 @@ const TEMPLATE_GLYPH: Record<string, string> = { lecture: 'graduation', chapter:
 
 /** One open page: title + body. The body is the Yjs document of the page; the title is a register. */
 export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title: string }) {
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 760px)').matches)
+  const [mobileEditing, setMobileEditing] = useState(false)
+  useEffect(() => { const media = matchMedia('(max-width: 760px)'); const change = () => setMobile(media.matches); media.addEventListener('change', change); return () => media.removeEventListener('change', change) }, [])
+  useEffect(() => { setMobileEditing(false) }, [id])
   const host = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'needs-update'>('loading')
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -52,7 +58,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       if (dead) return
       handle = h
       if (h.needsUpdate) { setState('needs-update'); return } // ADR-0003 §6: a newer schema is not edited by an older client
-      ed = createWorkspaceEditor(ws, h.ydoc, host.current!)
+      ed = createWorkspaceEditor(ws, h.ydoc, host.current!, true, () => setVoiceOpen(true))
       const tpl = ws.takeTemplate(id)
       if (tpl && ed.isEmpty) ed.commands.setContent(tpl as never)
       ;(window as unknown as { __editor?: Editor }).__editor = ed
@@ -66,15 +72,22 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const [coverMenu, setCoverMenu] = useState<DOMRect | null>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [addingTag, setAddingTag] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [pinDraft, setPinDraft] = useState('')
+  const [pinErr, setPinErr] = useState(false)
+  const [bioReady, setBioReady] = useState(false)
+  const [bioEnrolled, setBioEnrolled] = useState(() => hasBiometricEnrolled())
+  useEffect(() => { void isBiometricSupported().then(setBioReady) }, [])
+  usePageLockState()
+  const locked = isPageCurrentlyLocked(ws, id)
   const tagInput = useRef<HTMLInputElement>(null)
-  const [templatesOpen, setTemplatesOpen] = useState(false)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
   const q = tagDraft.trim().replace(/^#+/, '').toLowerCase()
   const suggestions = q ? ws.data.tags.map(x => x.name).filter(n => n.toLowerCase().includes(q) && !(meta?.tags ?? []).includes(n)).slice(0, 6) : []
-  const { reader } = useContext(PageChrome)
+  const { reader, save } = useContext(PageChrome)
   const { open: findOpen, bar: findBar } = usePageFind(editor)
   const diverged = ws.diverged.has(id)
-  useEffect(() => { editor?.setEditable(!diverged && !reader) }, [editor, diverged, reader])
+  useEffect(() => { editor?.setEditable(!diverged && !reader && (!mobile || mobileEditing)) }, [editor, diverged, reader, mobile, mobileEditing])
   useEffect(() => { const f = (e: Event) => setCoverMenu((e as CustomEvent<DOMRect>).detail); window.addEventListener('nevis:page-cover', f); return () => window.removeEventListener('nevis:page-cover', f) }, [])
   useEffect(() => {
     const notify = (event: Event) => ws.notify(String((event as CustomEvent<string>).detail))
@@ -97,8 +110,50 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     ))}</nav>}
   </>, slot), [slot, heads, editor])
   if (state === 'needs-update') return <div className="page-cols"><div className="page"><p role="alert" className="pg-note" data-testid="needs-update">{t('This page was made with a newer version of the app; an update is needed.')}</p></div></div>
+  if (locked) {
+    const unlock = async (e: React.FormEvent) => {
+      e.preventDefault()
+      if (await verifyLockPin(ws, pinDraft.trim())) {
+        setPinDraft(''); setPinErr(false); unlockPageInSession(id)
+      } else {
+        setPinErr(true)
+      }
+    }
+    const unlockBio = async () => {
+      if (bioEnrolled) {
+        if (await verifyBiometric()) { setPinErr(false); unlockPageInSession(id) }
+      } else if (await verifyLockPin(ws, pinDraft.trim())) {
+        if (await enrollBiometric()) setBioEnrolled(true)
+        setPinDraft(''); setPinErr(false); unlockPageInSession(id)
+      } else {
+        ws.notify(t('Enter your PIN first to enable Touch ID / Face ID'))
+      }
+    }
+    return (
+      <div className="page-cols">
+        <div className="page">
+          <form className="pg-lock-gate" onSubmit={e => void unlock(e)} data-testid="page-lock-gate">
+            <span className="pg-lock-ic"><Icon name="lock" size={28} /></span>
+            <h2 dir="auto">{name || t('Untitled')}</h2>
+            <p>{t('This page is locked. Enter your PIN to view or edit it.')}</p>
+            <div className="pg-lock-row">
+              <input type="password" className="ds-field" autoFocus placeholder={t('PIN')} aria-label={t('PIN')} value={pinDraft} onChange={e => { setPinDraft(e.target.value); setPinErr(false) }} />
+              <Button type="submit" variant="primary">{t('Unlock')}</Button>
+            </div>
+            {bioReady && (
+              <Button type="button" variant="ghost" size="sm" icon={<Icon name="lock" size={15} />} onClick={() => void unlockBio()}>
+                {bioEnrolled ? t('Unlock with Touch ID / Face ID') : t('Enable Touch ID / Face ID')}
+              </Button>
+            )}
+            {pinErr && <p role="alert" className="err">{t('Incorrect PIN')}</p>}
+          </form>
+        </div>
+      </div>
+    )
+  }
   return (
-    <div className={'page-cols document-page' + (meta?.cover ? ' has-cover' : '')}>
+    <div className={'page-cols' + (meta?.cover ? ' has-cover' : '')} data-mobile-page={mobile ? '' : undefined}>
+      {mobile && <header className="mobile-page-header"><button type="button" onClick={() => go({ name: 'home' })}><Icon name="chevron-left" className="ds-flip" size={18} />{t('Home')}</button>{(save === 'saving' || save === 'error') && <span role="status" className="mobile-page-save">{t(save === 'saving' ? 'Saving…' : 'Could not save. Your note is still here.')}</span>}<div style={{ display: 'flex', alignItems: 'center', gap: 4 }}><button type="button" aria-label={t('Share & options')} onClick={e => window.dispatchEvent(new CustomEvent('nevis:page-share-menu', { detail: { id, rect: e.currentTarget.getBoundingClientRect() } }))}><Icon name="more-horizontal" size={18} /></button><button type="button" disabled={!editor || diverged} onClick={() => { if (!editor) return; if (mobileEditing) { titleInput.current?.blur(); editor.commands.blur(); setMobileEditing(false) } else { editor.setEditable(true); setMobileEditing(true); editor.commands.focus('end') } }}>{mobileEditing ? t('Done') : <><Icon name="pencil" size={16} />{t('Edit')}</>}</button></div></header>}
       <div className={'page' + (findOpen ? ' finding' : '')}>
         {findBar}
         {meta?.cover && <CoverBanner cover={meta.cover} onChange={setCoverMenu} onRemove={() => setCover(undefined)} />}
@@ -115,14 +170,14 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
             {meta?.icon && <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}><span className="pg-icon-glyph" style={isGlyph(meta.icon) ? { color: parseIcon(meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(meta.icon, 40)}</span></button>}
             <h1 className="pg-print-title" dir={name.trim() ? 'auto' : undefined}>{name.trim() || t('Untitled')}</h1>
             <textarea
-              className="pg-title" data-testid="title" rows={1} dir={name.trim() ? 'auto' : undefined} aria-label={t('Page title')} placeholder={t('Untitled')} value={name}
+              className="pg-title" data-testid="title" readOnly={mobile && !mobileEditing} rows={1} dir={name.trim() ? 'auto' : undefined} aria-label={t('Page title')} placeholder={t('Untitled')} value={name}
               ref={el => { titleInput.current = el; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' } }}
               onChange={e => { const v = e.target.value.replace(/\n/g, ' '); setName(v); ws.setTitle(id, v) }}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start') } }}
             />
           </div>
         </header>
-        <ResponsiveProperties summary={meta?.status && Object.hasOwn(STATUS, meta.status) ? t(STATUS[meta.status].label) : undefined}><PropertyList className="pg-props" label={t('Page properties')}>
+        <PropertyList className="pg-props" label={t('Page properties')}>
           <PropertyRow icon={<Icon name="flag" size={16} />} label={t('Status')}><PageStatusChip status={meta?.status} onChange={st => void ws.setMeta(id, { status: st ?? '' })} /></PropertyRow>
           <PropertyRow icon={<Icon name="tag" size={16} />} label={t('Tags')}>
             {(meta?.tags ?? []).map(tag => <Tag key={tag} label={tag} onOpen={() => window.dispatchEvent(new CustomEvent('nevis:show-tag', { detail: tag }))} openLabel={t('Show pages with this tag')} onRemove={() => void ws.tagPageByName(id, tag, false)} removeLabel={t('Remove tag')} />)}
@@ -130,7 +185,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
               <span className="ds-chip-field">
                 <Icon name="tag" size={14} />
                 <input
-                  className="pg-tag-input" data-testid="tag-input" dir={tagDraft.trim() ? 'auto' : undefined} ref={tagInput} value={tagDraft} aria-label={t('Tag name…')} placeholder={t('Tag name…')} autoComplete="off" enterKeyHint="done"
+                  className="pg-tag-input" data-testid="tag-input" dir={tagDraft.trim() ? 'auto' : undefined} ref={tagInput} value={tagDraft} aria-label={t('Tag name…')} placeholder={t('Tag name…')} autoComplete="off"
                   onChange={e => setTagDraft(e.target.value)}
                   onKeyDown={e => {
                     if ((e.key === 'Enter' || e.key === ',' || e.key === '،') && tagDraft.trim()) { e.preventDefault(); void ws.tagPageByName(id, tagDraft.replace(/^#+/, '').trim(), true); setTagDraft('') }
@@ -154,32 +209,31 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
             )}
           </PropertyRow>
           <PropertyRow icon={<Icon name="clock" size={16} />} label={t('Last edited')}>{ago(meta?.updatedAt ?? Date.now())}</PropertyRow>
-        </PropertyList></ResponsiveProperties>
+        </PropertyList>
         {diverged && (
           <p role="alert" className="err" data-testid="too-large">
             {t('The last edit was too large and was not saved; nothing written after it is saved either.')} <button onClick={() => void ws.reopenDoc(id)}>{t('Reopen from the last saved version')}</button>
           </p>
         )}
         {outline}
-        {editor && !reader && !diverged && editor.isEmpty && !editor.isFocused && (
-          <div className="pg-starts-group">
-            <button type="button" className="pg-starts-toggle" aria-expanded={templatesOpen} aria-controls="page-templates" onClick={() => setTemplatesOpen(open => !open)}><Icon name="templates" size={16} /><span>{t('Templates')}</span><Icon name="chevron-down" size={15} /></button>
-            <div id="page-templates" className={'pg-starts' + (templatesOpen ? ' is-open' : '')} role="group" aria-label={t('Quick start with a template')}>
-              <span>{t('Quick start with a template')}</span>
-              {getTemplates().map((tp: Template) => (
-                <Button key={tp.id} size="sm" variant="ghost" title={tp.desc} icon={<Glyph name={TEMPLATE_GLYPH[tp.id] ?? 'page'} size={14} />}
-                  onClick={() => { editor.commands.setContent(templateDoc(tp) as never); if (!name.trim()) { const v = tp.pageTitle.replace(/[\s—–-]+$/, ''); setName(v); ws.setTitle(id, v) } setTemplatesOpen(false); editor.commands.focus('start') }}>{tp.title}</Button>
-              ))}
-            </div>
+        {editor && !mobile && !reader && !diverged && editor.isEmpty && !editor.isFocused && (
+          <div className="pg-starts" role="group" aria-label={t('Quick start with a template')}>
+            <span>{t('Quick start with a template')}</span>
+            {getTemplates().map((tp: Template) => (
+              <Button key={tp.id} size="sm" variant="ghost" title={tp.desc} icon={<Glyph name={TEMPLATE_GLYPH[tp.id] ?? 'page'} size={14} />}
+                onClick={() => { editor.commands.setContent(templateDoc(tp) as never); if (!name.trim()) { const v = tp.pageTitle.replace(/[\s—–-]+$/, ''); setName(v); ws.setTitle(id, v) } editor.commands.focus('start') }}>{tp.title}</Button>
+            ))}
           </div>
         )}
-        {editor && !reader && !diverged && <Toolbar editor={editor} />}
-        {editor && !reader && !diverged && <LayoutControls editor={editor} />}
-        {editor && <EditorMenus editor={editor} ws={ws} id={id} titleInput={titleInput.current} />}
+        {editor && !mobile && !reader && !diverged && <Toolbar editor={editor} />}
+        {editor && !reader && !diverged && voiceOpen && <VoiceRecorder editor={editor} onDone={() => setVoiceOpen(false)} onError={msg => ws.notify(msg)} />}
+        {editor && !mobile && !reader && !diverged && <LayoutControls editor={editor} />}
+        {editor && <EditorMenus editor={editor} ws={ws} id={id} />}
         <div className="ec editor" data-testid="editor" ref={host} />
         {editor && !reader && !diverged && <><TableBubble editor={editor} /><ImageBubble editor={editor} /></>}
         <Backlinks ws={ws} id={id} />
       </div>
+      {mobile && mobileEditing && editor && !diverged && <MobileBlockBar editor={editor} />}
     </div>
   )
 }

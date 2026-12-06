@@ -341,26 +341,34 @@ fn app_exit(state: State<'_, AppState>, code: i32, report: String) {
     std::process::exit(code);
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mode = Mode::from_args();
-    let data_dir = std::env::var("NEVIS_DATA_DIR").map(PathBuf::from).unwrap_or_else(|_| {
-        // the app data dir of the identifier (macOS: ~/Library/Application Support/app.nevis.desktop)
-        dirs_data().join("app.nevis.desktop")
-    });
-    let server = std::env::var("NEVIS_SERVER").ok().and_then(|u| net::check_server(&u).ok()).or_else(|| {
-        let text = std::fs::read_to_string(data_dir.join("config.json")).ok()?;
-        net::check_server(serde_json::from_str::<Value>(&text).ok()?.get("server")?.as_str()?).ok()
-    }).or_else(|| Some("https://nevis.manaz.pro".to_owned()));
-    let state = AppState {
-        mode, data_dir, stores: Mutex::new(HashMap::new()), server: Mutex::new(server), tokens: secrets::from_env(), token_cache: Mutex::new(HashMap::new()),
-        http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build().expect("http client"),
-        inflight: Mutex::new(HashMap::new()), flush_registered: Mutex::new(false), flush_done: Notify::new(), blocked: Mutex::new(0),
-    };
     tauri::Builder::default()
-        .manage(state)
         .setup(move |app| {
+            // The desktop HOME/XDG convention points outside the iOS app sandbox.
+            // Keep the existing desktop path intact; use Tauri's app container on iOS.
+            let data_dir = match std::env::var("NEVIS_DATA_DIR") {
+                Ok(dir) => PathBuf::from(dir),
+                Err(_) => {
+                    #[cfg(target_os = "ios")]
+                    { app.path().app_data_dir()? }
+                    #[cfg(not(target_os = "ios"))]
+                    { dirs_data().join("app.nevis.desktop") }
+                }
+            };
+            let server = std::env::var("NEVIS_SERVER").ok().and_then(|u| net::check_server(&u).ok()).or_else(|| {
+                let text = std::fs::read_to_string(data_dir.join("config.json")).ok()?;
+                net::check_server(serde_json::from_str::<Value>(&text).ok()?.get("server")?.as_str()?).ok()
+            }).or_else(|| Some("https://nevis.manaz.pro".to_owned()));
+            app.manage(AppState {
+                mode, data_dir, stores: Mutex::new(HashMap::new()), server: Mutex::new(server), tokens: secrets::from_env(), token_cache: Mutex::new(HashMap::new()),
+                http: reqwest::Client::builder().timeout(Duration::from_secs(60)).build().expect("http client"),
+                inflight: Mutex::new(HashMap::new()), flush_registered: Mutex::new(false), flush_done: Notify::new(), blocked: Mutex::new(0),
+            });
             let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(mode.page().into()))
                 .title("Nevis.").use_https_scheme(true); // fixed for ever (ADR-0013 §2)
+            #[cfg(not(mobile))]
             if mode == Mode::Normal {
                 w = w.inner_size(1366.0, 825.0).min_inner_size(1366.0, 825.0);
             } else {
@@ -389,9 +397,58 @@ pub fn run() {
                 });
             }
         })
-        .invoke_handler(tauri::generate_handler![app_info, server_set, store_commit, store_read, net_request, net_cancel, mirror_sync, blob_put, blob_get, blob_meta, blob_list, blob_set, blob_delete, blob_head, blob_put_piece, blob_get_range, auth_signin, auth_signup, auth_recover, auth_signout, flush_ready, flush_done, app_log, ui_close, app_exit])
+        .invoke_handler(tauri::generate_handler![app_info, server_set, store_commit, store_read, net_request, net_cancel, mirror_sync, blob_put, blob_get, blob_meta, blob_list, blob_set, blob_delete, blob_head, blob_put_piece, blob_get_range, auth_signin, auth_signup, auth_recover, auth_signout, flush_ready, flush_done, app_log, ui_close, app_exit, install_mcp_client])
         .run(tauri::generate_context!())
         .expect("error while running Nevis");
+}
+
+#[tauri::command]
+fn install_mcp_client(client: String, url: String, token: String) -> Result<String, String> {
+    let home = if cfg!(target_os = "windows") {
+        std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default()
+    } else {
+        std::env::var("HOME").unwrap_or_default()
+    };
+    if home.is_empty() {
+        return Err("could not locate home directory".to_owned());
+    }
+    let path = match client.as_str() {
+        "claude" => dirs_data().join("Claude").join("claude_desktop_config.json"),
+        "cursor" => PathBuf::from(&home).join(".cursor").join("mcp.json"),
+        "gemini" => PathBuf::from(&home).join(".gemini").join("settings.json"),
+        _ => return Err(format!("unsupported client: {client}")),
+    };
+    let mut root: Value = match std::fs::read_to_string(&path) {
+        Ok(raw) if !raw.trim().is_empty() => serde_json::from_str(&raw).map_err(|e| format!("invalid JSON in {}: {e}", path.display()))?,
+        _ => serde_json::json!({}),
+    };
+    let obj = root.as_object_mut().ok_or_else(|| "config root is not a JSON object".to_owned())?;
+    let servers = obj.entry("mcpServers").or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| "mcpServers is not a JSON object".to_owned())?;
+    let auth_header = format!("Bearer {token}");
+    let entry = match client.as_str() {
+        "claude" => serde_json::json!({
+            "command": "npx",
+            "args": ["-y", "mcp-remote", url, "--header", format!("Authorization: {auth_header}")]
+        }),
+        "cursor" => serde_json::json!({
+            "url": url,
+            "headers": { "Authorization": auth_header }
+        }),
+        "gemini" => serde_json::json!({
+            "httpUrl": url,
+            "headers": { "Authorization": auth_header }
+        }),
+        _ => unreachable!(),
+    };
+    servers.insert("nevis".to_owned(), entry);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let formatted = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    std::fs::write(&path, formatted + "\n").map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 fn dirs_data() -> PathBuf {

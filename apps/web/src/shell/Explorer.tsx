@@ -341,7 +341,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
       />
     ) : (
       <span className="fx-name">
-        <span className="fx-t">{p.title || t('Untitled')}</span>
+        <span className="fx-t" dir="auto">{p.title || t('Untitled')}</span>
         {subCount(p) > 0 && (
           <span className="fx-subs" title={t('{n} subpages', { n: subCount(p) })}>
             <Icon name="folder" size={12} />

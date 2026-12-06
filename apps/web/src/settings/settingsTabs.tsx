@@ -10,10 +10,10 @@ const ALL_TABS: { id: SettingsTab; label: string; title: string; hint: string; i
   { id: 'data', label: 'Data & backup', title: 'Data & backup', hint: 'Import, export and back up your notes.', icon: <Icon name="file-archive" size={16} /> },
   { id: 'sync', label: 'Sync', title: 'Sync', hint: 'Keep your workspaces the same on all your devices.', icon: <Icon name="cloud" size={16} /> },
   { id: 'database', label: 'Database', title: 'Database', hint: 'Calendar defaults, maps and connected services.', icon: <Icon name="table" size={16} /> },
-  { id: 'connections', label: 'AI connection', title: 'AI connection', hint: 'Let an AI app work with your documents.', icon: <Icon name="globe" size={16} /> },
+  { id: 'connections', label: 'AI connection', title: 'AI connection', hint: 'Connect ChatGPT, Claude, or Gemini via Remote MCP.', icon: <Icon name="plug" size={16} /> },
   { id: 'shortcuts', label: 'Shortcuts', title: 'Keyboard shortcuts', hint: 'Everything you can do without leaving the keyboard.', icon: <Icon name="keyboard" size={16} /> },
   { id: 'about', label: 'About', title: 'About', hint: 'What this app is.', icon: <Icon name="info" size={16} /> },
 ]
 
 /** Sync is a desktop feature, and a release can leave it out. */
-export const SETTINGS_TABS = ALL_TABS.filter(tab => tab.id !== 'connections' && (tab.id !== 'sync' || SYNC_ENABLED))
+export const SETTINGS_TABS = ALL_TABS.filter(tab => tab.id !== 'sync' || SYNC_ENABLED)

@@ -74,3 +74,37 @@ test('the same card reviewed on two devices while apart: both reviews are kept a
     expect(JSON.parse(recs[0]!)[0][1].reps).toBe(2)
   } finally { await ca.close(); await cb.close() }
 })
+
+test('review errors keep the current card and rapid grades record one review', async ({ page }) => {
+  await start(page)
+  await createNew(page, 'new-page')
+  await expect(body(page)).toBeVisible()
+  await page.evaluate(cards => {
+    ;(window as any).__editor.commands.setContent({ type: 'doc', content: cards })
+  }, [toggle('پرسش اول', 'پاسخ اول'), toggle('پرسش دوم', 'پاسخ دوم')])
+  await expect.poll(() => page.evaluate(() => (window as any).__ws.search.cards().length), { timeout: 30000 }).toBe(2)
+  await page.getByTestId('nav-cards').click()
+  await page.getByTestId('fc-start').click()
+  await expect(page.getByTestId('fc-question')).toHaveText('پرسش اول')
+  await page.getByTestId('fc-show').click()
+  await page.evaluate(() => {
+    const state = window as any
+    state.__originalRate = state.__ws.rateCard.bind(state.__ws)
+    state.__ws.rateCard = async () => { throw new Error('offline') }
+  })
+  await page.getByTestId('fc-grade-2').click()
+  await expect(page.getByText('انجام این کار ممکن نشد. دوباره تلاش کنید.')).toBeVisible()
+  await expect(page.getByTestId('fc-question')).toHaveText('پرسش اول')
+  await page.evaluate(() => {
+    const state = window as any
+    state.__rateCalls = 0
+    state.__ws.rateCard = async (...args: unknown[]) => {
+      state.__rateCalls++
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return state.__originalRate(...args)
+    }
+  })
+  await page.getByTestId('fc-grade-2').evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click() })
+  await expect(page.getByTestId('fc-question')).toHaveText('پرسش دوم')
+  expect(await page.evaluate(() => (window as any).__rateCalls)).toBe(1)
+})

@@ -9,7 +9,9 @@
 .ds-command-input-wrap input::placeholder { color: var(--ds-text-3); font-weight: 400; font-size: var(--ds-text-ui); }
 .ds-command-header:focus-within .ds-command-search-icon { border-color: var(--ds-accent); }
 .ds-command-close { color: var(--ds-text-3); }
-.ds-command-filters { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-s3); padding: 0 var(--ds-s6) var(--ds-s4); border-block-end: 1px solid var(--ds-line); }
+.ds-command-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-s3); padding: 0 var(--ds-s6) var(--ds-s4); border-block-end: 1px solid var(--ds-line); }
+.ds-command-adv { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-s2); }
+.ds-command-select { min-block-size: var(--ds-control-sm); padding-inline: var(--ds-s2); border: 1px solid var(--ds-line); border-radius: var(--ds-r-sm); background: var(--ds-bg); color: var(--ds-text-2); font: 500 var(--ds-text-caption)/1 var(--ds-font-ui); cursor: pointer; }
 .ds-command-scopes { display: inline-flex; flex-wrap: wrap; gap: var(--ds-s1); padding: var(--ds-s1); border: 1px solid var(--ds-line); border-radius: var(--ds-r); background: var(--ds-side); }
 .ds-command-scopes button { min-block-size: var(--ds-control-sm); padding-inline: var(--ds-s3); border: 1px solid transparent; border-radius: var(--ds-r-sm); background: transparent; color: var(--ds-text-2); font: 500 var(--ds-text-small)/1 var(--ds-font-ui); cursor: pointer; transition: color var(--ds-fast), background var(--ds-fast), border-color var(--ds-fast); }
 .ds-command-scopes button:hover { background: var(--ds-hover); color: var(--ds-text); }

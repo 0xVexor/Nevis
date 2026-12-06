@@ -196,7 +196,32 @@ export const MermaidBlock = MermaidSpec.extend({
         ta.rows = Math.max(5, ta.value.split('\n').length + 1)
         const hint = document.createElement('div')
         hint.className = 'mermaid-hint'
-        hint.textContent = tr('Ctrl+Enter save · Esc cancel · the diagram updates as you type')
+        const touch = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent))
+        if (touch) {
+          const cancelBtn = document.createElement('button')
+          cancelBtn.type = 'button'
+          cancelBtn.className = 'math-act'
+          cancelBtn.textContent = tr('Cancel')
+          cancelBtn.onpointerdown = (e) => e.preventDefault()
+          cancelBtn.onmousedown = (e) => e.preventDefault()
+          cancelBtn.onclick = () => {
+            done = true
+            commit(null)
+          }
+          const saveBtn = document.createElement('button')
+          saveBtn.type = 'button'
+          saveBtn.className = 'math-act is-primary'
+          saveBtn.textContent = tr('Save')
+          saveBtn.onpointerdown = (e) => e.preventDefault()
+          saveBtn.onmousedown = (e) => e.preventDefault()
+          saveBtn.onclick = () => {
+            done = true
+            commit(ta.value)
+          }
+          hint.append(cancelBtn, saveBtn)
+        } else {
+          hint.textContent = tr('Ctrl+Enter save · Esc cancel · the diagram updates as you type')
+        }
         panel.replaceChildren(ta, hint)
         dom.append(panel)
         ta.oninput = () => {

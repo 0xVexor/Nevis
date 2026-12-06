@@ -3,6 +3,9 @@ import { isInside } from '@nevis/core'
 import { uuidv7 } from '@nevis/schema'
 import { Dialog, Icon, NameDialog, Row, type MenuItem } from '../ds'
 import { download } from '../download'
+import { promptDialog } from '../dialog'
+import { hasLockPin, isPageMarkedLocked, setLockPin, setPageLocked, verifyLockPin } from '../pageLock'
+import { ShareDialog } from './ShareDialog'
 import { t } from '../i18n'
 import { href } from '../router'
 import type { Workspace } from '../workspace'
@@ -13,6 +16,7 @@ export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) 
   const [renaming, setRenaming] = useState<Page | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const [folderParent, setFolderParent] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const databases = new Set(ws.data.pages.filter(p => p.type === 'database').map(p => p.id))
@@ -42,8 +46,37 @@ export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) 
     { label: 'Copy link', testid: 'menu-copy-link', icon: <Icon name="link" size={16} />, onSelect: () => run(() => copyPageLink(page.id)) },
     { label: 'Copy title', testid: 'menu-copy-title', icon: <Icon name="clipboard" size={16} />, onSelect: () => run(() => copy(page.title)) },
     ...(!databases.has(page.id) && page.kind !== 'folder' ? [{ label: 'Export Markdown', testid: 'menu-export-md', icon: <Icon name="markdown" size={16} />, onSelect: () => run(() => exportPage(page.id)) }] : []),
+    ...(!databases.has(page.id) && page.kind !== 'folder' ? [{
+      label: isPageMarkedLocked(ws, page.id) ? 'Remove page lock' : 'Lock page',
+      testid: 'menu-lock-page',
+      icon: <Icon name={isPageMarkedLocked(ws, page.id) ? 'unlock' : 'lock'} size={16} />,
+      onSelect: () => run(async () => {
+        const locked = isPageMarkedLocked(ws, page.id)
+        if (!locked) {
+          if (!hasLockPin(ws)) {
+            const pin = await promptDialog({ title: t('Set a page lock PIN'), message: t('Enter a PIN or password to protect locked pages:'), initial: '' })
+            if (!pin || !pin.trim()) return
+            await setLockPin(ws, pin.trim())
+          }
+          await setPageLocked(ws, page.id, true)
+          ws.notify(t('Page locked'))
+        } else {
+          const pin = await promptDialog({ title: t('Unlock page'), message: t('Enter your PIN to remove the lock:'), initial: '' })
+          if (pin === null) return
+          if (!(await verifyLockPin(ws, pin.trim()))) {
+            ws.notify(t('Incorrect PIN'))
+            return
+          }
+          await setPageLocked(ws, page.id, false)
+          ws.notify(t('Page lock removed'))
+        }
+      }),
+    }] : []),
   ]
   const shareItems = (id: string): MenuItem[] => [
+    { kind: 'head', label: 'Share' },
+    { label: 'Public link…', testid: 'share-public-link', icon: <Icon name="link" size={16} />, onSelect: () => setSharing(id) },
+    { kind: 'sep' },
     { kind: 'head', label: 'Export' },
     { label: 'Markdown file', testid: 'share-markdown', hint: '.md', icon: <Icon name="download" size={16} />, onSelect: () => run(() => exportPage(id)) },
     { label: 'PDF or print', icon: <Icon name="printer" size={16} />, onSelect: () => window.print() },
@@ -79,6 +112,7 @@ export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) 
         {destinations.length > 200 && <p className="small">{t('Search to narrow the destinations.')}</p>}
       </div>
     </Dialog>}
+    {sharing && <ShareDialog wsId={ws.ws} pageId={sharing} pageTitle={pages.find(p => p.id === sharing)?.title || ''} onNotify={msg => ws.notify(msg)} onClose={() => setSharing(null)} />}
   </>
   return { organizeItems, shareItems, dialogs, newFolder: (parent = '') => setFolderParent(parent) }
 }

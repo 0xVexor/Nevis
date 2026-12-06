@@ -13,7 +13,7 @@ import { Drawings as DrawingList, type DrawingInfo } from '../shell/Drawings'
 import type { Page } from '../shell/model'
 import type { Workspace } from '../workspace'
 
-export function Databases({ ws }: { ws: Workspace }) {
+export function Databases({ ws, onNew }: { ws: Workspace; onNew: () => void }) {
   const pages = useMemo(() => legacyPages(ws).filter(p => !p.deletedAt).map(p => (ws.data.databases.has(p.id) ? { ...p, dbHost: p.id } : p)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const preview = (page: Page) => {
     const db = ws.data.databases.get(page.id)
@@ -46,7 +46,7 @@ export function Databases({ ws }: { ws: Workspace }) {
   }
   return (
     <div data-testid="databases" style={{ display: 'contents' }}>
-      <DatabaseList pages={pages} preview={preview} onOpen={id => go({ name: 'page', id })} onNew={() => void ws.newDatabase('').then(id => go({ name: 'page', id }))} onDelete={id => void ws.trash(id)} />
+      <DatabaseList pages={pages} preview={preview} onOpen={id => go({ name: 'page', id })} onNew={onNew} onDelete={id => void ws.trash(id)} />
     </div>
   )
 }

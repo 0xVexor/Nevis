@@ -25,9 +25,11 @@ import { Files } from './views/Files'
 import { RowPage } from './RowPage'
 import { BoardPage } from './BoardPage'
 import { Databases, Drawings } from './views/Databases'
+import { useReminders } from './reminders'
 
 /** The app: a header with the sync status, a sidebar (navigation, new, tree, trash) and the screen of the current route. */
-export function WorkspaceView({ ws, onSignOut, onWorkspaces, workspaceName }: { ws: Workspace; onSignOut?: () => void; onWorkspaces?: () => void; workspaceName?: string }) {
+export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: { ws: Workspace; onSignOut?: () => void; onWorkspaces?: () => void; onWorkspaceDeleted?: () => void; workspaceName?: string }) {
+  useReminders(ws)
   const route = useRoute()
   const [, redraw] = useState(0)
   const [status, setStatus] = useState<WsStatus | null>(null)
@@ -56,11 +58,22 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, workspaceName }: { 
   const select = (id: string) => { go({ name: 'page', id }); setShowTrash(false); setNavOpen(false) }
 
   const create = async (parent: string) => { const id = await ws.newPage(parent); select(id) }
-  const createDb = async () => { const id = await ws.newDatabase(''); select(id) }
+  const createDb = async () => {
+    try { select(await ws.newDatabase('')) }
+    catch { ws.notify(t('Could not complete the action. Please try again.')) }
+  }
 
+  const handledDelete = useRef(false)
   useEffect(() => {
     ws.onOpenPage = id => { if (ws.tree.byId.has(id)) select(id); else ws.notify(t('Page not found')) }
-    const refresh = () => { redraw(n => n + 1); void ws.status().then(setStatus) }
+    const refresh = () => {
+      if (ws.rt.workspaceDeleted && !handledDelete.current) {
+        handledDelete.current = true
+        onWorkspaceDeleted?.()
+        return
+      }
+      redraw(n => n + 1); void ws.status().then(setStatus)
+    }
     const off = ws.subscribe(refresh)
     const timer = setInterval(refresh, 1000)
     refresh()
@@ -99,7 +112,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, workspaceName }: { 
     if (route.name === 'templates') return <Templates ws={ws} />
     if (route.name === 'settings') return <Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} />
     if (route.name === 'row') return <RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} />
-    if (route.name === 'databases') return <Databases ws={ws} />
+    if (route.name === 'databases') return <Databases ws={ws} onNew={createDb} />
     if (route.name === 'drawings') return <Drawings ws={ws} />
     if (route.name === 'files') return <Files ws={ws} />
     if (route.name === 'graph') return <Graph ws={ws} currentId={lastPage.current || undefined} />

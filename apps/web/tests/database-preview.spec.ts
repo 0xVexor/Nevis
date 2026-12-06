@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import type { Workspace } from '../src/workspace'
 import { appReady, createNew } from './shell-helpers'
 
-test('database preview shows live metadata and opens an exact row', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'حساب ندارم' }).click()
   await page.locator('input[name=username]').fill(`p${Date.now().toString(36)}`)
@@ -9,6 +10,30 @@ test('database preview shows live metadata and opens an exact row', async ({ pag
   await page.getByTestId('auth-submit').click()
   await page.getByTestId('ws-new').click()
   await appReady(page)
+})
+
+test('create consecutive databases from the directory and the rail', async ({ page }) => {
+  await page.getByTestId('nav-databases').click()
+  const create = page.getByTestId('databases').locator('.ds-screen-acts button')
+  await create.click()
+  await page.getByTestId('db-title').fill('First')
+  const first = page.url()
+  // Older MCP-created databases used a short hex timestamp as their order key.
+  await page.evaluate(async () => {
+    const ws = (window as unknown as { __ws: Workspace }).__ws
+    const id = location.hash.split('/').at(-1)!
+    await ws.mutate([id], client => client.setFields(id, { sortKey: 'm19abc123456' }))
+  })
+  await page.getByTestId('nav-databases').click()
+  await create.click()
+  await expect(page.getByTestId('db-title')).toHaveValue('')
+  expect(page.url()).not.toBe(first)
+  await createNew(page, 'new-database')
+  await page.getByTestId('nav-databases').click()
+  await expect(page.locator('[data-db-row]')).toHaveCount(3)
+})
+
+test('database preview shows live metadata and opens an exact row', async ({ page }) => {
   await createNew(page, 'new-database')
   await page.getByTestId('db-title').fill('Books')
   await page.getByTestId('nav-databases').click()

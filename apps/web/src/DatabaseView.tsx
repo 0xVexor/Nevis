@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { t } from './i18n'
 import { commandMatches } from './shortcutCommands'
-import { InvalidCell, boardColumns, cellFields, addOption, addProperty, createRow, createView, formatDateFa, patchViewConfig, readViewConfig, removeOption, renameProperty, setCell, setMembers, setViewConfig, trashProperty, trashRow, trashView, viewRows, PROP_TYPES, titleProperty, type CellValue, type DatabaseModel, type PropertyModel, type PropType, type RowModel, type ViewModel } from '@nevis/core'
+import { InvalidCell, boardColumns, cellFields, addOption, addProperty, createRow, createView, formatDateFa, patchViewConfig, readViewConfig, removeOption, renameProperty, setCell, setMembers, setViewConfig, trashProperty, trashRow, trashView, viewRows, PROP_TYPES, type CellValue, type DatabaseModel, type PropertyModel, type PropType, type RowModel, type ViewModel } from '@nevis/core'
 import { BoardView } from './BoardView'
-import { DatabasePresentations, databasePresentation, valueText } from './DatabasePresentations'
+import { DatabasePresentations, databasePresentation, databaseValueText } from './DatabasePresentations'
 import { DatabaseToolbar, KIND_ICON } from './DatabaseToolbar'
-import { Button, Checkbox, Dropdown, Icon, IconButton, useMenu, type MenuItem } from './ds'
+import { Button, Checkbox, Dropdown, Icon, IconButton, Popover, useMenu, type MenuItem } from './ds'
 import { ColumnResize } from './ColumnResize'
 import { DatabaseDatePicker } from './DatabaseDatePicker'
 import { go, href } from './router'
@@ -92,13 +92,7 @@ export function Cell({ ws, db, p, row, onWrite, propertyField }: { ws: Workspace
         <Dropdown label={p.name} value={typeof v === 'string' ? v : ''} options={[{ value: '', label: '—' }, ...p.options.map(o => ({ value: o.id, label: o.name, raw: true, swatch: o.color }))]} onChange={value => setV(value || null, () => write(value || null))} />
       )
     case 'multiSelect':
-      return (
-        <span className="chips">
-          {p.options.map(o => (
-            <Checkbox key={o.id} checked={Array.isArray(v) && v.includes(o.id)} onChange={checked => members(o.id, checked)}>{o.name}</Checkbox>
-          ))}
-        </span>
-      )
+      return <MultiChoice p={p} selected={Array.isArray(v) ? v : []} onChange={members} />
     case 'relation': {
       const targetId = p.config && typeof p.config === 'object' && !Array.isArray(p.config) && typeof p.config.target === 'string' ? p.config.target : db.id
       const target = ws.data.databases.get(targetId)
@@ -116,27 +110,79 @@ export function Cell({ ws, db, p, row, onWrite, propertyField }: { ws: Workspace
   }
 }
 
-function OptionAdder({ ws, p }: { ws: Workspace; p: PropertyModel }) {
+function MultiChoice({ p, selected, onChange }: { p: PropertyModel; selected: string[]; onChange: (id: string, checked: boolean) => void }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const choices = p.options.filter(o => selected.includes(o.id))
+  const label = choices.map(o => o.name).join(', ')
+  return <>
+    <button ref={trigger} type="button" className="ds-dd-btn" aria-label={p.name} title={label || p.name} aria-expanded={!!anchor} aria-haspopup="dialog"
+      onMouseDown={e => { if (anchor) e.stopPropagation() }}
+      onClick={e => setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())}>
+      <span dir="auto">{choices[0]?.name ?? '—'}</span>
+      {choices.length > 1 && <small className="ds-badge" dir="ltr">+{choices.length - 1}</small>}
+      <Icon name="chevron-down" size={14} />
+    </button>
+    {anchor && <Popover anchor={anchor} onClose={() => { setAnchor(null); trigger.current?.focus({ preventScroll: true }) }}>
+      <div className="db-options" role="dialog" aria-label={p.name} tabIndex={-1} ref={focusPanel}>
+        <b dir="auto">{p.name}</b>
+        {p.options.length === 0 && <span>{t('No value')}</span>}
+        {p.options.map(o => <Checkbox key={o.id} checked={selected.includes(o.id)} onChange={on => onChange(o.id, on)}><span dir="auto">{o.name}</span></Checkbox>)}
+      </div>
+    </Popover>}
+  </>
+}
+
+function focusPanel(panel: HTMLDivElement | null) {
+  if (panel) (panel.querySelector('input') ?? panel).focus({ preventScroll: true })
+}
+
+function ColumnOptions({ ws, p }: { ws: Workspace; p: PropertyModel }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [name, setName] = useState('')
-  const add = async () => { const n = name.trim(); if (!n) return; setName(''); await ws.mutate([p.id], c => addOption(c, p.id, { name: n })) }
-  return (
-    <span className="optadd">
-      <span className="optadd-entry">
-        <input className="ds-field" aria-label={t('New option for {name}', { name: p.name })} data-testid="opt-name" placeholder={t('New option')} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add() }} />
-        <button type="button" className="ds-icon-btn" aria-label={t('New option')} data-testid="opt-add" onClick={() => void add()}><Icon name="plus" size={14} /></button>
-      </span>
-      {p.options.map(o => <button key={o.id} className="tiny" title={t('Remove option')} onClick={() => void ws.mutate([p.id], c => removeOption(c, p.id, o.id))}>{o.name} ✕</button>)}
-    </span>
-  )
+  const [saving, setSaving] = useState(false)
+  const label = t('Options') + ' · ' + p.name
+  const save = async (removeId?: string) => {
+    const value = name.trim()
+    if (saving || (!removeId && !value)) return
+    setSaving(true)
+    try {
+      if (removeId) await ws.mutate([p.id], c => removeOption(c, p.id, removeId))
+      else {
+        await ws.mutate([p.id], c => addOption(c, p.id, { name: value }))
+        setName('')
+      }
+    } catch { ws.notify(t('Could not complete the action. Please try again.')) }
+    finally { setSaving(false) }
+  }
+  return <>
+    <IconButton ref={trigger} className="db-options-trigger" label={label} data-testid="col-options" aria-haspopup="dialog" aria-expanded={!!anchor}
+      onMouseDown={e => { if (anchor) e.stopPropagation() }}
+      onClick={e => setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())}><Icon name="settings" size={15} /></IconButton>
+    {anchor && <Popover anchor={anchor} onClose={() => { setAnchor(null); trigger.current?.focus({ preventScroll: true }) }}>
+      <div className="db-options" role="dialog" aria-label={label} ref={focusPanel}>
+        <b dir="auto">{label}</b>
+        <form onSubmit={e => { e.preventDefault(); void save() }}>
+          <input className="ds-field" dir="auto" aria-label={t('New option for {name}', { name: p.name })} data-testid="opt-name" placeholder={t('New option')} value={name} readOnly={saving} onChange={e => setName(e.target.value)} />
+          <IconButton type="submit" label={t('New option')} data-testid="opt-add" disabled={saving || !name.trim()}><Icon name="plus" size={16} /></IconButton>
+        </form>
+        <div className="db-option-list">
+          {p.options.map(o => <div key={o.id} className="db-option">
+            <i className="ds-menu-dot" style={{ backgroundColor: o.color }} />
+            <span dir="auto">{o.name}</span>
+            <IconButton label={t('Remove option') + ' · ' + o.name} disabled={saving} onClick={() => void save(o.id)}><Icon name="x" size={14} /></IconButton>
+          </div>)}
+        </div>
+      </div>
+    </Popover>}
+  </>
 }
 
 /** The editable table view of one database (M7), with the views, sort, hidden columns and boards of M8b. */
 export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; onPeek: (rowId: string) => void }) {
   const db = ws.data.databases.get(id)
   const [search, setSearch] = useState('')
-  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 760px)').matches)
-  const [phoneTable, setPhoneTable] = useState(false)
-  useEffect(() => { const m = matchMedia('(max-width: 760px)'); const update = () => setNarrow(m.matches); m.addEventListener('change', update); return () => m.removeEventListener('change', update) }, [])
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const resizeGeneration = useRef(0)
   const resizeWrites = useRef<Promise<void>>(Promise.resolve())
@@ -173,12 +219,15 @@ export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; on
   const liveProps = db.properties.filter(p => !p.trashed)
   const orderedProps = [...config.columnOrder.map(id => liveProps.find(p => p.id === id)).filter((p): p is PropertyModel => !!p), ...liveProps.filter(p => !config.columnOrder.includes(p.id))]
   const props = orderedProps.filter(p => !(view?.type === 'table' && config.hidden.includes(p.id)))
-  const previewProps = props.filter(p => !p.isTitle).slice(0, 4)
   const frozenIndex = props.findIndex(p => p.id === config.frozenThrough)
   const frozenStyle = (index: number) => index <= frozenIndex ? { insetInlineStart: columnOffsets[index + 1] ?? 0 } : undefined
   const q = search.trim().toLowerCase()
-  const rows = viewRows(db.rows, db.properties, config).filter(r => !q || (r.title ?? '').toLowerCase().includes(q) || Object.values(r.cells).some(v => typeof v === 'string' && v.toLowerCase().includes(q)))
-  const tp = titleProperty(db.properties)
+  const narrowed = Boolean(q || config.filter.length)
+  const rows = viewRows(db.rows, db.properties, config).filter(row => !q || liveProps.some(prop => {
+    const value = row.cells[prop.id]
+    const dateMatches = prop.type === 'date' && typeof value === 'string' && value.includes(q)
+    return dateMatches || databaseValueText(ws, prop, row).toLowerCase().includes(q)
+  }))
   const openFullRow = (rowId: string) => go({ name: 'row', db: id, id: rowId })
   const addRow = (open = false) => void ws.mutate([id], c => createRow(c, db)).then(rowId => { if (open) openFullRow(rowId) })
   const grouped = config.groupBy && db.properties.some(p => p.id === config.groupBy && p.type === 'select' && !p.trashed)
@@ -256,12 +305,19 @@ export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; on
     const fill = commandMatches(event.nativeEvent, 'Fill down')
     if (fill || commandMatches(event.nativeEvent, 'Clear database cells')) {
       event.preventDefault()
-      const changes: Array<{ row: RowModel; p: PropertyModel; value: CellValue }> = []
-      for (let ri = bounds.r1 + (fill ? 1 : 0); ri <= bounds.r2; ri++) for (let ci = bounds.c1; ci <= bounds.c2; ci++) {
-        const row = tableRows[ri], p = props[ci], source = tableRows[bounds.r1]
-        if (row && p && source && !p.isTitle) changes.push({ row, p, value: fill ? valueAt(source, p) : p.type === 'checkbox' ? false : p.type === 'multiSelect' || p.type === 'relation' ? [] : null })
-      }
-      void writeValues(changes).catch(error => setGridError(String(error))); return
+      // A just-blurred editor may still be saving when Fill Down is pressed.
+      const sourceId = tableRows[bounds.r1]?.id
+      pendingWrites.current = pendingWrites.current.then(async () => {
+        const source = ws.data.databases.get(id)?.rows.find(row => row.id === sourceId)
+        if (!source) return
+        const changes: Parameters<typeof applyValues>[0] = []
+        for (let ri = bounds.r1 + (fill ? 1 : 0); ri <= bounds.r2; ri++) for (let ci = bounds.c1; ci <= bounds.c2; ci++) {
+          const row = tableRows[ri], p = props[ci]
+          if (row && p && !p.isTitle) changes.push({ row, p, value: fill ? valueAt(source, p) : p.type === 'checkbox' ? false : p.type === 'multiSelect' || p.type === 'relation' ? [] : null })
+        }
+        await applyValues(changes)
+      }).catch(error => setGridError(String(error)))
+      return
     }
     if (commandMatches(event.nativeEvent, 'Edit database cell')) {
       event.preventDefault()
@@ -350,17 +406,7 @@ export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; on
       <div className="dv">
       {gridError && <p className="err" role="alert">{gridError}</p>}
       {view && <DatabaseToolbar ws={ws} db={db} view={view} onActive={setActiveView} search={search} onSearch={setSearch} onNewRow={() => addRow()} onNewPageRow={() => addRow(true)} onDelete={() => { void ws.trash(id); go({ name: 'home' }) }} />}
-      {narrow && presentation === 'table' && <div className="mobile-db-mode"><button type="button" data-testid="mobile-db-mode" onClick={() => setPhoneTable(value => !value)}><Icon name={phoneTable ? 'list' : 'table'} size={16} />{t(phoneTable ? 'Show records' : 'Show table')}</button></div>}
-      {narrow && presentation === 'table' && !phoneTable ? <div className="mobile-db-list" data-testid="mobile-db-list">
-        {rows.length === 0 ? <p className="mobile-db-empty">{t('Nothing here yet')}</p> : groups.map(group => <section key={group.id}>
-          {grouped && <h3 className="dv-section-head" dir="auto">{group.name || t('No value')}</h3>}
-          {group.rows.map(row => <button type="button" className="mobile-db-row" data-testid="mobile-db-row" key={row.id} onClick={event => { event.currentTarget.focus({ preventScroll: true }); onPeek(row.id) }}>
-            <span className="mobile-db-row-title" dir="auto">{row.title || t('Untitled')}</span>
-            <span className="mobile-db-row-values">{previewProps.map(p => ({ p, text: valueText(ws, p, row) })).filter(v => v.text).slice(0, 2).map(({ p, text }) => <span key={p.id} dir="auto">{p.name}: {text}</span>)}</span>
-            <Icon name="chevron-right" size={16} className="ds-flip" />
-          </button>)}
-        </section>)}
-      </div> : presentation === 'board' ? <BoardView ws={ws} db={db} config={config} rows={rows} titleProp={tp} onPeek={onPeek} onItemMenu={openRowContext} /> : presentation === 'list' || presentation === 'gallery' ? <DatabasePresentations ws={ws} presentation={presentation} groups={groups} grouped={!!grouped} props={props} onPeek={onPeek} onItemMenu={openRowContext} onNew={() => { void ws.mutate([id], c => createRow(c, db)).then(onPeek) }} /> : (
+      {presentation === 'board' ? <BoardView ws={ws} db={db} config={config} rows={rows} properties={orderedProps} onPeek={onPeek} onItemMenu={openRowContext} /> : presentation === 'list' || presentation === 'gallery' ? <DatabasePresentations ws={ws} presentation={presentation} groups={groups} grouped={!!grouped} narrowed={narrowed} props={props} onPeek={onPeek} onItemMenu={openRowContext} onActions={(row, trigger) => openMenu(rowItems(row), trigger)} onNew={() => { void ws.mutate([id], c => createRow(c, db)).then(onPeek).catch(() => ws.notify(t('Could not complete the action. Please try again.'))) }} /> : (
       <div className="dv-table-wrap dbtable-wrap">
         {picked.length > 0 && <div className="dv-bulk"><b>{t('{n} selected', { n: picked.length })}</b><Button size="sm" variant="danger" onClick={() => {
           setSelected(new Set())
@@ -373,14 +419,16 @@ export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; on
             <tr>
               <th className="dbtable-handle" data-frozen={frozenIndex >= 0 || undefined} style={frozenIndex >= 0 ? { insetInlineStart: 0 } : undefined}><Checkbox label={t('Select all')} checked={rows.length > 0 && picked.length === rows.length} disabled={!rows.length} onChange={on => setSelected(new Set(on ? rows.map(row => row.id) : []))} /></th>
               {props.map((p, ci) => (
-                <th key={p.id} onContextMenu={e => { if (!(e.target as Element).closest('input, [role="separator"]')) openMenu(colItems(p), e) }} data-prop={p.name} data-title={p.isTitle || undefined} data-frozen={ci <= frozenIndex || undefined} style={{ ...frozenStyle(ci), ...((resizePreview?.id === p.id || config.columnWidths[p.id] !== undefined) ? { inlineSize: resizePreview?.id === p.id ? resizePreview.width : config.columnWidths[p.id], minInlineSize: resizePreview?.id === p.id ? resizePreview.width : config.columnWidths[p.id] } : {}) }}>
-                  <button type="button" className="dv-th-btn" data-testid="col-head" aria-haspopup="menu" onClick={e => openMenu(colItems(p), e.currentTarget)}>
-                    <span className="dv-kind"><Icon name={KIND_ICON[p.type]} size={15} /></span>
-                    <span className="dv-th-name" dir="auto">{p.name}</span>
-                    {config.sort[0]?.prop === p.id && <Icon name={config.sort[0].dir === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} className="dv-th-sort" />}
-                  </button>
+                <th key={p.id} scope="col" aria-sort={config.sort[0]?.prop === p.id ? (config.sort[0].dir === 'asc' ? 'ascending' : 'descending') : undefined} onContextMenu={e => { if (!(e.target as Element).closest('input, [role="separator"]')) openMenu(colItems(p), e) }} data-prop={p.name} data-title={p.isTitle || undefined} data-frozen={ci <= frozenIndex || undefined} style={{ ...frozenStyle(ci), ...((resizePreview?.id === p.id || config.columnWidths[p.id] !== undefined) ? { inlineSize: resizePreview?.id === p.id ? resizePreview.width : config.columnWidths[p.id], minInlineSize: resizePreview?.id === p.id ? resizePreview.width : config.columnWidths[p.id] } : {}) }}>
+                  <div className="db-column-head">
+                    <button type="button" className="dv-th-btn" title={p.name} data-testid="col-head" aria-haspopup="menu" onClick={e => openMenu(colItems(p), e.currentTarget)}>
+                      <span className="dv-kind"><Icon name={KIND_ICON[p.type]} size={15} /></span>
+                      <span className="dv-th-name" dir="auto">{p.name}</span>
+                      {config.sort[0]?.prop === p.id && <Icon name={config.sort[0].dir === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} className="dv-th-sort" />}
+                    </button>
+                    {(p.type === 'select' || p.type === 'multiSelect') && <ColumnOptions ws={ws} p={p} />}
+                  </div>
                   <ColumnResize name={p.name} width={resizePreview?.id === p.id ? resizePreview.width : config.columnWidths[p.id] ?? (p.isTitle ? 320 : 280)} onPreview={width => previewWidth(p.id, width)} onCommit={width => saveWidth(p.id, width)} onReset={() => saveWidth(p.id, null)} />
-                  {(p.type === 'select' || p.type === 'multiSelect') && <OptionAdder ws={ws} p={p} />}
                 </th>
               ))}
               <th className="dbtable-add"><button type="button" className="dv-th-btn" data-testid="col-add" aria-label={t('Add property')} title={t('Add property')} onClick={() => window.dispatchEvent(new Event('nevis:db-props'))}><Icon name="plus" size={16} /></button></th>
@@ -420,9 +468,11 @@ export function DatabaseView({ ws, id, onPeek }: { ws: Workspace; id: string; on
         </table>
         {rows.length === 0 && (
           <div className="ds-empty ds-empty--framed db-empty">
-            <b>{t('Nothing here yet')}</b>
-            <span>{t('Add the first item.')}</span>
-            <button className="ds-btn ds-btn--primary" data-testid="db-empty-add" onClick={() => void ws.mutate([id], c => createRow(c, db))}>{t('New item')}</button>
+            <b>{t(narrowed ? 'No items found' : 'Nothing here yet')}</b>
+            {narrowed ? <span>{t('No items match the filters of this view.')}</span> : <>
+              <span>{t('Add the first item.')}</span>
+              <button className="ds-btn ds-btn--primary" data-testid="db-empty-add" onClick={() => addRow()}>{t('New item')}</button>
+            </>}
           </div>
         )}
         {rows.length > 0 && <div className="dv-newrow"><button type="button" onClick={() => addRow()}><Icon name="plus" size={15} />{t('New item')}</button></div>}

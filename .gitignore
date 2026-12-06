@@ -10,3 +10,8 @@ target/
 gen/
 apps/web/public/excalidraw-assets/
 release/
+data/
+server/data/
+.derivedData/
+apps/ios/build/
+xcuserdata/

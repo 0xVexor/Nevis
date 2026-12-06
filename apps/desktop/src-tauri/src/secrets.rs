@@ -12,15 +12,29 @@ pub trait TokenStore: Send + Sync {
 pub struct Keychain;
 const SERVICE: &str = "app.nevis.desktop";
 
+#[cfg(not(target_os = "ios"))]
+fn entry(server: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(SERVICE, server).map_err(|e| e.to_string())
+}
+
+// Keyring's v1 compatibility layer explicitly excludes iOS. Use its native
+// protected-data provider directly, scoped to this app's own access group.
+#[cfg(target_os = "ios")]
+fn entry(server: &str) -> Result<keyring_core::Entry, String> {
+    let store: std::sync::Arc<keyring_core::CredentialStore> =
+        apple_native_keyring_store::protected::Store::new().map_err(|e| e.to_string())?;
+    keyring_core::Entry::new_in_store(&store, SERVICE, server).map_err(|e| e.to_string())
+}
+
 impl TokenStore for Keychain {
     fn get(&self, server: &str) -> Option<String> {
-        keyring::Entry::new(SERVICE, server).ok()?.get_password().ok()
+        entry(server).ok()?.get_password().ok()
     }
     fn set(&self, server: &str, token: &str) -> Result<(), String> {
-        keyring::Entry::new(SERVICE, server).map_err(|e| e.to_string())?.set_password(token).map_err(|e| e.to_string())
+        entry(server)?.set_password(token).map_err(|e| e.to_string())
     }
     fn delete(&self, server: &str) {
-        if let Ok(e) = keyring::Entry::new(SERVICE, server) { let _ = e.delete_credential(); }
+        if let Ok(e) = entry(server) { let _ = e.delete_credential(); }
     }
 }
 

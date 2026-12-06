@@ -48,7 +48,43 @@
 .callout, .layout-column, .ProseMirror th { color: var(--ds-text, inherit) }
 
 /* attachments (M9) */
-.file-block { margin: .6rem 0; display: flex; gap: .5rem; align-items: center }
+.file-block { margin: .6rem 0; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap }
+.file-block--audio { display: block }
+.file-block--audio .file-card, .file-block--audio .file-remove, .file-audio-card[hidden], .file-audio-iconbtn[hidden] { display: none }
+.file-audio-card { display: flex; flex-direction: column; gap: var(--ds-s3, 12px); padding: var(--ds-s3, 12px) var(--ds-s4, 16px); border-radius: var(--ds-r-lg, 14px); background: var(--ds-raised, var(--ed-soft, #fff)); border: 1px solid var(--ds-line, var(--ed-border)); box-shadow: var(--ds-shadow-lift, 0 1px 2px rgb(0 0 0 / 0.08)); font-family: var(--ds-font-ui, inherit); transition: border-color var(--ds-fast, 120ms) ease, box-shadow var(--ds-fast, 120ms) ease }
+.file-audio-card.is-playing { border-color: var(--ds-accent-line, color-mix(in oklab, var(--ds-accent, #087f74) 34%, var(--ds-bg, #fff))) }
+.file-block.selected .file-audio-card { outline: 2px solid var(--ds-accent, var(--ed-accent, currentColor)); outline-offset: 2px }
+.file-audio-head { display: flex; align-items: center; gap: var(--ds-s3, 12px); min-width: 0 }
+.file-audio-badge { width: var(--ds-control, 36px); height: var(--ds-control, 36px); border-radius: var(--ds-r, 10px); background: var(--ds-accent-soft, rgba(8,127,116,.14)); color: var(--ds-accent, #087f74); display: grid; place-items: center; flex: none }
+.file-audio-badge svg { width: 18px; height: 18px }
+.file-audio-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+.file-audio-title { font-weight: 600; font-size: var(--ds-text-ui, 14px); line-height: 1.3; color: var(--ds-text, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.file-audio-meta { font-size: var(--ds-text-caption, 12px); line-height: 1.25; color: var(--ds-text-2, var(--ed-muted)); font-variant-numeric: tabular-nums }
+.file-audio-actions { display: flex; align-items: center; gap: var(--ds-s1, 4px); flex: none }
+.file-audio-iconbtn { width: 32px; height: 32px; border-radius: var(--ds-r-sm, 7px); border: 0; background: transparent; color: var(--ds-text-2, var(--ed-muted)); display: grid; place-items: center; cursor: pointer; transition: background var(--ds-fast, 120ms) ease, color var(--ds-fast, 120ms) ease }
+.file-audio-iconbtn:hover { background: var(--ds-hover, rgba(0,0,0,.05)); color: var(--ds-text, inherit) }
+.file-audio-iconbtn.is-danger:hover { color: var(--ds-danger, #d4493a); background: color-mix(in oklab, var(--ds-danger, #d4493a) 10%, transparent) }
+.file-audio-iconbtn svg { width: 16px; height: 16px }
+.file-audio-wave-box { display: flex; flex-direction: column; gap: 6px; padding: var(--ds-s2, 8px) var(--ds-s3, 12px) 6px; border-radius: var(--ds-r, 10px); background: var(--ds-sunk, rgba(0,0,0,.04)); border: 1px solid var(--ds-line, var(--ed-border)) }
+.file-audio-wave { display: flex; align-items: center; justify-content: space-between; gap: 2.5px; height: 28px; cursor: pointer; touch-action: none; user-select: none }
+.file-audio-seg { flex: 1; min-width: 2px; border-radius: min(var(--ds-r-sm, 7px), 3px); background: var(--ds-line-strong, var(--ed-border)); transition: background-color .1s ease }
+.file-audio-seg.is-played { background: var(--ds-accent, #087f74) }
+.file-audio-times { display: flex; justify-content: space-between; font-family: var(--ds-font-mono, ui-monospace, monospace); font-size: 11px; line-height: 1; color: var(--ds-text-3, var(--ed-muted)); font-variant-numeric: tabular-nums }
+.file-audio-controls { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: var(--ds-s2, 8px) }
+.file-audio-speed { justify-self: start; height: var(--ds-control-sm, 28px); padding: 0 10px; border: 1px solid var(--ds-line, var(--ed-border)); background: var(--ds-raised, transparent); color: var(--ds-text-2, inherit); border-radius: var(--ds-r-sm, 7px); font-family: var(--ds-font-ui, inherit); font-size: var(--ds-text-caption, 12px); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--ds-fast, 120ms) ease, border-color var(--ds-fast, 120ms) ease, color var(--ds-fast, 120ms) ease }
+.file-audio-speed:hover { background: var(--ds-sunk, rgba(0,0,0,.05)); border-color: var(--ds-line-strong, var(--ed-border)); color: var(--ds-text, inherit) }
+.file-audio-skip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: var(--ds-control-sm, 28px); padding: 0 9px; border-radius: var(--ds-r-sm, 7px); border: 1px solid var(--ds-line, var(--ed-border)); background: var(--ds-raised, transparent); color: var(--ds-text-2, inherit); font-family: var(--ds-font-ui, inherit); font-size: var(--ds-text-caption, 12px); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--ds-fast, 120ms) ease, border-color var(--ds-fast, 120ms) ease, color var(--ds-fast, 120ms) ease }
+.file-audio-skip:hover:not(:disabled) { background: var(--ds-sunk, rgba(0,0,0,.05)); border-color: var(--ds-line-strong, var(--ed-border)); color: var(--ds-text, inherit) }
+.file-audio-skip:active:not(:disabled) { filter: brightness(0.96) }
+.file-audio-skip:disabled { opacity: .45; cursor: default }
+.file-audio-skip svg { width: 13px; height: 13px; flex: none }
+.file-audio-skip span { line-height: 1 }
+.file-audio-play { width: 44px; height: var(--ds-control, 36px); border-radius: var(--ds-r, 10px); border: 1px solid var(--ds-accent, #087f74); background: var(--ds-accent, #087f74); color: var(--ds-accent-ink, #fff); display: grid; place-items: center; cursor: pointer; transition: filter var(--ds-fast, 120ms) ease, opacity var(--ds-fast, 120ms) ease }
+.file-audio-play:hover:not(:disabled) { filter: brightness(1.08) }
+.file-audio-play:active:not(:disabled) { filter: brightness(0.96) }
+.file-audio-play:disabled { opacity: .45; cursor: default }
+.file-audio-play svg { width: 17px; height: 17px }
+.file-audio-spacer { justify-self: end }
 .file-card { display: flex; gap: .6rem; align-items: center; flex: 1; min-width: 0; text-align: start; padding: .6rem .8rem; border: 1px solid var(--ed-border); border-radius: 8px; background: var(--ed-soft); color: inherit; font: inherit; cursor: pointer }
 .file-block[data-state=missing] .file-card { opacity: .7 }
 .file-icon { font-size: 1.3rem } .file-text { display: flex; flex-direction: column; min-width: 0 } .file-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .file-meta { color: var(--ed-muted); font-size: .85em }

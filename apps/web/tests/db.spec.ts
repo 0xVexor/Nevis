@@ -1,6 +1,6 @@
-import { addProp, choose } from './db-helpers'
+import { addOptions, addProp, choose } from './db-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, reopenWorkspace, shortcutModifier } from './shell-helpers'
 import type { Workspace } from '../src/workspace'
 
 // ROADMAP M7: a database "کتاب‌ها" in the real app: properties of several types, a select option, cells (with Persian digits),
@@ -32,8 +32,7 @@ test('a database: columns of several types, an option, rows, Persian digits in a
     await expect(page.locator(`th[data-prop="${name}"]`)).toBeVisible()
   }
   // a select option, added from the table
-  await page.locator('th[data-prop="ژانر"]').getByTestId('opt-name').fill('رمان')
-  await page.locator('th[data-prop="ژانر"]').getByTestId('opt-add').click()
+  await addOptions(page, 'ژانر', ['رمان'])
   await expect(cell(page, 'ژانر', 0)).toHaveCount(0) // no row yet
   await page.getByTestId('db-add-row').click()
   await expect(page.getByTestId('db-row')).toHaveCount(1)
@@ -93,6 +92,7 @@ test.describe('a browser west of UTC', () => {
 test('table keyboard selection, fill, clear and undo preserve input editing', async ({ page }) => {
   await signUpAndOpen(page)
   await createNew(page, 'new-database')
+  const mod = await shortcutModifier(page)
   await addProp(page, 'Amount', 'number')
   await page.getByTestId('db-add-row').click()
   await expect(page.getByTestId('db-row')).toHaveCount(1)
@@ -112,19 +112,19 @@ test('table keyboard selection, fill, clear and undo preserve input editing', as
   expect(await selectedSurface.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(await second.locator('.db-cellbox').evaluate(element => getComputedStyle(element).backgroundColor))
   await page.keyboard.press('Shift+ArrowDown')
   await expect(second).toHaveAttribute('data-cell-selected', 'true')
-  await page.keyboard.press('ControlOrMeta+d')
+  await page.keyboard.press(mod + '+d')
   await expect(second.locator('input')).toHaveValue('12')
-  await page.keyboard.press('ControlOrMeta+z')
+  await page.keyboard.press(mod + '+z')
   await expect(second.locator('input')).toHaveValue('')
-  await page.keyboard.press('ControlOrMeta+d')
+  await page.keyboard.press(mod + '+d')
   await expect(second.locator('input')).toHaveValue('12')
   await page.keyboard.press('Delete')
   await expect(first.locator('input')).toHaveValue('')
   await expect(second.locator('input')).toHaveValue('')
-  await page.keyboard.press('ControlOrMeta+z')
+  await page.keyboard.press(mod + '+z')
   await expect(first.locator('input')).toHaveValue('12')
   await expect(second.locator('input')).toHaveValue('12')
-  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press(mod + '+a')
   await expect(page.locator('td[data-cell-selected]')).toHaveCount(4)
   await first.focus()
   await page.keyboard.press('F2')
@@ -194,6 +194,7 @@ test('column order and frozen columns persist after reopening the database', asy
     const headers = [...element.parentElement!.querySelectorAll('th')]
     return Math.abs(parseFloat(getComputedStyle(element).insetInlineStart) - headers.slice(0, 2).reduce((sum, header) => sum + header.getBoundingClientRect().width, 0))
   })).toBeLessThan(1)
+  await page.setViewportSize({ width: 1600, height: 900 })
   await page.reload()
   await reopenWorkspace(page)
   await expect(page.getByTestId('db-view')).toBeVisible()
@@ -278,4 +279,38 @@ test('record property fields use full width and the date picker remains usable',
   await page.getByTestId('row-peek-close').click()
   await cell(page, 'نام', 0).locator('input').click()
   await expect(peek).toBeVisible()
+})
+
+test('option editors stay outside the grid and multi-select shows only chosen values', async ({ page }) => {
+  await signUpAndOpen(page)
+  await createNew(page, 'new-database')
+  await addProp(page, 'ماژول', 'multiSelect')
+  await addProp(page, 'وضعیت', 'select')
+  const header = page.locator('thead tr')
+  const height = () => header.evaluate(el => el.getBoundingClientRect().height)
+  const before = await height()
+  await addOptions(page, 'ماژول', ['پرتال', 'گزارش', 'اطلاع‌رسانی', 'داشبورد', 'صفحه اصلی'])
+  await addOptions(page, 'وضعیت', ['در حال انجام', 'تمام'])
+  expect(await height()).toBe(before)
+  expect(before).toBeLessThanOrEqual(48)
+  await expect(header.getByRole('textbox')).toHaveCount(0)
+  await page.getByTestId('db-add-row').click()
+  await expect(cell(page, 'ماژول', 0)).toHaveCSS('border-bottom-width', '1px')
+  await page.evaluate(() => document.documentElement.style.setProperty('--user-radius', '3px'))
+  const field = cell(page, 'ماژول', 0).getByRole('button')
+  await field.click()
+  const panel = page.locator('.db-options')
+  await expect(page.locator('.ds-pop').filter({ has: panel })).toHaveCSS('border-radius', '3px')
+  await expect(panel.locator('.ds-checkbox').first()).toHaveCSS('border-radius', '3px')
+  await panel.getByText('پرتال').click()
+  await panel.getByText('گزارش').click()
+  await page.keyboard.press('Escape')
+  await expect(field).toContainText('پرتال')
+  await expect(field).toContainText('+1')
+  await expect(field).not.toContainText('داشبورد')
+  await choose(page, cell(page, 'وضعیت', 0).locator('.ds-dd-btn'), { label: 'در حال انجام' })
+  await page.locator('th[data-prop="ماژول"]').getByTestId('col-options').click()
+  await expect(panel.locator('.db-option').first()).toHaveCSS('border-radius', '3px')
+  await panel.locator('.db-option').filter({ hasText: 'داشبورد' }).getByRole('button').click()
+  await expect(panel.getByText('داشبورد')).toHaveCount(0)
 })

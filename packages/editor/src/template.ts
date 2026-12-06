@@ -60,15 +60,28 @@ export function meetingNotesTemplate(date: string): J {
 export function taskListTemplate(): J {
   return { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [t('فهرست کارها')] }, { type: 'taskList', content: ['', '', ''].map(() => ({ type: 'taskItem', content: [p('')] })) }] }
 }
-export function dailyNoteTemplate(date: string, labels: { plan: string; notes: string } = { plan: 'برنامهٔ امروز', notes: 'یادداشت‌ها' }): J {
+export function dailyNoteTemplate(
+  date: string,
+  labels: { focus?: string; plan: string; notes: string; review?: string } = {
+    focus: 'تمرکز امروز',
+    plan: 'برنامهٔ امروز',
+    notes: 'یادداشت‌ها',
+    review: 'جمع‌بندی پایان روز',
+  },
+): J {
+  const focus = labels.focus ?? 'تمرکز امروز'
+  const review = labels.review ?? 'جمع‌بندی پایان روز'
   return {
     type: 'doc',
     content: [
       { type: 'heading', attrs: { level: 1 }, content: [t(date)] },
+      { type: 'callout', attrs: { icon: 'bulb' }, content: [p(t(`${focus}: `, [{ type: 'bold' }]))] },
       { type: 'heading', attrs: { level: 2 }, content: [t(labels.plan)] },
-      { type: 'taskList', content: [{ type: 'taskItem', content: [p('')] }] },
+      { type: 'taskList', content: [{ type: 'taskItem', content: [p('')] }, { type: 'taskItem', content: [p('')] }, { type: 'taskItem', content: [p('')] }] },
       { type: 'heading', attrs: { level: 2 }, content: [t(labels.notes)] },
-      p(''),
+      { type: 'bulletList', content: [li(''), li('')] },
+      { type: 'heading', attrs: { level: 2 }, content: [t(review)] },
+      { type: 'bulletList', content: [li('')] },
     ],
   }
 }

@@ -506,3 +506,59 @@ func TestSignupLimitIsConfigurable(t *testing.T) {
 		t.Fatalf("with a limit of 3 the 4th and 5th sign-up must be refused: %v", codes)
 	}
 }
+
+func TestWorkspaceRenameAndDelete(t *testing.T) {
+	m := newM4(t)
+	a := m.signup(t, "wsowner", "laptop").body["token"].(string)
+	b := m.signup(t, "wsother", "phone").body["token"].(string)
+	ws := m.do(t, "POST", "/v1/ws", map[string]any{"name": "Initial"}, bearer(a)).body["id"].(string)
+
+	// Editor cannot rename or delete; stranger gets 404.
+	bID := m.do(t, "GET", "/v1/me", nil, bearer(b)).body["account"].(map[string]any)["id"].(string)
+	if r := m.do(t, "PATCH", "/v1/ws/"+ws, map[string]any{"name": "Hack"}, bearer(b)); r.code != 404 {
+		t.Fatalf("stranger rename = %d, want 404", r.code)
+	}
+	if err := m.st.AddMember(t.Context(), ws, bID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	if r := m.do(t, "PATCH", "/v1/ws/"+ws, map[string]any{"name": "EdRename"}, bearer(b)); r.code != 403 {
+		t.Fatalf("editor rename = %d, want 403", r.code)
+	}
+	if r := m.do(t, "DELETE", "/v1/ws/"+ws, nil, bearer(b)); r.code != 403 {
+		t.Fatalf("editor delete = %d, want 403", r.code)
+	}
+
+	// Owner cannot rename to blank.
+	if r := m.do(t, "PATCH", "/v1/ws/"+ws, map[string]any{"name": "   "}, bearer(a)); r.code != 400 {
+		t.Fatalf("empty rename = %d, want 400", r.code)
+	}
+
+	// Owner renames and deletes cleanly, reclaiming op quota.
+	if r := m.do(t, "PATCH", "/v1/ws/"+ws, map[string]any{"name": "Renamed"}, bearer(a)); r.code != 200 || r.body["name"] != "Renamed" {
+		t.Fatalf("owner rename = %d %v", r.code, r.body)
+	}
+	list := m.do(t, "GET", "/v1/ws", nil, bearer(a)).body["workspaces"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "Renamed" {
+		t.Fatalf("workspace list after rename = %v", list)
+	}
+
+	if r := m.do(t, "POST", "/v1/ws/"+ws+"/ops", rawOps(pushOp(ws, 1, "AQ")), bearer(a)); r.code != 200 {
+		t.Fatalf("push = %d", r.code)
+	}
+	usedBefore := m.do(t, "GET", "/v1/me", nil, bearer(a)).body["usedBytes"].(float64)
+	if usedBefore <= 0 {
+		t.Fatalf("expected usedBytes > 0 after push, got %v", usedBefore)
+	}
+
+	if r := m.do(t, "DELETE", "/v1/ws/"+ws, nil, bearer(a)); r.code != 200 {
+		t.Fatalf("owner delete = %d %v", r.code, r.body)
+	}
+	listAfter := m.do(t, "GET", "/v1/ws", nil, bearer(a)).body["workspaces"].([]any)
+	if len(listAfter) != 0 {
+		t.Fatalf("workspace list after delete = %v", listAfter)
+	}
+	usedAfter := m.do(t, "GET", "/v1/me", nil, bearer(a)).body["usedBytes"].(float64)
+	if usedAfter != 0 {
+		t.Fatalf("expected usedBytes = 0 after workspace delete, got %v", usedAfter)
+	}
+}

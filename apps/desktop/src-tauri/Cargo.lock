@@ -2514,8 +2514,10 @@ dependencies = [
 name = "nevis-desktop"
 version = "0.1.14"
 dependencies = [
+ "apple-native-keyring-store",
  "base64 0.22.1",
  "keyring",
+ "keyring-core",
  "reqwest",
  "rusqlite",
  "serde",

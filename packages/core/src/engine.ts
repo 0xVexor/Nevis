@@ -91,7 +91,7 @@ export class SyncEngine {
     const { store, net, ws } = this.o
     const after = Number((await store.run(tx => tx.getMeta('cursor'))) ?? 0)
     try {
-      const page = await net.pull(ws, after, 1, { wait: 25, signal })
+      const page = await net.pull(ws, after, 1, { wait: 5, signal })
       return page.ops.length > 0
     } catch (e) {
       if (signal.aborted) return false

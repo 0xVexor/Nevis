@@ -70,6 +70,71 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request, p *stor
 	writeJSON(w, 201, map[string]any{"id": id, "name": name, "role": "owner", "head": 0})
 }
 
+func (s *Server) renameWorkspace(w http.ResponseWriter, r *http.Request, p *store.Principal) {
+	if p.Dev {
+		fail(w, 400, "bad_request", "the development token has no account", false)
+		return
+	}
+	ws := r.PathValue("ws")
+	if !envelope.ValidWorkspace(ws) {
+		fail(w, 400, "bad_request", "workspace id is not a UUID", false)
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	name := strings.TrimSpace(clip(in.Name, 80))
+	if name == "" {
+		fail(w, 400, "bad_request", "workspace name must not be empty", false)
+		return
+	}
+	if err := s.st.RenameWorkspace(r.Context(), p.AccountID, ws, name); err != nil {
+		switch {
+		case errors.Is(err, store.ErrNoWorkspace):
+			fail(w, 404, "no_such_workspace", "no such workspace", false)
+		case errors.Is(err, store.ErrForbidden):
+			fail(w, 403, "forbidden", "only the workspace owner may rename it", false)
+		default:
+			fail(w, 500, "internal", "could not rename the workspace", true)
+		}
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": ws, "name": name})
+}
+
+func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request, p *store.Principal) {
+	if p.Dev {
+		fail(w, 400, "bad_request", "the development token has no account", false)
+		return
+	}
+	ws := r.PathValue("ws")
+	if !envelope.ValidWorkspace(ws) {
+		fail(w, 400, "bad_request", "workspace id is not a UUID", false)
+		return
+	}
+	hashes, err := s.st.DeleteWorkspace(r.Context(), p.AccountID, ws)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNoWorkspace):
+			fail(w, 404, "no_such_workspace", "no such workspace", false)
+		case errors.Is(err, store.ErrForbidden):
+			fail(w, 403, "forbidden", "only the workspace owner may delete it", false)
+		default:
+			fail(w, 500, "internal", "could not delete the workspace", true)
+		}
+		return
+	}
+	if s.blobs != nil {
+		for _, h := range hashes {
+			_ = s.blobs.Remove(ws, h)
+		}
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request, p *store.Principal) {
 	if p.Dev {
 		writeJSON(w, 200, map[string]any{"devices": []any{}})

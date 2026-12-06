@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { Editor } from '@tiptap/core'
+import { SLASH_ITEMS } from '@nevis/editor'
+import { Icon } from '../ds'
+import { t } from '../i18n'
+
+type Kind = 'Text' | 'Heading 1' | 'Heading 2' | 'Heading 3' | 'Bulleted list' | 'Numbered list' | 'Checklist'
+const kinds: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Checklist']
+function active(editor: Editor): Kind {
+  if (editor.isActive('taskList')) return 'Checklist'
+  if (editor.isActive('bulletList')) return 'Bulleted list'
+  if (editor.isActive('orderedList')) return 'Numbered list'
+  for (const level of [1, 2, 3] as const) if (editor.isActive('heading', { level })) return `Heading ${level}`
+  return 'Text'
+}
+function apply(editor: Editor, kind: Kind) {
+  const chain = editor.chain().focus()
+  switch (kind) {
+    case 'Text': return chain.setParagraph().run()
+    case 'Heading 1': return chain.setHeading({ level: 1 }).run()
+    case 'Heading 2': return chain.setHeading({ level: 2 }).run()
+    case 'Heading 3': return chain.setHeading({ level: 3 }).run()
+    case 'Bulleted list': return chain.toggleBulletList().run()
+    case 'Numbered list': return chain.toggleOrderedList().run()
+    case 'Checklist': return chain.toggleTaskList().run()
+  }
+}
+export function MobileBlockBar({ editor }: { editor: Editor }) {
+  const [menu, setMenu] = useState<'convert' | 'insert' | null>(null)
+  const [kind, setKind] = useState<Kind>(() => active(editor))
+  const [, refresh] = useState(0)
+  const selection = useRef({ from: 1, to: 1 })
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => { const update = () => { setKind(active(editor)); refresh(value => value + 1) }; editor.on('selectionUpdate', update); editor.on('transaction', update); return () => { editor.off('selectionUpdate', update); editor.off('transaction', update) } }, [editor])
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
+    if (!root) return
+    root.setAttribute('data-mobile-editing', '')
+    const update = () => requestAnimationFrame(() => {
+      if (!editor.isFocused || editor.isDestroyed) return
+      const scroller = root.querySelector<HTMLElement>('.scroller')
+      const toolbar = bar.current
+      if (!scroller || !toolbar) return
+      const caret = editor.view.coordsAtPos(editor.state.selection.head)
+      const bottom = Math.min(scroller.getBoundingClientRect().bottom, toolbar.getBoundingClientRect().top) - 12
+      const top = scroller.getBoundingClientRect().top + 64
+      if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
+      else if (caret.top < top) scroller.scrollTop -= top - caret.top
+    })
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); update()
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.removeAttribute('data-mobile-editing') }
+  }, [editor])
+  useEffect(() => {
+    if (!menu) return
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !bar.current?.contains(event.target)) setMenu(null) }
+    document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
+  }, [menu])
+  const open = (which: 'convert' | 'insert') => { selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }; setMenu(current => current === which ? null : which) }
+  const choose = (item: Kind) => {
+    const action = () => {
+      if (editor.isDestroyed || !editor.isEditable) return
+      const { from, to } = selection.current
+      editor.chain().focus().setTextSelection({ from, to }).run()
+      if (menu === 'insert') {
+        const { $from } = editor.state.selection
+        const at = $from.depth ? $from.after(1) : editor.state.doc.content.size
+        if (!editor.chain().focus().insertContentAt(at, { type: 'paragraph' }).setTextSelection(at + 1).run()) return
+        if (item !== 'Text') apply(editor, item)
+      } else if (item !== active(editor)) apply(editor, item)
+      setMenu(null)
+    }
+    if (editor.view.composing) editor.view.dom.addEventListener('compositionend', () => requestAnimationFrame(action), { once: true })
+    else action()
+  }
+  const root = document.querySelector('.app[data-mobile-page]')
+  if (!root) return null
+  return createPortal(<div className="mobile-block-wrap" ref={bar}>
+    {menu && <div className="mobile-block-menu" role="menu" aria-label={t(menu === 'insert' ? 'Insert block' : 'Block type')}>
+      {kinds.map(item => <button key={item} type="button" role="menuitemradio" aria-checked={menu === 'convert' && kind === item} onPointerDown={e => e.preventDefault()} onClick={() => choose(item)}><span>{t(item)}</span>{menu === 'convert' && kind === item && <Icon name="check" size={16} />}</button>)}
+    </div>}
+    <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')}>
+      <button type="button" aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}><Icon name="plus" size={22} /></button>
+      <button type="button" aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}><span className="mobile-block-type">Aa</span></button>
+      <button type="button" aria-label={t('Bold')} aria-pressed={editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}><Icon name="bold" size={19} /></button>
+      <button type="button" aria-label={t('Italic')} aria-pressed={editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}><Icon name="italic" size={19} /></button>
+      <button type="button" aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}><Icon name="mic" size={19} /></button>
+      <button type="button" aria-label={t('Undo')} disabled={!editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}><Icon name="undo" size={20} /></button>
+      <button type="button" aria-label={t('Redo')} disabled={!editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}><Icon name="redo" size={20} /></button>
+      <button type="button" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}><Icon name="keyboard" size={20} /></button>
+    </div>
+  </div>, root)
+}

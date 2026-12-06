@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fcfcfb">
+  <title>نِویس | خانه در آیفون</title>
+  <link rel="stylesheet" href="../../apps/web/src/ds/tokens.css">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./english.js" defer></script>
+  <script src="./preview.js" defer></script>
+</head>
+<body>
+  <section class="phone" aria-label="پیش‌نمایش خانهٔ نِویس در آیفون">
+    <div class="status" aria-hidden="true" dir="ltr"><span>9:41</span><span class="island"></span><span>▮▮▮ ▰</span></div>
+    <div id="home-view" class="screen-frame">
+      <header class="appbar">
+        <button class="workspace" type="button" data-open="workspace" aria-haspopup="dialog" aria-expanded="false"><img src="../../apps/web/public/favicon.svg" width="26" height="26" alt="">فضای شخصی <span aria-hidden="true">⌄</span></button>
+        <button class="icon-button" type="button" data-open="search" aria-label="جست‌وجو"></button>
+      </header>
+      <main class="phone-content" id="home-main">
+        <div id="home-content"></div>
+      </main>
+      <main id="tasks-main" hidden>
+        <header class="tasks-header">
+          <h1>کارها</h1>
+          <button class="task-source-trigger" type="button" data-open="task-sources" aria-haspopup="dialog"></button>
+        </header>
+        <div class="tasks-scroll">
+          <div id="task-rows"></div>
+          <details class="task-completed">
+            <summary></summary>
+            <div id="completed-task-rows"></div>
+          </details>
+        </div>
+        <form class="task-composer">
+          <input name="task" type="text" dir="auto" aria-label="کار جدید" placeholder="افزودن کار به صندوق ورودی" required>
+          <button type="submit" data-icon="plus" aria-label="افزودن کار"></button>
+        </form>
+      </main>
+      <nav class="appnav" aria-label="بخش‌های نِویس">
+        <button type="button" aria-current="page" data-open="home" data-icon="home">خانه</button>
+        <button type="button" data-open="pages" data-icon="pages">صفحه‌ها</button>
+        <button class="create" type="button" data-open="new" data-icon="plus">صفحه‌ی جدید</button>
+        <button type="button" data-open="tasks" data-icon="tasks">کارها</button>
+        <button type="button" data-open="cards" data-icon="cards">فلش‌کارت</button>
+      </nav>
+    </div>
+    <div id="document-view" class="screen-frame" hidden>
+      <header class="appbar document-bar">
+        <button type="button" class="page-back" data-icon="back">خانه</button>
+        <button type="button" class="page-edit" data-icon="pencil">ویرایش</button>
+      </header>
+      <main class="phone-content document-content" aria-labelledby="page-title">
+        <div class="document-paper"></div>
+      </main>
+      <footer class="page-safe-area">
+        <div class="block-tools" hidden>
+          <div class="block-menu" id="block-menu" hidden></div>
+          <div class="block-toolbar" role="group" aria-label="ابزارهای بلوک">
+            <button type="button" class="block-type" aria-controls="block-menu" aria-expanded="false"></button>
+            <button type="button" class="block-add" data-icon="plus" aria-label="افزودن بلوک" aria-controls="block-menu" aria-expanded="false"></button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </section>
+  <dialog aria-labelledby="dialog-title">
+    <header class="dialog-header">
+      <button class="sheet-back" type="button" aria-label="بازگشت" hidden></button>
+      <h2 id="dialog-title" tabindex="-1"></h2>
+      <form method="dialog"><button type="submit" aria-label="بستن">×</button></form>
+    </header>
+    <div id="dialog-body"></div>
+  </dialog>
+</body>
+</html>

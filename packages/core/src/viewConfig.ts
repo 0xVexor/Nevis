@@ -4,7 +4,8 @@
 // or wrong field falls back to its default, unknown fields are ignored (and kept when the config is rewritten by `patchViewConfig`), a
 // `groupBy` that names a property that is gone or is not a select means "no grouping". A newer `v` is read as far as it is understood.
 import type { Json } from '@nevis/protocol'
-import { compareDecimal } from './decimal'
+import { compareDecimal, normalizeDecimal } from './decimal'
+import { normalizeDate } from './dates'
 import type { CellValue, PropertyModel, RowModel } from './records'
 
 export const VIEW_CONFIG_VERSION = 1
@@ -85,15 +86,29 @@ function compareCells(p: PropertyModel, a: CellValue | undefined, b: CellValue |
 export function matchRule(p: PropertyModel, v: CellValue | undefined, rule: FilterRule): boolean {
   const empty = isEmpty(v)
   const q = rule.value.trim()
+  const comparable = p.type === 'number' || p.type === 'date'
+  const compare = () => {
+    const expected = p.type === 'number' ? normalizeDecimal(q) : normalizeDate(q)
+    if (expected === null || expected === '') return null
+    if (empty) return undefined
+    const actual = text(v)
+    return p.type === 'number' ? compareDecimal(actual, expected) : actual < expected ? -1 : actual > expected ? 1 : 0
+  }
   switch (rule.op) {
     case 'empty': return empty
     case 'not_empty': return !empty
     case 'checked': return v === true
     case 'unchecked': return v !== true
-    case 'gt': return !empty && p.type === 'number' && compareDecimal(text(v), q) > 0
-    case 'lt': return !empty && p.type === 'number' && compareDecimal(text(v), q) < 0
+    case 'gt': case 'lt': {
+      const comparison = comparable ? compare() : null
+      return typeof comparison === 'number' && (rule.op === 'gt' ? comparison > 0 : comparison < 0)
+    }
     case 'is': case 'is_not': {
-      const has = p.type === 'select' ? v === q : Array.isArray(v) ? v.includes(q) : p.type === 'number' ? !empty && compareDecimal(text(v), q) === 0 : text(v).trim() === q
+      if (comparable && q) {
+        const comparison = compare()
+        return comparison !== null && (rule.op === 'is' ? comparison === 0 : comparison !== 0)
+      }
+      const has = p.type === 'select' ? v === q : Array.isArray(v) ? v.includes(q) : text(v).trim() === q
       return rule.op === 'is' ? has : !has
     }
     case 'contains': case 'not_contains': {

@@ -7,6 +7,7 @@ import { t } from '../i18n'
 import { SETTINGS_TABS } from '../settings/settingsTabs'
 import type { Workspace } from '../workspace'
 import { promptDialog } from '../dialog'
+import { isPageCurrentlyLocked } from '../pageLock'
 
 export interface SearchCommand {
   id: string
@@ -49,6 +50,9 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [scope, setScope] = useState('all')
+  const [kindFilter, setKindFilter] = useState<'all' | 'page' | 'database' | 'board' | 'folder'>('all')
+  const [tagFilter, setTagFilter] = useState('')
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all')
   const [result, setResult] = useState<PageResult>()
   const [retry, setRetry] = useState(0)
   const prefixed = query.trimStart().startsWith('>')
@@ -100,22 +104,37 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
 
   const current = result?.term === term ? result : undefined
   if (!commandsOnly) {
-    const visiblePages = ws.data.pages.filter(page => !page.trashed && page.id !== ws.data.settings.inbox)
+    const now = Date.now()
+    const cutoff = dateFilter === 'today' ? now - 86_400_000 : dateFilter === 'week' ? now - 7 * 86_400_000 : dateFilter === 'month' ? now - 30 * 86_400_000 : 0
+    const visiblePages = ws.data.pages.filter(page => {
+      if (page.trashed || page.id === ws.data.settings.inbox) return false
+      if (kindFilter === 'database' && page.type !== 'database') return false
+      if (kindFilter === 'folder' && !ws.isFolder(page.id)) return false
+      if (kindFilter === 'board' && ws.data.settings[`board:${page.id}`] !== true) return false
+      if (kindFilter === 'page' && (page.type === 'database' || ws.isFolder(page.id) || ws.data.settings[`board:${page.id}`] === true)) return false
+      if (tagFilter && !(ws.data.pageTags.get(page.id) ?? []).includes(tagFilter)) return false
+      if (cutoff && (ws.search.touchedAt(page.id) || page.createdAt) < cutoff) return false
+      return true
+    })
     const byId = new Map(visiblePages.map(page => [page.id, page]))
+    const hasFilter = kindFilter !== 'all' || !!tagFilter || dateFilter !== 'all'
     const results = !term
-      ? [...visiblePages].sort((a, b) => (ws.search.touchedAt(b.id) || b.createdAt) - (ws.search.touchedAt(a.id) || a.createdAt)).slice(0, 6)
+      ? [...visiblePages].sort((a, b) => (ws.search.touchedAt(b.id) || b.createdAt) - (ws.search.touchedAt(a.id) || a.createdAt)).slice(0, hasFilter ? 25 : 6)
       : current && !current.failed
         ? current.ids.flatMap(id => byId.get(id) ?? [])
-        : visiblePages.filter(page => matches(words, page.title)).slice(0, 20)
+        : visiblePages.filter(page => matches(words, page.title)).slice(0, 25)
     if (results.length) sections.push({
-      label: t(term ? 'Pages' : 'Recent'), count: results.length,
-      items: results.map(page => ({
-        id: 'page-' + page.id,
-        icon: <Icon name={page.type === 'database' ? 'table' : ws.isFolder(page.id) ? 'folder' : 'file-text'} />,
-        title: <b dir="auto">{page.title || t('Untitled')}</b>,
-        detail: <small dir="auto">{ws.search.excerptOf(page.id).slice(0, 100)}</small>,
-        onChoose: () => onOpen(page.id),
-      })),
+      label: t(term || hasFilter ? 'Pages' : 'Recent'), count: results.length,
+      items: results.map(page => {
+        const locked = isPageCurrentlyLocked(ws, page.id)
+        return {
+          id: 'page-' + page.id,
+          icon: <Icon name={locked ? 'lock' : page.type === 'database' ? 'table' : ws.isFolder(page.id) ? 'folder' : 'file-text'} />,
+          title: <b dir="auto">{page.title || t('Untitled')}</b>,
+          detail: <small dir="auto">{locked ? t('Locked page') : ws.search.excerptOf(page.id).slice(0, 100)}</small>,
+          onChoose: () => onOpen(page.id),
+        }
+      }),
     })
   }
 
@@ -127,6 +146,29 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
         setScope(id)
         if (id !== 'commands' && prefixed) setQuery(term)
       }}
+      extraFilters={!commandsOnly && (
+        <div className="ds-command-adv" role="group" aria-label={t('Search filters')}>
+          <select className="ds-command-select" aria-label={t('Type')} value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)}>
+            <option value="all">{t('All types')}</option>
+            <option value="page">{t('Pages')}</option>
+            <option value="database">{t('Databases')}</option>
+            <option value="board">{t('Drawings')}</option>
+            <option value="folder">{t('Folders')}</option>
+          </select>
+          {ws.data.tags.length > 0 && (
+            <select className="ds-command-select" aria-label={t('Tags')} value={tagFilter} onChange={e => setTagFilter(e.target.value)}>
+              <option value="">{t('All tags')}</option>
+              {ws.data.tags.map(tg => <option key={tg.id} value={tg.id}>{tg.name}</option>)}
+            </select>
+          )}
+          <select className="ds-command-select" aria-label={t('Modified')} value={dateFilter} onChange={e => setDateFilter(e.target.value as typeof dateFilter)}>
+            <option value="all">{t('Any time')}</option>
+            <option value="today">{t('Today')}</option>
+            <option value="week">{t('Last 7 days')}</option>
+            <option value="month">{t('Last 30 days')}</option>
+          </select>
+        </div>
+      )}
       state={!commandsOnly && term && ready ? current?.failed ? 'failed' : current ? 'fresh' : 'pending' : 'fresh'}
       onRetry={() => { setResult(undefined); setRetry(value => value + 1) }}
       countLabel={t(term ? 'Search' : 'Recent')} sections={sections} emptyHint={t('No results')} onClose={onClose}

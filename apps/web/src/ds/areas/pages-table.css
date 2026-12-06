@@ -49,3 +49,22 @@
 @container (max-width: 900px) { .pt .pt-col-path { display: none; } .pt .pt-col-tags { inline-size: 34%; } }
 @container (max-width: 720px) { .pt .pt-col-words { display: none; } .pt th:nth-child(6) { inline-size: 112px; } }
 @container (max-width: 560px) { .pt .pt-col-tags { display: none; } .pt th:nth-child(1) { inline-size: auto; } }
+
+/* Leave the full first line for the title when three columns no longer fit. */
+@container (max-width: 460px) {
+  .pt { display: block; min-inline-size: 0; }
+  .pt thead, .pt tbody { display: block; }
+  .pt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .pt thead tr { grid-template-columns: auto 1fr auto; background: var(--ds-sunk); }
+  .pt th:nth-child(n) { inline-size: auto; }
+  .pt-sort { padding-inline: var(--ds-s2); white-space: normal; overflow-wrap: anywhere; }
+  .pt-sort:not([data-on]) .ds-icon { display: none; }
+  .pt thead th { min-inline-size: 0; }
+  .pt tbody tr + tr { border-block-start: 1px solid var(--ds-line); }
+  .pt tbody tr { padding-block: var(--ds-s2); row-gap: var(--ds-s1); }
+  .pt td { block-size: auto; padding-inline: var(--ds-s3); border: 0; }
+  .pt td:first-child { grid-column: 1 / -1; }
+  .pt td.pt-num { font-size: var(--ds-text-caption); }
+  .pt-title { inline-size: 100%; gap: var(--ds-s2); }
+  .pt-title > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}

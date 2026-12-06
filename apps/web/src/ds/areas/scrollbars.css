@@ -40,7 +40,6 @@
 *::-webkit-scrollbar-button:horizontal { display: none; width: 0; }
 *::-webkit-scrollbar-corner { background: transparent; }
 
-.hscroll-rail { block-size: var(--scrollbar-horizontal-size); }
 .hscroll > .hscroll-viewport { scrollbar-width: none; }
 .hscroll > .hscroll-viewport::-webkit-scrollbar,
 .hscroll > .hscroll-viewport::-webkit-scrollbar:horizontal { display: none; }
@@ -60,7 +59,7 @@
 .hscroll-viewport { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .hscroll-content { inline-size: max-content; min-inline-size: 100%; }
 .hscroll-viewport::-webkit-scrollbar { display: none; }
-.hscroll-rail { position: sticky; inset-block-end: 0; z-index: 8; block-size: 14px; overflow-x: scroll; overflow-y: hidden; background: var(--ds-bg); border-radius: var(--ds-r-full); }
+.hscroll-rail { position: sticky; inset-block-end: 0; z-index: 8; block-size: var(--scrollbar-horizontal-size); overflow-x: scroll; overflow-y: hidden; background: var(--ds-bg); border-radius: var(--ds-r-full); }
 .hscroll-rail[hidden] { display: none; }
 .hscroll-rail:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
 .tree-scroll.hscroll { overflow: visible; padding-block-end: 0; }

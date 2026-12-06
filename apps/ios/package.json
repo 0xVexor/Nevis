@@ -1,0 +1,19 @@
+{
+  "name": "@nevis/ios",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:engine": "node Engine/build.mjs"
+  },
+  "dependencies": {
+    "@nevis/core": "workspace:*",
+    "@nevis/protocol": "workspace:*",
+    "@nevis/schema": "workspace:*",
+    "@nevis/store-idb": "workspace:*",
+    "yjs": "13.6.33",
+    "@nevis/editor": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

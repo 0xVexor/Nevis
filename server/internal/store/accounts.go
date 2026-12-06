@@ -238,6 +238,7 @@ const MaxWorkspacesPerAccount = 20
 
 var ErrTooManyWorkspaces = errors.New("too_many_workspaces")
 var ErrWorkspaceExists = errors.New("workspace_exists")
+var ErrForbidden = errors.New("forbidden")
 
 func (s *Store) CreateWorkspace(ctx context.Context, account, id, name string) error {
 	tx, err := s.w.BeginTx(ctx, nil)
@@ -301,4 +302,123 @@ func (s *Store) RaiseMinSV(ctx context.Context, ws string, sv int) error {
 func (s *Store) AddMember(ctx context.Context, ws, account, role string) error {
 	_, err := s.w.ExecContext(ctx, `INSERT INTO member (ws, account, role) VALUES (?, ?, ?) ON CONFLICT(ws, account) DO UPDATE SET role = excluded.role`, ws, account, role)
 	return err
+}
+
+func (s *Store) RenameWorkspace(ctx context.Context, account, ws, name string) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var role string
+	err = tx.QueryRowContext(ctx, `SELECT role FROM member WHERE ws = ? AND account = ?`, ws, account).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoWorkspace
+	}
+	if err != nil {
+		return err
+	}
+	if role != "owner" {
+		return ErrForbidden
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE workspace SET name = ? WHERE id = ?`, name, ws); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteWorkspace removes a workspace owned by account along with its ops, blobs, and memberships, reclaiming quota.
+func (s *Store) DeleteWorkspace(ctx context.Context, account, ws string) ([]string, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var role string
+	err = tx.QueryRowContext(ctx, `SELECT role FROM member WHERE ws = ? AND account = ?`, ws, account).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNoWorkspace
+	}
+	if err != nil {
+		return nil, err
+	}
+	if role != "owner" {
+		return nil, ErrForbidden
+	}
+
+	reclaim := func(query string) error {
+		rows, err := tx.QueryContext(ctx, query, ws)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var updates []struct {
+			acct  string
+			bytes int64
+		}
+		for rows.Next() {
+			var acct string
+			var bytes int64
+			if err := rows.Scan(&acct, &bytes); err != nil {
+				return err
+			}
+			if acct != "" && bytes > 0 {
+				updates = append(updates, struct {
+					acct  string
+					bytes int64
+				}{acct, bytes})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, u := range updates {
+			if _, err := tx.ExecContext(ctx, `UPDATE account SET used_bytes = MAX(0, used_bytes - ?) WHERE id = ?`, u.bytes, u.acct); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if err := reclaim(`SELECT by_account, COALESCE(SUM(size), 0) FROM op WHERE ws = ? GROUP BY by_account`); err != nil {
+		return nil, err
+	}
+	if err := reclaim(`SELECT account, COALESCE(SUM(size), 0) FROM blob WHERE ws = ? GROUP BY account`); err != nil {
+		return nil, err
+	}
+
+	var blobHashes []string
+	bRows, err := tx.QueryContext(ctx, `SELECT hash FROM blob WHERE ws = ?`, ws)
+	if err != nil {
+		return nil, err
+	}
+	for bRows.Next() {
+		var h string
+		if err := bRows.Scan(&h); err != nil {
+			bRows.Close()
+			return nil, err
+		}
+		blobHashes = append(blobHashes, h)
+	}
+	if err := bRows.Err(); err != nil {
+		bRows.Close()
+		return nil, err
+	}
+	bRows.Close()
+
+	for _, q := range []string{
+		`DELETE FROM op WHERE ws = ?`,
+		`DELETE FROM purged WHERE ws = ?`,
+		`DELETE FROM blob WHERE ws = ?`,
+		`DELETE FROM member WHERE ws = ?`,
+		`DELETE FROM workspace WHERE id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, ws); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return blobHashes, nil
 }

@@ -322,3 +322,60 @@ test('a new board opens as a whole-page drawing (not a text page), saves by itse
   await page.getByTestId('board-back').click()
   await expect(page.getByTestId('drawings')).toBeVisible()
 })
+
+test('daily template uses the chosen language and the local calendar date', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('nevis.device', JSON.stringify({ lang: 'en' })))
+  await page.goto('/')
+  await page.getByTestId('auth-switch').click()
+  await page.locator('input[name=username]').fill(`daily${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`)
+  await page.locator('input[name=password]').fill('correct horse battery')
+  await page.getByTestId('auth-submit').click()
+  await page.getByTestId('ws-new').click()
+  await page.clock.setFixedTime(new Date('2026-11-26T01:00:00Z'))
+  await page.getByTestId('nav-templates').click()
+  await page.getByTestId('template-daily').click()
+  const localDate = await page.evaluate(() => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()))
+  await expect(page.locator('.tpl-paper-title')).toHaveText(localDate)
+  await expect(page.locator('.tpl-paper')).toContainText("Today's plan")
+  await expect(page.locator('.tpl-paper')).toContainText('Notes')
+  await page.getByTestId('tpl-use').click()
+  await expect(page.getByTestId('title')).toHaveValue(localDate)
+  await expect(body(page)).toContainText("Today's plan")
+})
+
+test('narrow workspace keeps long titles readable and file controls aligned in both directions', async ({ page }) => {
+  await signUpAndOpen(page)
+  await createNew(page, 'new-page')
+  const title = 'بررسی پروژه ' + 'LongTitle'.repeat(20)
+  await page.getByTestId('title').fill(title)
+  await page.getByTestId('title').blur()
+  await page.getByTestId('nav-home').click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expect(page.locator('.mhs-card strong')).toHaveText(title)
+  expect(await page.locator('.mhs-card strong').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(3.1)
+
+  for (const lang of ['fa', 'en']) {
+    await page.setViewportSize({ width: 1100, height: 760 })
+    if (lang === 'en') {
+      await page.evaluate(() => localStorage.setItem('nevis.device', JSON.stringify({ lang: 'en', theme: 'dark' })))
+      await page.reload()
+      await appReady(page)
+    }
+    await page.getByTestId('nav-all').click()
+    await expect(page.locator('.pt-title')).toHaveText(title)
+    await page.setViewportSize({ width: 320, height: 700 })
+    await page.evaluate(() => document.fonts.ready)
+    expect(await page.locator('.pt-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await page.locator('.pt-title').evaluate(el => el.clientWidth)).toBeGreaterThan(150)
+    await page.getByTestId('nav-files').click()
+    await expect(page.locator('.fx-t')).toHaveText(title)
+    for (const width of [320, 390, 780]) {
+      await page.setViewportSize({ width, height: 700 })
+      for (const selector of ['.fx-bar', '.fx-head', '.fx-item', '.side-new']) {
+        expect(await page.locator(selector).evaluate(el => el.scrollWidth - el.clientWidth), selector).toBeLessThanOrEqual(1)
+      }
+      expect(await page.locator('.fx-path').evaluate(el => el.clientWidth)).toBeGreaterThan(90)
+      expect(await page.locator('.fx-t').evaluate(el => el.clientWidth)).toBeGreaterThan(100)
+    }
+  }
+})

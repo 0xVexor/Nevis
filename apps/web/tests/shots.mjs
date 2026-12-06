@@ -1,6 +1,6 @@
 // Screenshots of the main screens in light and dark (for LOOKING at them: the look of the app is part of M8b). node tests/shots.mjs <outdir>
 import { chromium } from '@playwright/test'
-import { addProp, choose } from './db-helpers.ts'
+import { addOptions, addProp, choose } from './db-helpers.ts'
 import { createNew, reopenWorkspace } from './shell-helpers.ts'
 const out = process.argv[2]
 const BASE = process.env.BASE ?? 'http://localhost:5174'
@@ -22,7 +22,7 @@ await page.waitForTimeout(1200)
 await createNew(page, 'new-database')
 await page.getByTestId('db-title').fill('کتاب‌ها')
 for (const [n, t] of [['وضعیت', 'select'], ['قیمت', 'number']]) await addProp(page, n, t)
-for (const o of ['در انتظار', 'در حال انجام', 'تمام']) { await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-name').fill(o); await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-add').click(); await page.waitForTimeout(150) }
+await addOptions(page, 'وضعیت', ['در انتظار', 'در حال انجام', 'تمام'])
 for (let i = 0; i < 3; i++) { await page.getByTestId('db-add-row').click(); await page.waitForTimeout(150); await page.locator(`[data-testid=cell][data-prop="نام"][data-row="${i}"] input`).fill(['الف', 'ب', 'ج'][i]); await page.locator(`[data-testid=cell][data-prop="نام"][data-row="${i}"] input`).blur() }
 await choose(page, page.locator('[data-testid=cell][data-prop="وضعیت"][data-row="0"] .ds-dd-btn'), { label: 'در انتظار' })
 await choose(page, page.locator('[data-testid=cell][data-prop="وضعیت"][data-row="1"] .ds-dd-btn'), { label: 'تمام' })

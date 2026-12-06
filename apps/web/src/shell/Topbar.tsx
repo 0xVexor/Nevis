@@ -17,9 +17,6 @@ const CRUMB: Partial<Record<Name, { label: string; icon?: string }>> = {
 
 export interface TopbarProps {
   /** the screen fills the window: there is no side panel to toggle */
-  narrow?: boolean
-  mobileDocument?: boolean
-  mobileItems?: MenuItem[]
   noPanel?: boolean
   routeName: Name
   crumbs: Page[]
@@ -45,12 +42,10 @@ export interface TopbarProps {
 export function Topbar(p: TopbarProps) {
   const [menu, setMenu] = useState<{ rect: DOMRect; items: MenuItem[] } | null>(null)
   const onPage = p.routeName === 'page' && !!p.current && p.current.kind !== 'folder'
-  const mobileDocument = !!p.narrow && onPage && !!p.mobileDocument
   const shown = p.crumbs.length > 3 ? [p.crumbs[0]!, null, ...p.crumbs.slice(-2)] : p.crumbs // a deep page keeps the top level and its last two ancestors
   const here = CRUMB[p.routeName]
   return (
-    <header className={'topbar' + (mobileDocument ? ' topbar--mobile-document' : '')}>
-      {mobileDocument && <IconButton label={t('Back  Alt+←')} data-testid="mobile-page-back" onClick={() => p.nav.canBack ? p.nav.back() : p.onHome()}><Icon name="arrow-left" size={19} className="ds-flip" /></IconButton>}
+    <header className="topbar">
       {!p.noPanel && <IconButton label={(p.panelOpen ? t('Hide side panel') : t('Show side panel')) + '  ' + commandHint('Open or close the sidebar')} data-testid="panel-toggle" aria-expanded={p.panelOpen} aria-controls="workspace-context" onClick={p.onTogglePanel}><Icon name="panel-left" size={17} className="ds-flip" /></IconButton>}
       <div className="nav-hist">
         <IconButton label={t('Back  Alt+←')} disabled={!p.nav.canBack} onClick={p.nav.back}><Icon name="arrow-left" size={17} className="ds-flip" /></IconButton>
@@ -81,17 +76,16 @@ export function Topbar(p: TopbarProps) {
         {onPage && p.onHistory && <IconButton label={t('Version history')} data-testid="open-history" onClick={p.onHistory}><Icon name="history" size={17} /></IconButton>}
         {onPage && p.pageTools}
         <IconButton label={(p.fullScreen ? t('Exit full screen') : t('Full screen')) + '  ' + commandHint('Full screen')} pressed={p.fullScreen} className="ds-icon-btn--toggle topbar-fullscreen" onClick={p.onToggleFullScreen}><Icon name={p.fullScreen ? 'minimize' : 'maximize'} size={17} /></IconButton>
-        {!p.narrow && <IconButton label={p.dark ? t('Light mode') : t('Dark mode')} onClick={p.onToggleDark}><Icon name={p.dark ? 'sun' : 'moon'} size={17} /></IconButton>}
+        <IconButton label={p.dark ? t('Light mode') : t('Dark mode')} onClick={p.onToggleDark}><Icon name={p.dark ? 'sun' : 'moon'} size={17} /></IconButton>
       </div>
-      {!p.narrow && onPage && p.current && p.onFavorite && (
+      {onPage && p.current && p.onFavorite && (
         <IconButton className="ds-icon-btn--toggle" pressed={!!p.current.favorite} label={p.current.favorite ? t('Remove from favorites') : t('Add to favorites')} onClick={() => p.onFavorite!(p.current!.id)}><Icon name="star" size={18} /></IconButton>
       )}
-      {!p.narrow && onPage && p.shareItems && (
+      {onPage && p.shareItems && (
         <Button variant="primary" size="sm" className="share-btn" title={t('Share & export')} icon={<Icon name="share" size={16} />} aria-haspopup="menu" onClick={e => setMenu({ rect: e.currentTarget.getBoundingClientRect(), items: p.shareItems! })}>
           <span className="share-btn-label">{t('Share')}</span>
         </Button>
       )}
-      {p.narrow && <IconButton label={t('More')} data-testid="mobile-top-more" onClick={e => setMenu({ rect: e.currentTarget.getBoundingClientRect(), items: p.mobileItems ?? [] })}><Icon name="more-horizontal" size={20} /></IconButton>}
     </header>
   )
 }

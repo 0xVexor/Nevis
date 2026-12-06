@@ -14,6 +14,8 @@ export const invokeRaw: RawInvoke = (cmd, args, options) => internals().invoke(c
 export interface AppInfo { mode: 'normal' | 'selftest' | 'bench' | 'typing' | 'sync'; env: { user: string | null; ws: string | null; phase: string | null }; dataDir: string; server: string | null; hasToken: boolean; blocked: number; verify: boolean; benchSeconds: number }
 export const appInfo = (): Promise<AppInfo> => invoke('app_info') as Promise<AppInfo>
 export const setServer = (url: string): Promise<string> => invoke('server_set', { url }) as Promise<string>
+export const installMCPClient = (client: 'claude' | 'cursor' | 'gemini', url: string, token: string): Promise<string> =>
+  invoke('install_mcp_client', { client, url, token }) as Promise<string>
 
 export const openDesktopStore = (ws: string, onCommit?: (ms: number, ops: number) => void): Store => new TauriStore({ ws, invoke, onCommit })
 // A native, unsynced store for preferences that must survive the WebView closing.

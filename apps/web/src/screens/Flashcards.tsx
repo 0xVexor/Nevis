@@ -82,7 +82,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     return () => removeEventListener('keydown', key)
   }, [deck, card, shown, rate, due, cards, recs])
 
-  if (!data) return <Screen className="flashcards-screen" title={t('Flashcards')}><div className="ds-empty" role="status">{loadError ? <><span>{t('Could not complete the action. Please try again.')}</span><Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button></> : t('Loading…')}</div></Screen>
+  if (!data) return <Screen title={t('Flashcards')}><div className="ds-empty" role="status">{loadError ? <><span>{t('Could not complete the action. Please try again.')}</span><Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button></> : t('Loading…')}</div></Screen>
 
   if (deck === null) {
     const decks = [...new Set(cards.map(c => c.pageId))].map(id => {
@@ -102,7 +102,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     let streak = 0
     for (let off = perDay.has(dayKey(now)) ? 0 : 1; perDay.has(dayKey(now - off * DAY)); off++) streak++
     return (
-      <Screen className="flashcards-screen" title={t('Flashcards')} description={t('Every toggle block is a card: its title asks, its content answers')}>
+      <Screen title={t('Flashcards')} description={t('Every toggle block is a card: its title asks, its content answers')}>
         <div data-testid="flashcards">
           {cards.length === 0 ? (
             <div className="ds-empty ds-empty--framed" data-testid="no-cards"><Icon name="toggle" /><b>{t('No cards yet')}</b><span>{t('Add a toggle to any page with /toggle. Write the question as its title and the answer inside.')}</span></div>
@@ -137,7 +137,6 @@ export function Flashcards({ ws }: { ws: Workspace }) {
                         <span className="ds-list-main"><b dir="auto">{d.title}</b><small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small></span>
                         <span className="ds-progress fc-meter" role="progressbar" aria-label={t('Learned')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: pct + '%' }} /></span>
                         <span className="fc-due" data-zero={!d.due || undefined}>{d.due ? t('{n} due', { n: num(d.due) }) : t('Up to date')}</span>
-                        <button type="button" className="fc-mobile-source" aria-label={t('Open source page')} title={t('Open source page')} onClick={() => go({ name: 'page', id: d.id })}><Icon name="arrow-up-right" size={17} className="ds-flip" /><span>{t('Open page')}</span></button>
                         <Button size="sm" variant={d.due ? 'default' : 'ghost'} onClick={() => start(d.id)}>{t('Review')}</Button>
                       </div>
                     )
@@ -175,7 +174,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
         <div className="ds-empty fc-done" data-testid="fc-done">
           <Icon name="check-circle" /><b>{t('All done for now')}</b>
           <span>{done ? t(done === 1 ? 'You reviewed 1 card.' : 'You reviewed {n} cards.', { n: num(done) }) : ''}</span>
-              <Button variant="primary" disabled={rating} onClick={() => setDeck(null)}>{t('Back to decks')}</Button>
+          <Button variant="primary" disabled={rating} onClick={() => setDeck(null)}>{t('Back to decks')}</Button>
         </div>
       ) : (
         <div className="fc-stage">

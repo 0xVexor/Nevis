@@ -43,6 +43,16 @@ CREATE INDEX IF NOT EXISTS session_device ON session (device);
 CREATE TABLE IF NOT EXISTS pow_used (nonce TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blob (ws TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, account TEXT NOT NULL,
   created_at INTEGER NOT NULL, grace_from INTEGER, PRIMARY KEY (ws, hash)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS mcp_token (id TEXT PRIMARY KEY, account TEXT NOT NULL, name TEXT NOT NULL,
+  prefix TEXT NOT NULL, token_hash BLOB NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_used INTEGER, revoked_at INTEGER);
+CREATE INDEX IF NOT EXISTS mcp_token_account ON mcp_token (account);
+CREATE TABLE IF NOT EXISTS oauth_client (client_id TEXT PRIMARY KEY, client_name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_code (code_hash BLOB PRIMARY KEY, client_id TEXT NOT NULL, account TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_token (token_hash BLOB PRIMARY KEY, refresh_hash BLOB UNIQUE, client_id TEXT NOT NULL,
+  account TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL, refresh_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS page_share (token TEXT PRIMARY KEY, ws TEXT NOT NULL, page TEXT NOT NULL,
+  created_by TEXT NOT NULL, pass_hash TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(ws, page));
 `
 
 // Errors the API turns into HTTP answers.

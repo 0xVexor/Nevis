@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { go, href, type Route } from '../router'
 import { isDark, updateSettings, useSettings } from '../deviceSettings'
 import { download } from '../download'
+import { openDailyNote } from '../dailyNote'
 import type { Workspace, WsStatus } from '../workspace'
 import { legacyPages } from './adapt'
 import { bindingHint, matches } from '../shortcutBindings'
@@ -24,6 +25,7 @@ import { editorSearchItems } from '../editor/slash'
 import { runEditorCommand } from '../editor/commandPalette'
 import type { Editor } from '@tiptap/core'
 import { Topbar } from './Topbar'
+import { MobileHomeChrome } from './MobileHomeChrome'
 import { useNavHistory } from './useNavHistory'
 import { PageContextMenu } from './pageContextMenu'
 import { usePageActions } from './usePageActions'
@@ -148,7 +150,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const boxes = () => live.filter(p => (index.kids.get(p.id) ?? []).length > 0 || p.kind === 'folder').map(p => p.id)
 
   const rowProps = {
-    index, currentId, selectedId: selected, onSelect: setSelected, openOnClick: narrow || settings.treeSingleClick, collapsed, onToggle: toggle,
+    index, currentId, selectedId: selected, onSelect: setSelected, openOnClick: settings.treeSingleClick, collapsed, onToggle: toggle,
     onOpen: (id: string) => open(id), onAdd: (parent: string) => onNewPage(parent),
     onMenu: (id: string, rect: DOMRect) => setRowMenu({ id, rect }),
     onMove: (id: string, parentId: string | null, beforeId: string | null) => {
@@ -179,8 +181,21 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)
   // The side panel belongs to Home, a page, Tasks and Settings; every other screen fills the window (as in the old app)
   const overlay = !['home', 'page', 'row', 'tasks', 'settings'].includes(route.name)
-  const iconsOnly = !narrow && settings.sidebar === 'icons'
+  const iconsOnly = settings.sidebar === 'icons' || narrow
   const onPage = route.name === 'page' && !!current && current.kind !== 'folder'
+  useEffect(() => {
+    if (!narrow || !onPage || !window.visualViewport) return
+    const viewport = window.visualViewport
+    const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
+    if (!root) return
+    const update = () => {
+      if (viewport.scale !== 1) { root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top'); return }
+      root.style.setProperty('--mobile-visible-height', `${viewport.height}px`)
+      root.style.setProperty('--mobile-visible-top', `${viewport.offsetTop}px`)
+    }
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); update()
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
+  }, [narrow, onPage])
   const revealCurrent = () => { if (currentId) { setSelected(currentId); setCollapsed(c => { const n = new Set(c); for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id); return n }) } }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -202,6 +217,12 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   }) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!onPage) setReader(false) }, [onPage])
   useEffect(() => { const f = () => { if (narrow) setDrawer(true); else setWide(true) }; window.addEventListener('nevis:show-tag', f); return () => window.removeEventListener('nevis:show-tag', f) }, [narrow])
+  const [shareMenu, setShareMenu] = useState<{ id: string; rect: DOMRect } | null>(null)
+  useEffect(() => {
+    const f = (e: Event) => setShareMenu((e as CustomEvent<{ id: string; rect: DOMRect }>).detail)
+    window.addEventListener('nevis:page-share-menu', f)
+    return () => window.removeEventListener('nevis:page-share-menu', f)
+  }, [])
 
   const onNewBoard = () => void ws.newBoard().then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
   const newTodo = onNewTodo ?? (() => void ws.newTodoList(t('New list')).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))))
@@ -209,6 +230,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     const entry = (id: string, label: string, group: string, icon: string, run: () => void, keywords?: string, hint?: string): SearchCommand =>
       ({ id, label, group, icon: <Icon name={icon} size={16} />, run, keywords, hint })
     const list = [
+      entry('daily-note', "Today's note", 'Create', 'calendar', () => { void openDailyNote(ws).then(open) }, 'daily journal today یادداشت روزانه امروز'),
       entry('new-page', 'New page', 'Create', 'file', () => onNewPage(''), 'create add document صفحه جدید سند'),
       entry('new-folder', 'New folder', 'Create', 'folder', () => pageActions.newFolder(), 'create add پوشه'),
       entry('new-database', 'New database', 'Create', 'table', onNewDatabase, 'create add database table ساخت دیتابیس'),
@@ -251,7 +273,8 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   }
 
   return (
-    <div data-preferences={route.name === 'settings' ? '' : undefined} className={'app' + (reader && onPage ? ' reading' : '')} style={{ '--page-w': pageW + 'px', '--r-scale': readerCfg.scale } as React.CSSProperties}>
+    <div data-preferences={route.name === 'settings' ? '' : undefined} data-mobile-home={narrow && route.name === 'home' ? '' : undefined} data-mobile-page={narrow && onPage ? '' : undefined} className={'app' + (reader && onPage ? ' reading' : '')} style={{ '--page-w': pageW + 'px', '--r-scale': readerCfg.scale } as React.CSSProperties}>
+      {narrow && route.name === 'home' && <MobileHomeChrome onSearch={onSearch} onNew={() => onNewPage('')} onDailyNote={() => void openDailyNote(ws).then(open)} onQuickVoice={() => window.dispatchEvent(new CustomEvent('nevis:quick-voice'))} onWorkspaces={onWorkspaces} />}
       <Rail
         route={route} status={status} dueCards={dueCards} trashCount={ws.tree.trash.length} iconsOnly={iconsOnly} narrow={narrow}
         width={railW} defaultWidth={settings.sidebar === 'compact' ? 168 : 192} onWidth={setRailW}
@@ -273,27 +296,18 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
       />}
       <main className={'main' + (drawerOpen && !reader && onPage ? ' drawer-open' : '')}>
         <Topbar
-          narrow={narrow} mobileDocument={narrow && onPage && !!current && !ws.isBoard(current.id) && ws.tree.byId.get(current.id)?.page.type !== 'database'} mobileItems={[
-            ...(onPage && current ? [
-              { label: t('Reader mode'), icon: <Icon name="book" size={16} />, onSelect: () => setReader(true) },
-              { label: t('Page side panel (quick actions & navigation)'), icon: <Icon name="panel-right" size={16} />, onSelect: () => setDrawerOpen(o => !o) },
-              { label: t(current.favorite ? 'Remove from favorites' : 'Add to favorites'), icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(current.id, { favorite: !current.favorite }) },
-              ...pageActions.shareItems(current.id),
-            ] : []),
-            { label: t(dark ? 'Light mode' : 'Dark mode'), icon: <Icon name={dark ? 'sun' : 'moon'} size={16} />, onSelect: () => updateSettings({ theme: dark ? 'light' : 'dark' }) },
-          ]}
           noPanel={overlay} routeName={route.name} crumbs={crumbs} current={current} panelOpen={panelOpen} onTogglePanel={togglePanel} onHome={() => goTo('home')} onOpen={open} onMenu={rowProps.onMenu} nav={nav}
           save={status && status.unsaved > 0 ? 'saving' : save} dark={dark} onToggleDark={() => updateSettings({ theme: dark ? 'light' : 'dark' })}
           fullScreen={fullScreen} onToggleFullScreen={toggleFullScreen} onFavorite={id => void ws.setMeta(id, { favorite: !byId.get(id)?.favorite })}
           shareItems={currentId ? pageActions.shareItems(currentId) : undefined} onHistory={undefined}
           pageTools={<>
-            {!narrow && <IconButton label={t('Reader mode') + '  ' + bindingHint('reader')} onClick={() => setReader(true)}><Icon name="book" size={17} /></IconButton>}
-            {!narrow && <IconButton label={t('Page side panel (quick actions & navigation)')} data-testid="page-panel-toggle" pressed={drawerOpen} onClick={() => setDrawerOpen(o => !o)}><Icon name="panel-right" size={17} /></IconButton>}
+            <IconButton label={t('Reader mode') + '  ' + bindingHint('reader')} onClick={() => setReader(true)}><Icon name="book" size={17} /></IconButton>
+            <IconButton label={t('Page side panel (quick actions & navigation)')} data-testid="page-panel-toggle" pressed={drawerOpen} onClick={() => setDrawerOpen(o => !o)}><Icon name="panel-right" size={17} /></IconButton>
             {pageTools}
           </>}
         />
         {reader && onPage && <ReaderBar cfg={readerCfg} onCfg={c => { setReaderCfg(c); try { localStorage.setItem('nevis.reader.cfg', JSON.stringify(c)) } catch { /* private window */ } }} width={pageW} onWidth={savePageW} onExit={() => setReader(false)} />}
-        <div className="scroller"><PageChrome.Provider value={{ reader: reader && onPage }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
+        <div className="scroller"><PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
         {onPage && current && (
           <PagePanel
             open={drawerOpen && !reader} page={current} pages={pages} onClose={() => setDrawerOpen(false)} onOpen={open} onNewSub={() => onNewPage(current.id)}
@@ -303,6 +317,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
         )}
       </main>
       {rowMenu && <Menu anchor={rowMenu.rect} align="end" onClose={() => setRowMenu(null)} items={rowItems(rowMenu.id)} />}
+      {shareMenu && <Menu anchor={shareMenu.rect} align="end" onClose={() => setShareMenu(null)} items={[...pageActions.shareItems(shareMenu.id), ...(byId.has(shareMenu.id) ? [{ kind: 'sep' as const }, ...pageActions.organizeItems(byId.get(shareMenu.id)!)] : [])]} />}
       {pageActions.dialogs}
       {searchOpen && <Palette ws={ws} commands={paletteCommands()} initialQuery={searchInit} onClose={() => { setSearchInit(''); onCloseSearch() }} onOpen={open} />}
     </div>

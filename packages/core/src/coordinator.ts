@@ -87,6 +87,11 @@ export class TabCoordinator {
     this.kick()
   }
 
+  /** Leader applied remote server ops: tell other open tabs so they refresh without reloading. */
+  notifyRemoteApplied(info: { docs?: string[]; ents?: string[] } = {}) {
+    this.o.channel.post({ type: 'changed', from: this.tabId, ...info } satisfies ChangedMessage)
+  }
+
   retry() {
     this.kick()
     if (!this.leader) this.o.channel.post({ type: 'retry', from: this.tabId })

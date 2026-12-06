@@ -1,6 +1,6 @@
-import { addProp } from './db-helpers'
+import { addOptions, addProp } from './db-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, reopenWorkspace, shortcutModifier } from './shell-helpers'
 
 // ROADMAP M8b: the main paths of the app (create a page, the tree, a database, trash, settings), device settings that never reach the log,
 // the command palette, and 10 000 pages that are never all rendered.
@@ -182,7 +182,7 @@ test('10 000 pages: Home, the palette and the "all pages" table touch only what 
 // ---- dark mode is READABLE: text against its real background, computed (WCAG contrast), for the blocks that hard-coded light colours ----
 test('dark mode: text keeps WCAG AA contrast (4.5:1) on the callout, the table header, the slash menu, the floating bar, the palette and a board column', async ({ page }) => {
   await signUpAndOpen(page)
-  await page.evaluate(() => localStorage.setItem('nevis.device', JSON.stringify({ theme: 'dark' })))
+  await page.evaluate(() => localStorage.setItem('nevis.device', JSON.stringify({ theme: 'dark', lang: 'fa' })))
   await page.reload()
   await reopenWorkspace(page)
   await createNew(page, 'new-all-blocks')
@@ -219,14 +219,14 @@ test('dark mode: text keeps WCAG AA contrast (4.5:1) on the callout, the table h
   await page.getByTestId('editor').locator('p').first().click({ clickCount: 3 })
   await expect(page.locator('.toolbar .tb-btn:not(.tb-btn--primary)').first()).toBeVisible()
   expect(await ratio('.toolbar .tb-btn:not(.tb-btn--primary)'), 'formatting bar').toBeGreaterThanOrEqual(AA)
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press((await shortcutModifier(page)) + '+k')
   await page.locator('.ds-command-dialog input').first().fill('همه')
   await expect(page.locator('.ds-command-dialog .ds-command-result').first()).toBeVisible()
   expect(await ratio('.ds-command-dialog .ds-command-result'), 'palette').toBeGreaterThanOrEqual(AA)
   await page.keyboard.press('Escape')
   await createNew(page, 'new-database')
   await addProp(page, 'وضعیت', 'select')
-  await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-name').fill('الف'); await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-add').click()
+  await addOptions(page, 'وضعیت', ['الف'])
   await page.getByTestId('add-view').click()
   await page.getByTestId('new-view-board').click()
   await expect(page.getByTestId('board-col').first()).toBeVisible()

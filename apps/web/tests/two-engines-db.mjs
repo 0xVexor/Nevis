@@ -1,7 +1,7 @@
 // ROADMAP M7 demo, automated: Chromium and WebKit on ONE account, both OFFLINE, edit DIFFERENT cells of the SAME row and each adds a
 // select option; online again, everything is kept on both. The offline phase is guarded (the sides must really differ), as in M5.
 import { chromium, webkit } from '@playwright/test'
-import { addProp } from './db-helpers.ts'
+import { addOptions, addProp } from './db-helpers.ts'
 import { createNew, reopenWorkspace } from './shell-helpers.ts'
 
 const BASE = process.env.BASE ?? `http://localhost:${process.env.NEVIS_TEST_PORT ?? 5174}`
@@ -25,7 +25,8 @@ const outbox = async p => Number(await p.getByTestId('outbox').innerText())
 const [bc, bw] = [await chromium.launch({ channel: 'chrome' }), await webkit.launch()]
 let ok = false
 try {
-  const [ca, cb] = [await bc.newContext(), await bw.newContext()]
+  const storageState = { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: 'nevis.device', value: '{"lang":"fa"}' }] }] }
+  const [ca, cb] = [await bc.newContext({ storageState }), await bw.newContext({ storageState })]
   const [a, b] = [await ca.newPage(), await cb.newPage()]
   await a.goto(BASE)
   await a.getByRole('button', { name: 'حساب ندارم' }).click()
@@ -58,8 +59,8 @@ try {
   // different cells of the same row; one new option each
   await cell(a, 'الف').locator('input').fill('از کروم'); await cell(a, 'الف').locator('input').blur()
   await cell(b, 'ب').locator('input').fill('از وب‌کیت'); await cell(b, 'ب').locator('input').blur()
-  await a.locator('th[data-prop="ژانر"]').getByTestId('opt-name').fill('گزینهٔ کروم'); await a.locator('th[data-prop="ژانر"]').getByTestId('opt-add').click()
-  await b.locator('th[data-prop="ژانر"]').getByTestId('opt-name').fill('گزینهٔ وب‌کیت'); await b.locator('th[data-prop="ژانر"]').getByTestId('opt-add').click()
+  await addOptions(a, 'ژانر', ['گزینهٔ کروم'])
+  await addOptions(b, 'ژانر', ['گزینهٔ وب‌کیت'])
   await sleep(800)
   // guard: really apart while offline
   if ((await cell(a, 'ب').locator('input').inputValue()) !== '' || (await cell(b, 'الف').locator('input').inputValue()) !== '') throw new Error('an edit crossed while both were offline')

@@ -42,6 +42,7 @@ export function SearchPalette({
   tip,
   saveLabel,
   onSave,
+  extraFilters,
   onClose,
 }: {
   label: string
@@ -59,6 +60,7 @@ export function SearchPalette({
   tip?: string
   saveLabel?: string
   onSave?: () => void
+  extraFilters?: ReactNode
   onClose: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -128,6 +130,7 @@ export function SearchPalette({
               </button>
             ))}
           </div>
+          {extraFilters}
           <span className="ds-command-count" aria-live="polite" aria-atomic="true">
             <span className="ds-badge">{items.length}</span>
             <span>{countLabel}</span>

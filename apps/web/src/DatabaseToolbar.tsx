@@ -25,7 +25,14 @@ export function DatabaseToolbar({ ws, db, view, onActive, search, onSearch, onNe
   const views = db.views.filter(v => !v.trashed)
   const props = db.properties.filter(p => !p.trashed)
   const config = readViewConfig(view.config, db.properties)
-  const save = (patch: Parameters<typeof patchViewConfig>[1]) => ws.mutate([view.id], c => setViewConfig(c, view.id, patchViewConfig(view.config, patch)))
+  const save = async (patch: Parameters<typeof patchViewConfig>[1]) => {
+    try {
+      await ws.mutate([view.id], c => setViewConfig(c, view.id, patchViewConfig(view.config, patch)))
+    } catch {
+      setHidden(readViewConfig(ws.data.databases.get(db.id)?.views.find(item => item.id === view.id)?.config).hidden)
+      ws.notify(t('Could not complete the action. Please try again.'))
+    }
+  }
   const [panel, setPanel] = useState<{ kind: PanelName; rect: DOMRect } | null>(null)
   const [menu, setMenu] = useState<{ rect: DOMRect; items: MenuItem[] } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -113,9 +120,9 @@ export function DatabaseToolbar({ ws, db, view, onActive, search, onSearch, onNe
                     <div key={i} className="dv-cond" data-testid="rule">
                       <Dropdown label={t('Property')} data-testid="rule-prop" value={r.prop} options={props.map(x => ({ value: x.id, label: x.name, raw: true }))} onChange={id => { const np = props.find(x => x.id === id)!; set({ prop: np.id, op: OPS[np.type][0]!, value: '' }) }} />
                       <Dropdown label={t('Condition')} data-testid="rule-op" value={r.op} options={OPS[p.type].map(o => ({ value: o, label: OP_LABEL[o] }))} onChange={op => set({ op })} />
-                      {NEEDS_VALUE(r.op) && (p.type === 'select'
+                      {NEEDS_VALUE(r.op) && ((p.type === 'select' || p.type === 'multiSelect')
                         ? <Dropdown label={t('Value')} data-testid="rule-value" value={r.value} options={[{ value: '', label: '—' }, ...p.options.map(o => ({ value: o.id, label: o.name, raw: true }))]} onChange={value => set({ value })} />
-                        : <input aria-label={t('Value')} data-testid="rule-value" dir="auto" value={r.value} onChange={e => set({ value: e.target.value })} />)}
+                        : <input className="ds-field" aria-label={t('Value')} data-testid="rule-value" dir="auto" value={r.value} onChange={e => set({ value: e.target.value })} />)}
                       <IconButton label={t('Remove rule')} onClick={() => setRules(config.filter.filter((_, j) => j !== i))}><Icon name="x" size={14} /></IconButton>
                     </div>
                   )
@@ -162,7 +169,7 @@ function PropertiesPanel({ ws, db, view, props, hidden, setHidden, onSave }: { w
               <span className="dv-kind"><Icon name={KIND_ICON[p.type]} size={15} /></span>
               <span className="dv-proprow-name" dir="auto">{p.name}</span>
               <label className="ds-icon-btn" title={on ? t('Hide {n}', { n: p.name }) : t('Show {n}', { n: p.name })}>
-                <input type="checkbox" data-testid="col-toggle" className="vh" checked={on} disabled={p.isTitle} onChange={e => { const next = e.target.checked ? hidden.filter(h => h !== p.id) : [...hidden, p.id]; setHidden(next); void onSave({ hidden: next }) }} />
+                <input type="checkbox" data-testid="col-toggle" className="vh" aria-label={on ? t('Hide {n}', { n: p.name }) : t('Show {n}', { n: p.name })} checked={on} disabled={p.isTitle} onChange={e => { const next = e.target.checked ? hidden.filter(h => h !== p.id) : [...hidden, p.id]; setHidden(next); void onSave({ hidden: next }) }} />
                 <Icon name={on ? 'eye' : 'eye-off'} size={16} />
               </label>
             </div>
@@ -170,7 +177,7 @@ function PropertiesPanel({ ws, db, view, props, hidden, setHidden, onSave }: { w
         })}
       </div>
       <div className="dv-pair" style={{ marginBlockStart: 'var(--ds-s3)' }}>
-        <input data-testid="db-prop-name" dir="auto" placeholder={t('New property')} aria-label={t('New property')} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add() }} />
+        <input className="ds-field" data-testid="db-prop-name" dir="auto" placeholder={t('New property')} aria-label={t('New property')} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void add() }} />
         <Dropdown data-testid="db-prop-type" label={t('Type')} value={type} options={PROP_TYPES.map(x => ({ value: x, label: TYPE_LABEL[x] }))} onChange={setType} />
       </div>
       <Button size="sm" icon={<Icon name="plus" size={15} />} data-testid="db-add-prop" onClick={() => void add()} className="dv-hint">{t('New property')}</Button>

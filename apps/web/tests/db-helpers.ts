@@ -19,3 +19,15 @@ export async function choose(page: Page, control: Locator, option: { value?: str
   if (option.value !== undefined) await menu.locator(`[role="menuitem"][data-value=${JSON.stringify(option.value)}]`).click()
   else await menu.getByRole('menuitem', { name: option.label!, exact: true }).click()
 }
+
+export async function addOptions(page: Page, column: string, options: string[]) {
+  await page.locator(`th[data-prop="${column}"]`).getByTestId('col-options').click()
+  const panel = page.locator('.db-options')
+  for (const option of options) {
+    await panel.getByTestId('opt-name').fill(option)
+    await panel.getByTestId('opt-add').click()
+    await panel.getByText(option, { exact: true }).waitFor()
+  }
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+}

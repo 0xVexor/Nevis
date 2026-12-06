@@ -1,8 +1,7 @@
-import type { MouseEvent } from 'react'
+import type { CSSProperties, MouseEvent } from 'react'
 import { formatDateFa, type PropertyModel, type RowModel, type ViewModel } from '@nevis/core'
-import { Icon } from './ds'
+import { Button, Icon, IconButton } from './ds'
 import { t } from './i18n'
-import { PageIcon } from './shell/PageIcon'
 import type { Workspace } from './workspace'
 import { readSynced } from './workspaceSettings'
 
@@ -18,7 +17,7 @@ export function databasePresentation(view: ViewModel): DatabasePresentation {
 
 type Group = { id: string; name: string; rows: RowModel[] }
 
-export function valueText(ws: Workspace, prop: PropertyModel, row: RowModel): string {
+export function databaseValueText(ws: Workspace, prop: PropertyModel, row: RowModel): string {
   const value = row.cells[prop.id]
   if (prop.type === 'checkbox') return value === true ? '☑' : '☐'
   if (prop.type === 'select') return prop.options.find(option => option.id === value)?.name ?? ''
@@ -33,39 +32,98 @@ export function valueText(ws: Workspace, prop: PropertyModel, row: RowModel): st
   return prop.type === 'date' && readSynced(ws).calendar === 'jalali' ? formatDateFa(value) : value
 }
 
-/** Shared rows, sorting, filters, grouping and property visibility come from the database view. */
-export function DatabasePresentations({ ws, presentation, groups, grouped, props, onPeek, onItemMenu, onNew }: {
-  ws: Workspace; presentation: 'list' | 'gallery'; groups: Group[]; grouped: boolean; props: PropertyModel[]; onPeek: (id: string) => void; onItemMenu: (id: string, event: MouseEvent) => void; onNew: () => void
-}) {
-  const visible = props.filter(prop => !prop.isTitle).slice(0, 4)
-  const count = groups.reduce((n, group) => n + group.rows.length, 0)
-  const item = (row: RowModel) => {
-    const title = row.title || t('Untitled')
-    const values = visible.map(prop => ({ prop, text: valueText(ws, prop, row) })).filter(item => item.text)
-    const icon = <PageIcon page={{ id: row.id }} />
-    return presentation === 'list' ? (
-      <div className="ds-list-row dv-listrow dv-stretch" key={row.id} data-testid="db-list-row" onContextMenu={e => onItemMenu(row.id, e)}>
-        <button type="button" className="dv-stretch-hit" aria-label={title} onClick={() => onPeek(row.id)} />
-        {icon}<span className="dv-listrow-title" dir="auto">{title}</span>
-        <span className="dv-listrow-props">{values.map(({ prop, text }) => <span className="dv-listrow-prop" key={prop.id} title={prop.name} dir="auto">{text}</span>)}</span>
-      </div>
-    ) : (
-      <div className="dv-card dv-stretch" key={row.id} data-testid="db-gallery-card" onContextMenu={e => onItemMenu(row.id, e)}>
-        <button type="button" className="dv-stretch-hit" aria-label={title} onClick={() => onPeek(row.id)} />
-        <div className="dv-card-title">{icon}<span dir="auto">{title}</span></div>
-        {values.length > 0 && <div className="dv-card-props">{values.map(({ prop, text }) => <span className="dv-card-prop" key={prop.id} title={prop.name} dir="auto">{text}</span>)}</div>}
-      </div>
-    )
-  }
+type RecordItemProps = {
+  ws: Workspace
+  row: RowModel
+  properties: PropertyModel[]
+  onPeek: (id: string) => void
+  onItemMenu: (id: string, event: MouseEvent) => void
+  onActions: (id: string, trigger: HTMLElement) => void
+  gallery: boolean
+}
+
+function RecordItem({ ws, row, properties, onPeek, onItemMenu, onActions, gallery }: RecordItemProps) {
+  const title = row.title.trim() || t('Untitled')
+  const values = properties.map(prop => ({ prop, text: databaseValueText(ws, prop, row) }))
+  const shown = gallery ? values.filter(({ text }) => text).slice(0, 3) : values
   return (
-    <div className={presentation === 'list' ? 'dv-list' : 'dv-gallery'} data-testid={`db-${presentation}`}>
-      {count === 0 ? <div className="ds-empty ds-empty--framed"><b>{t('Nothing here yet')}</b><span>{t('Add the first item.')}</span></div> : groups.map(group => (
-        <section key={group.id}>
-          {grouped && <h3 className="dv-section-head"><span dir="auto">{group.name || t('No value')}</span><span className="ds-badge">{group.rows.length}</span></h3>}
-          <div className={presentation === 'list' ? 'ds-list ds-list--framed' : 'dv-gallery-grid'}>{group.rows.map(item)}</div>
-        </section>
+    <li className={gallery ? 'db-gallery-card dv-stretch' : 'db-list-item dv-stretch'}
+      data-testid={gallery ? 'db-gallery-card' : 'db-list-row'} onContextMenu={e => onItemMenu(row.id, e)}>
+      <button type="button" className="dv-stretch-hit" aria-label={title} title={title} onClick={() => onPeek(row.id)} />
+      <div className="db-record-title">
+        <Icon name="file" size={17} />
+        <bdi>{title}</bdi>
+      </div>
+      {gallery ? (
+        <dl className="db-gallery-fields">
+          {shown.map(({ prop, text }) => <div key={prop.id}>
+            <dt dir="auto"><bdi>{prop.name}</bdi></dt>
+            <dd dir="auto" title={text}><bdi>{text}</bdi></dd>
+          </div>)}
+        </dl>
+      ) : shown.map(({ prop, text }) => (
+        <div className="db-list-value" key={prop.id} data-empty={!text || undefined} title={text ? `${prop.name} · ${text}` : prop.name}>
+          <span className="db-list-property"><bdi>{prop.name}</bdi></span>
+          <bdi>{text || '—'}</bdi>
+        </div>
       ))}
-      <button type="button" className="dv-newline" data-testid="db-presentation-add" onClick={onNew}><Icon name="plus" size={15} />{t('New item')}</button>
+      <IconButton className="db-record-actions" label={t('Item actions')} aria-haspopup="menu" data-testid="db-presentation-actions"
+        onClick={e => onActions(row.id, e.currentTarget)}><Icon name="more-horizontal" size={16} /></IconButton>
+    </li>
+  )
+}
+
+/** Shared rows, sorting, filters, grouping and property visibility come from the database view. */
+export function DatabasePresentations({ ws, presentation, groups, grouped, narrowed, props, onPeek, onItemMenu, onActions, onNew }: {
+  ws: Workspace
+  presentation: 'list' | 'gallery'
+  groups: Group[]
+  grouped: boolean
+  narrowed: boolean
+  props: PropertyModel[]
+  onPeek: (id: string) => void
+  onItemMenu: (id: string, event: MouseEvent) => void
+  onActions: (id: string, trigger: HTMLElement) => void
+  onNew: () => void
+}) {
+  const gallery = presentation === 'gallery'
+  const properties = props.filter(prop => !prop.isTitle).slice(0, 4)
+  const titleProperty = props.find(prop => prop.isTitle)?.name || t('Name')
+  const empty = groups.every(group => group.rows.length === 0)
+  const add = <Button size="sm" variant={empty ? 'primary' : 'ghost'} icon={<Icon name="plus" size={15} />}
+    data-testid="db-presentation-add" onClick={onNew}>{t('New item')}</Button>
+
+  return (
+    <div className="db-presentation" data-testid={`db-${presentation}`}>
+      {empty ? (
+        <div className="ds-empty ds-empty--framed">
+          <Icon name={gallery ? 'gallery' : 'list'} size={22} />
+          <b>{t(narrowed ? 'No items found' : 'Nothing here yet')}</b>
+          <span>{t(narrowed ? 'No items match the filters of this view.' : 'Add the first item.')}</span>
+          {!narrowed && add}
+        </div>
+      ) : (
+        <>
+          {groups.map(group => (
+            <section key={group.id} className="db-presentation-group">
+              {grouped && <h3 className="db-presentation-group-title"><bdi>{group.name || t('No value')}</bdi><span className="ds-badge">{group.rows.length.toLocaleString()}</span></h3>}
+              <div className={gallery ? undefined : 'db-list-frame'} style={gallery ? undefined : {
+                '--db-list-columns': `minmax(0, 2fr) ${properties.map(() => 'minmax(0, 1fr)').join(' ')} 32px`,
+              } as CSSProperties}>
+                {!gallery && <div className="db-list-head" aria-hidden="true">
+                  <bdi>{titleProperty}</bdi>
+                  {properties.map(prop => <bdi key={prop.id} title={prop.name}>{prop.name}</bdi>)}
+                </div>}
+                <ul role="list" className={gallery ? 'db-gallery-grid' : 'db-list-items'}>
+                  {group.rows.map(row => <RecordItem key={row.id} ws={ws} row={row} properties={properties} gallery={gallery}
+                    onPeek={onPeek} onItemMenu={onItemMenu} onActions={onActions} />)}
+                </ul>
+              </div>
+            </section>
+          ))}
+          <div className="db-presentation-add">{add}</div>
+        </>
+      )}
     </div>
   )
 }

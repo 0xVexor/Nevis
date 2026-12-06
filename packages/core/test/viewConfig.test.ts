@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { uuidv7 } from '@nevis/protocol'
 import {
-  Client, MemoryStore, addOption, addProperty, boardColumns, createDatabase, createRow, moveCard, patchViewConfig, readStructured, readViewConfig, setCell, viewRows, type PropertyModel, type RowModel,
+  Client, MemoryStore, addOption, addProperty, boardColumns, matchRule, createDatabase, createRow, moveCard, patchViewConfig, readStructured, readViewConfig, setCell, viewRows, type PropertyModel, type RowModel,
 } from '../src'
 
 const prop = (id: string, type: PropertyModel['type'], options: PropertyModel['options'] = []): PropertyModel => ({ id, db: 'd', name: id, type, config: {}, sortKey: id, trashed: false, isTitle: false, options })
@@ -112,4 +112,16 @@ describe('filter', () => {
     const kept = patchViewConfig({ v: 1, future: 5 } as never, { filter: [{ prop: 'n', op: 'is', value: 'x' }] }) as { future: number; filter: unknown[] }
     expect(kept.future).toBe(5); expect(kept.filter).toHaveLength(1)
   })
+})
+
+
+it('filters dates and numbers using the same formats accepted by cells', () => {
+  const number = prop('n', 'number')
+  const date = prop('d', 'date')
+  expect(matchRule(number, '12.5', { prop: 'n', op: 'is', value: '۱۲٫۵' })).toBe(true)
+  expect(matchRule(number, '12.5', { prop: 'n', op: 'gt', value: '۹' })).toBe(true)
+  expect(matchRule(number, '12.5', { prop: 'n', op: 'lt', value: 'oops' })).toBe(false)
+  expect(matchRule(date, '2026-11-20', { prop: 'd', op: 'is', value: '۱۴۰۵/۰۸/۲۹' })).toBe(true)
+  expect(matchRule(date, '2026-11-20', { prop: 'd', op: 'lt', value: '2026-11-21' })).toBe(true)
+  expect(matchRule(date, '2026-11-20', { prop: 'd', op: 'gt', value: '2026-11-21' })).toBe(false)
 })

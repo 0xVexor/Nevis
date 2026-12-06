@@ -33,8 +33,7 @@ const allCategories: { id: Category; label: string; icon: string; description: s
   { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard', description: 'Find your flow, one shortcut at a time.' },
   { id: 'about', label: 'About', icon: 'info', description: 'A calm home for your ideas.' },
 ]
-// the AI connection tab comes with the desktop MCP bridge (M14); until then it is not offered
-const categories = allCategories.filter(c => c.id !== 'connections' && (c.id !== 'sync' || (SYNC_ENABLED && isTauri)))
+const categories = allCategories.filter(c => c.id !== 'sync' || (SYNC_ENABLED && isTauri))
 export function Appearance() {
   const s = useSettings(), l = useLabels()
   return <>

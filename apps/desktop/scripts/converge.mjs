@@ -1,6 +1,8 @@
 // pnpm --filter desktop test:converge — ROADMAP M6: the desktop app and the web app on ONE account converge.
 //  1. desktop (`--sync`, phase a): sign up, write a page, push.           2. web (Chromium): sign in, see it, add text and a page.
 //  3. desktop restarts (phase b) WITHOUT signing in (token from the store): pulls; must hold the web's edits as well.
+import { createNew } from '../../web/tests/shell-helpers.ts'
+import { addOptions } from '../../web/tests/db-helpers.ts'
 import { chromium } from '@playwright/test'
 import { appEnv, build, runApp, sandbox, startServer } from './lib.mjs'
 
@@ -33,23 +35,21 @@ try {
     await page.locator('input[name=username]').fill(user)
     await page.locator('input[name=password]').fill('correct horse battery')
     await page.getByTestId('auth-submit').click()
-    await page.getByTestId('ws-list').getByRole('button').first().click()
+    await page.getByTestId('ws-list').getByRole('button', { name: 'desktop-web' }).click()
     await page.getByTestId('page-row').first().waitFor({ timeout: 15000 })
     const body = page.getByTestId('editor').locator('.ProseMirror')
-    await page.getByTestId('page-row').first().getByRole('button').nth(1).click()
+    await page.getByTestId('page-row').filter({ hasText: 'از دسکتاپ' }).dblclick()
     await body.waitFor()
     await page.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent?.includes('متن دسکتاپ'), null, { timeout: 15000 })
     console.log('web saw the desktop page and its text')
     await body.click(); await page.keyboard.type(' + متن وب')
-    await page.getByTestId('new-page').click()
+    await createNew(page, 'new-page')
     await page.waitForFunction(() => document.querySelector('[data-testid=title]')?.value === '') // the NEW page is selected (else the fill renames the old one)
     await page.getByTestId('title').fill('صفحهٔ وب')
     // the database the desktop made: the web adds a select option of its own
-    await page.getByTestId('page-row').nth(1).getByRole('button').nth(1).click()
-    await page.locator('th[data-prop="ژانر"]').getByTestId('opt-name').waitFor()
-    await page.locator('th[data-prop="ژانر"]').getByTestId('opt-name').fill('گزینهٔ وب')
-    await page.locator('th[data-prop="ژانر"]').getByTestId('opt-add').click()
-    await page.locator('th[data-prop="ژانر"] .optadd').getByText('گزینهٔ وب').waitFor()
+    await page.getByTestId('nav-databases').click()
+    await page.getByTestId('open-database').click()
+    await addOptions(page, 'ژانر', ['گزینهٔ وب'])
     await page.waitForFunction(() => document.querySelector('[data-testid=outbox]')?.textContent === '0', null, { timeout: 15000 })
     await page.waitForTimeout(500)
   } finally { await browser.close() }

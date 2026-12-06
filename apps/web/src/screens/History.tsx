@@ -47,7 +47,7 @@ export function History({ ws, id, title, onClose }: { ws: Workspace; id: string;
           ))}
         </div>
         <div className="hist-preview">
-          {v && <div className="hist-title"><span dir="auto">{title || t('Untitled')}</span></div>}
+          {v && <div className="hist-title" dir="auto">{title || t('Untitled')}</div>}
           <div className="tiptap" ref={preview} data-testid="history-preview" />
         </div>
       </div>

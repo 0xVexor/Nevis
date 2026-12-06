@@ -1275,7 +1275,7 @@ export const FA_OLD: Record<string, string> = {
   "Open a folder as vault…": "باز کردن یک پوشه به‌عنوان Vault…",
   "Loading…": "در حال بارگذاری…",
   "Downloading…": "در حال دانلود…",
-  "Vault": "Vault",
+  "Vault": "مخزن",
   "Full backup (JSON)": "پشتیبان‌گیری کامل (JSON)",
   "Restore from backup…": "بازیابی از پشتیبان…",
   "Undo": "بازگردانی",

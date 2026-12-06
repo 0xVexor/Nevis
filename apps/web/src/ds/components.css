@@ -7,6 +7,7 @@
 .ds-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .ds-flip:dir(rtl) { transform: scaleX(-1); }
 .ds-muted { color: var(--ds-text-3); }
+:where([dir="auto"]) { text-align: start; }
 
 /* focus: one visible ring everywhere */
 :where(.ds-btn, .ds-icon-btn, .ds-dd-btn, .ds-field, .ds-seg button, .ds-switch, .ds-menu-item, .ds-tabs button, .ds-chip-btn, .ds-tag-name, .ds-tag-x):focus-visible {

@@ -1,5 +1,9 @@
 // Strings of the screens written for the new core (the rest come from the old app's translations).
 export const FA_NEW: Record<string, string> = {
+  'Insert block': 'درج بلوک',
+  'Block type': 'نوع بلوک',
+  'Editing tools': 'ابزار ویرایش',
+  'Hide keyboard': 'بستن صفحه‌کلید',
   'Web version {version}': 'نسخهٔ وب {version}',
   'Desktop version {version}': 'نسخهٔ دسکتاپ {version}',
   'Server version {version}': 'نسخهٔ سرور {version}',
@@ -82,6 +86,7 @@ export const FA_NEW: Record<string, string> = {
   "New item": "مورد جدید",
   "For a board, pick a Select column to group by.": "برای نمای برد، یک ستون از نوع «انتخاب» را برای گروه‌بندی برگزینید.",
   "No value": "بدون مقدار",
+  "More properties": "ویژگی‌های بیشتر",
   "Move to": "انتقال به",
   "+ Card": "＋ کارت",
   "Show": "نمایش",

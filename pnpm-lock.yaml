@@ -201,6 +201,31 @@ importers:
         specifier: 2.12.4
         version: 2.12.4
 
+  apps/ios:
+    dependencies:
+      '@nevis/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@nevis/editor':
+        specifier: workspace:*
+        version: link:../../packages/editor
+      '@nevis/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@nevis/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@nevis/store-idb':
+        specifier: workspace:*
+        version: link:../../packages/store-idb
+      yjs:
+        specifier: 13.6.33
+        version: 13.6.33
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+
   apps/web:
     dependencies:
       '@excalidraw/excalidraw':
@@ -590,6 +615,8 @@ importers:
       vite:
         specifier: 8.3.8
         version: 8.3.8(@types/node@24.10.1)(esbuild@0.28.2)(tsx@4.23.15)
+
+  spikes/m16-mobile-document: {}
 
   tools/bench:
     devDependencies:

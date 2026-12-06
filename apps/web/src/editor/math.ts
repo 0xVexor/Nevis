@@ -104,7 +104,26 @@ function makeView(display: boolean) {
       preview.className = 'math-live'
       const hint = document.createElement('div')
       hint.className = 'math-hint'
-      hint.textContent = display ? t('Enter: save · Shift+Enter: new line · Esc: cancel') : t('Enter: save · Esc: cancel')
+      const touch = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent))
+      if (touch) {
+        const cancelBtn = document.createElement('button')
+        cancelBtn.type = 'button'
+        cancelBtn.className = 'math-act'
+        cancelBtn.textContent = t('Cancel')
+        cancelBtn.onpointerdown = (e) => e.preventDefault()
+        cancelBtn.onmousedown = (e) => e.preventDefault()
+        cancelBtn.onclick = () => finish(null)
+        const saveBtn = document.createElement('button')
+        saveBtn.type = 'button'
+        saveBtn.className = 'math-act is-primary'
+        saveBtn.textContent = t('Save')
+        saveBtn.onpointerdown = (e) => e.preventDefault()
+        saveBtn.onmousedown = (e) => e.preventDefault()
+        saveBtn.onclick = () => finish(field.value)
+        hint.append(cancelBtn, saveBtn)
+      } else {
+        hint.textContent = display ? t('Enter: save · Shift+Enter: new line · Esc: cancel') : t('Enter: save · Esc: cancel')
+      }
       pop.append(preview, hint)
       wrap.append(field, pop)
       dom.replaceChildren(wrap)

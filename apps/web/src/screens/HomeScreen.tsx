@@ -22,6 +22,8 @@ export interface HomeActions {
   onImport: () => void
   onFiles: () => void
   onTasks: () => void
+  onDailyNote?: () => void
+  onQuickVoice?: () => void
 }
 interface Props extends HomeActions {
   pages: Page[]
@@ -34,7 +36,7 @@ interface Props extends HomeActions {
   draftId?: string | null
 }
 
-export function excerpt(content: unknown): string {
+function excerpt(content: unknown): string {
   let text = ''
   const walk = (node: DocNode) => {
     if (text.length >= 160) return
@@ -48,7 +50,7 @@ export function excerpt(content: unknown): string {
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 
 /** Presentation only: preview empty/full Home without touching a vault. */
-export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen, onNew, onTable, onCards, onTemplates, onTemplate, onImport, onFiles, onTasks, note, draftId }: Props) {
+export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen, onNew, onTable, onCards, onTemplates, onTemplate, onImport, onFiles, onTasks, onDailyNote, onQuickVoice, note, draftId }: Props) {
   const motionOf = useUIMotion()
   const { open: openMenu, menu } = useMenu()
   const pageMenu = useContext(PageContextMenu)
@@ -126,6 +128,8 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
       ) : (
         <>
           <nav className="home-tools" aria-label={t('Workspace tools')}>
+            {onDailyNote && <Button variant="ghost" size="sm" icon={<Icon name="calendar" />} onClick={onDailyNote} data-testid="home-daily-note">{t("Today's note")}</Button>}
+            {onQuickVoice && <Button variant="ghost" size="sm" icon={<Icon name="mic" />} onClick={onQuickVoice} data-testid="home-quick-voice">{t('Voice note')}</Button>}
             <Button variant="ghost" size="sm" icon={<Icon name="templates" />} onClick={onTemplates}>{t('Templates')}</Button>
             <Button variant="ghost" size="sm" icon={<Icon name="paperclip" />} onClick={onFiles}>{t('Files')}</Button>
           </nav>
@@ -136,7 +140,7 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
                   <h2>{t('Continue where you left off')}</h2>
                   <button type="button" className="home-return-page" onClick={() => onOpen(last.id)} onContextMenu={event => context(event, last)}>
                     <span className="home-return-meta">{showIcons && <PageIcon page={last} />}<time>{ago(last.updatedAt)}</time></span>
-                    <b><span dir="auto">{title(last)}</span></b><span className="home-return-excerpt"><span dir="auto">{excerpt(last.content) || t('Empty page')}</span></span>
+                    <b dir="auto">{title(last)}</b><span className="home-return-excerpt" dir="auto">{excerpt(last.content) || t('Empty page')}</span>
                     <span className="home-return-open">{t('Continue writing')}<Icon name="arrow-right" className="ds-flip" size={14} /></span>
                   </button>
                 </section>}
@@ -152,9 +156,9 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
                         onClick={() => onOpen(page.id)} onContextMenu={(event) => context(event, page)}
                         icon={showIcons ? <span className="home-page-mark"><PageIcon page={page} /></span> : undefined}
                         trailing={<span className="home-page-end"><time dateTime={new Date(page.updatedAt).toISOString()}>{ago(page.updatedAt)}</time><Icon name="arrow-right" size={16} className="ds-flip" /></span>}>
-                        <span className="home-page-title"><span dir="auto">{title(page)}</span></span>
-                        <span className="home-page-excerpt"><span dir="auto">{excerpt(page.content) || (page.kind === 'board' ? t('Drawing') : t('Empty page'))}</span></span>
-                        {page.parentId && byId.has(page.parentId) && <span className="home-page-location"><span dir="auto">{title(byId.get(page.parentId)!)}</span></span>}
+                        <span className="home-page-title" dir="auto">{title(page)}</span>
+                        <span className="home-page-excerpt" dir="auto">{excerpt(page.content) || (page.kind === 'board' ? t('Drawing') : t('Empty page'))}</span>
+                        {page.parentId && byId.has(page.parentId) && <span className="home-page-location" dir="auto">{title(byId.get(page.parentId)!)}</span>}
                       </Row>
                     ))}
                   </div>
@@ -163,7 +167,7 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
               <aside className="home-aside" aria-label={t('Workspace overview')}>
                 <Section title={t('Favorites')}>
                   {favorites.length ? <div className="home-favorite-list">{favorites.map(page => (
-                    <Row as="button" key={page.id} className="home-favorite" text={title(page)} onClick={() => onOpen(page.id)} onContextMenu={event => context(event, page)} icon={showIcons ? <PageIcon page={page} /> : undefined}><span dir="auto">{title(page)}</span></Row>
+                    <Row as="button" key={page.id} className="home-favorite" text={title(page)} onClick={() => onOpen(page.id)} onContextMenu={event => context(event, page)} icon={showIcons ? <PageIcon page={page} /> : undefined}>{title(page)}</Row>
                   ))}</div> : <p className="home-note">{t('Favorite a page to keep it here.')}</p>}
                 </Section>
                 <Section title={t('Open tasks')} action={<Button variant="ghost" size="sm" onClick={onTasks}>{t('View all')}</Button>}>

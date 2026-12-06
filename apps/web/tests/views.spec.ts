@@ -1,4 +1,4 @@
-import { addProp, choose } from './db-helpers'
+import { addOptions, addProp, choose } from './db-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { createNew, appReady, reopenWorkspace } from './shell-helpers'
 
@@ -28,11 +28,7 @@ async function seed(page: Page) {
     await addProp(page, n, t)
     await page.locator(`th[data-prop="${n}"]`).waitFor()
   }
-  for (const o of ['در انتظار', 'در حال انجام', 'تمام']) {
-    await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-name').fill(o)
-    await page.locator('th[data-prop="وضعیت"]').getByTestId('opt-add').click()
-    await expect(page.locator('th[data-prop="وضعیت"] .optadd')).toContainText(o)
-  }
+  await addOptions(page, 'وضعیت', ['در انتظار', 'در حال انجام', 'تمام'])
   for (const [i, [name, price]] of ([['الف', '30'], ['ب', '5'], ['ج', '12.5']] as [string, string][]).entries()) {
     await page.getByTestId('db-add-row').click()
     await expect(page.getByTestId('db-row')).toHaveCount(i + 1)
@@ -84,7 +80,10 @@ test('board view: columns are the options; dragging a card moves it as ONE op; t
   const h0 = await head(page)
 
   // the "move to" menu (touch, and every engine)
-  await choose(page, col('در انتظار').getByTestId('board-card').filter({ has: page.locator('span', { hasText: /^ب$/ }) }).locator('.ds-dd-btn'), { label: 'تمام' })
+  const cardToMove = col('در انتظار').getByTestId('board-card').filter({ has: page.getByRole('button', { name: 'ب', exact: true }) })
+  await expect(cardToMove.locator('.db-board-value')).toHaveText('5')
+  await cardToMove.getByTestId('board-move').click()
+  await page.getByRole('menuitem', { name: 'تمام', exact: true }).click()
   await expect(col('تمام').getByTestId('board-card')).toHaveCount(1)
   await settled(page)
   await expect.poll(() => head(page)).toBe(h0 + 1) // the option and the position: ONE op
@@ -111,4 +110,120 @@ test('board view: columns are the options; dragging a card moves it as ONE op; t
   await page.getByTestId('view-tab').nth(1).click()
   await col('تمام').getByTestId('board-add').click()
   await expect(col('تمام').getByTestId('board-card')).toHaveCount(2)
+  await expect(page.getByTestId('row-peek')).toBeVisible()
+})
+
+test('board scrolls long columns independently and keeps the page and headers fixed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await open(page)
+  await seed(page)
+  await page.getByTestId('add-view').click()
+  await page.getByTestId('new-view-board').click()
+  const lane = page.getByTestId('board-col').filter({ has: page.getByRole('heading', { name: /در انتظار/ }) })
+  const other = page.getByTestId('board-col').filter({ has: page.getByRole('heading', { name: /در حال انجام/ }) })
+  await lane.getByTestId('board-add').click()
+  await expect(page.getByTestId('row-peek')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Reproduce a long column in the real renderer without filling it through 60 dialogs.
+  await page.evaluate(async () => {
+    const { __ws: ws } = window as unknown as { __ws: import('../src/workspace').Workspace }
+    const db = [...ws.data.databases.values()][0]!
+    const status = db.properties.find(prop => prop.name === 'وضعیت')!
+    const title = db.properties.find(prop => prop.isTitle)!
+    const amount = db.properties.find(prop => prop.name === 'قیمت')!
+    const option = status.options.find(item => item.name === 'در انتظار')!
+    await ws.mutate([], client => client.setFieldsMany(Array.from({ length: 64 }, (_, i) => ({
+      ent: client.newIdFor(),
+      kind: 'row',
+      set: {
+        db: db.id, sortKey: 'b' + String(100 + i), trashed: false, createdAt: client.nowMs(),
+        [`c:${status.id}`]: option.id,
+        [`c:${amount.id}`]: '123.45',
+        [`c:${title.id}`]: `${i + 1} — بررسی و اصلاح پیام‌های سامانه و تکمیل مستندات برای انتشار نسخهٔ تازه`,
+      },
+    }))))
+  })
+
+  const body = lane.getByRole('region').last()
+  const heading = lane.getByRole('heading')
+  const board = page.getByTestId('board')
+  const viewbar = page.getByTestId('viewbar')
+  await expect(lane.getByTestId('board-card')).toHaveCount(67)
+  for (const width of [1280, 430]) {
+    await page.setViewportSize({ width, height: 720 })
+    if (width === 430) await expect(page.locator('.app')).toHaveAttribute('data-mobile-page', '')
+    await lane.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    const before = { heading: await heading.boundingBox(), viewbar: await viewbar.boundingBox() }
+    const boardBox = (await board.boundingBox())!
+    expect(boardBox.y + boardBox.height).toBeLessThanOrEqual(721)
+    const longCard = lane.getByTestId('board-card').last()
+    await expect(longCard.locator('.db-board-value')).toHaveText('123.45')
+    expect(await longCard.evaluate(card => {
+      const limits = card.getBoundingClientRect()
+      return [...card.querySelectorAll('.dv-card-title, .dv-card-props')].every(part => {
+        const rect = part.getBoundingClientRect()
+        return rect.top >= limits.top && rect.bottom <= limits.bottom
+      })
+    })).toBe(true)
+    await expect(board).toHaveCSS('scrollbar-width', 'none')
+    await expect(body).toHaveCSS('scrollbar-width', 'none')
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight })
+    await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await expect(lane.getByTestId('board-card').last()).toBeInViewport()
+    expect(await heading.boundingBox()).toEqual(before.heading)
+    expect(await viewbar.boundingBox()).toEqual(before.viewbar)
+    expect(await other.getByRole('region').last().evaluate(el => el.scrollTop)).toBe(0)
+    expect(await board.evaluate(el => ({ board: el.scrollTop, page: el.closest('.scroller')?.scrollTop }))).toEqual({ board: 0, page: 0 })
+  }
+})
+
+
+test('search finds the displayed name of a choice', async ({ page }) => {
+  await open(page)
+  await seed(page)
+  await page.getByTestId('viewbar').getByRole('button', { name: /جست/ }).click()
+  const search = page.getByTestId('viewbar').getByRole('searchbox')
+  await search.fill('در انتظار')
+  await expect(page.getByTestId('db-row')).toHaveCount(2)
+  await expect(cell(page, 'وضعیت', 0)).toContainText('در انتظار')
+  await search.fill('بدون نتیجه در این جستجو')
+  await expect(page.getByTestId('db-view')).toContainText('موردی پیدا نشد')
+  await expect(page.getByTestId('db-empty-add')).toHaveCount(0)
+})
+
+test('board cards keep properties to three pills in two lines and reveal the rest', async ({ page }) => {
+  await open(page)
+  await seed(page)
+  for (const [name, value] of [
+    ['Module', 'یک عنوان بسیار طولانی برای تست نمایش برچسب'],
+    ['Owner', 'Team Operations'],
+    ['Priority', 'High'],
+    ['Type', 'Bug'],
+  ] as const) {
+    await addProp(page, name, 'text')
+    const field = cell(page, name, 0).locator('input')
+    await field.fill(value)
+    await field.blur()
+  }
+  await page.getByTestId('add-view').click()
+  await page.getByTestId('new-view-board').click()
+  const card = page.getByTestId('board-card').filter({ has: page.getByRole('button', { name: 'الف', exact: true }) })
+  await expect(card.locator('.db-board-value')).toHaveCount(3)
+  await expect(card.locator('.db-board-value-row')).toHaveCount(2)
+  await expect(card.getByText('High')).toHaveCount(0)
+  const more = card.getByTestId('board-more-values')
+  await more.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'ویژگی‌های بیشتر' })
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('یک عنوان بسیار طولانی برای تست نمایش برچسب')
+  await expect(panel).toContainText('High')
+  await expect(panel).toContainText('Bug')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(more).toBeFocused()
+  await more.click()
+  await expect(panel).toBeVisible()
+  await expect(page.getByTestId('row-peek')).toHaveCount(0)
 })

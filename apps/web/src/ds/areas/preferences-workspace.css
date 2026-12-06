@@ -205,3 +205,10 @@
 @media (max-width: 640px) { .prefs-brand { font-size: var(--ds-text-section); } .prefs-top { block-size: 48px; padding-inline: var(--ds-s5); } .prefs-content { padding: var(--ds-s6) var(--ds-s5); } .prefs-title { margin-block-end: var(--ds-s8); } .prefs-row { flex-direction: column; align-items: start; } .prefs-row:has(.ds-switch) { flex-direction: row; } .prefs-title h1 { font-size: var(--ds-text-heading); } }
 
 .prefs-sidebar-sample[data-mode="icons"] .sample-collections { display: none; }
+
+@container (max-width: 340px) {
+  .prefs-sidebar-options { grid-template-columns: minmax(0, 1fr); }
+  .prefs-sidebar-tile { display: grid; grid-template-columns: 36% minmax(0, 1fr); column-gap: var(--ds-s3); }
+  .prefs-sidebar-thumbnail { grid-row: span 2; }
+  .prefs-sidebar-caption { align-items: center; }
+}

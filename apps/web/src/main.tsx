@@ -4,7 +4,7 @@ import { t } from './i18n'
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { uuidv7 } from '@nevis/protocol'
-import { AuthError, createWorkspace, deviceLabel, me, recoverAccount, signIn, signOut, signUp, workspaces, type Me, type WorkspaceInfo } from './auth'
+import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, me, recoverAccount, renameWorkspace, signIn, signOut, signUp, workspaces, type Me, type WorkspaceInfo } from './auth'
 import { syncAccountAppearance } from './accountAppearance'
 import { Lab, type Note, type Status } from './lab'
 import { appInfo, getDesktopPreference, isDesktop, onWindowFlush, setDesktopPreference, setServer } from './desktop'
@@ -12,6 +12,8 @@ import { installTranslator } from './i18n'
 import { apply as applyDeviceSettings, restoreDesktopSettings, useSettings } from './deviceSettings'
 import { Workspace } from './workspace'
 import { WorkspaceView } from './WorkspaceView'
+import { useRoute } from './router'
+import { PublicShareView } from './views/PublicShareView'
 import { Brand } from './shell/Brand'
 import { BrandMark } from './shell/BrandMark'
 import { Button, Icon } from './ds'
@@ -163,6 +165,9 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
   const [busy, setBusy] = useState(false)
   const [checkingLast, setCheckingLast] = useState(true)
   const [error, setError] = useState('')
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const pending = useRef(false)
   const lastKey = 'nevis.lastWorkspace.' + who.account.id
   const flushOff = useRef<(() => void) | undefined>(undefined)
@@ -258,8 +263,48 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
     } catch (error) { setError(t('Import failed') + ' — ' + (error instanceof AuthError ? errText(error) : String((error as Error).message ?? error))) }
     finally { pending.current = false; setBusy(false) }
   }
+  const saveRename = async (id: string) => {
+    const next = renameDraft.trim()
+    if (!next || pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const updated = await renameWorkspace(id, next)
+      setList(current => current?.map(w => w.id === id ? { ...w, name: updated.name } : w) ?? null)
+      setRenamingId(null)
+      setRenameDraft('')
+    } catch (error) { setError(errText(error)) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  const removeWorkspace = async (id: string) => {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await deleteWorkspace(id)
+      setList(current => current?.filter(w => w.id !== id) ?? null)
+      setConfirmDeleteId(null)
+      try { if (localStorage.getItem(lastKey) === id) localStorage.removeItem(lastKey) } catch { /* private window */ }
+      if (isDesktop) await setDesktopPreference(lastKey, '').catch(() => undefined)
+    } catch (error) { setError(errText(error)) }
+    finally { pending.current = false; setBusy(false) }
+  }
   const back = async () => { flushOff.current?.(); await open?.ws.stop(); setOpen(null); void workspaces().then(setList, error => setError(errText(error))) }
-  if (open) return <WorkspaceView ws={open.ws} onSignOut={() => void leave()} onWorkspaces={() => void back()} workspaceName={list?.find(w => w.id === open.ws.ws)?.name} />
+  const handleWorkspaceDeleted = async () => {
+    const deletedId = open?.ws.ws
+    flushOff.current?.()
+    await open?.ws.stop().catch(() => undefined)
+    setOpen(null)
+    if (deletedId) {
+      try { if (localStorage.getItem(lastKey) === deletedId) localStorage.removeItem(lastKey) } catch { /* private window */ }
+      if (isDesktop) await setDesktopPreference(lastKey, '').catch(() => undefined)
+    }
+    setError(t('This workspace was deleted on another device.'))
+    void workspaces().then(setList, error => setError(errText(error)))
+  }
+  if (open) return <WorkspaceView ws={open.ws} onSignOut={() => void leave()} onWorkspaces={() => void back()} onWorkspaceDeleted={() => void handleWorkspaceDeleted()} workspaceName={list?.find(w => w.id === open.ws.ws)?.name} />
   return (
     <Frame wide surface="workspaces">
       <h1>{t('Choose a workspace')}</h1>
@@ -270,8 +315,41 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
       {!checkingLast && list !== null && (
         <ul data-testid="ws-list" className="onb-list">{list.map(w => <li key={w.id}>
           <Icon name="vault" size={20} />
-          <div className="onb-list-text"><b dir="auto">{w.name}</b><small>{t(w.role === 'owner' ? 'Owner' : w.role)}</small></div>
-          <Button size="sm" disabled={busy} onClick={() => void enter(w.id)} aria-label={w.name}>{t('Open')}</Button>
+          <div className="onb-list-text">
+            {renamingId === w.id ? (
+              <form className="onb-row onb-row--gap" onSubmit={e => { e.preventDefault(); void saveRename(w.id) }}>
+                <input
+                  className="ds-input"
+                  dir="auto"
+                  autoFocus
+                  value={renameDraft}
+                  maxLength={80}
+                  onChange={e => setRenameDraft(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Escape') { setRenamingId(null); setRenameDraft('') } }}
+                />
+                <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>{t('Save')}</Button>
+                <Button size="sm" variant="ghost" type="button" disabled={busy} onClick={() => { setRenamingId(null); setRenameDraft('') }}>{t('Cancel')}</Button>
+              </form>
+            ) : (
+              <><b dir="auto">{w.name}</b><small>{t(w.role === 'owner' ? 'Owner' : w.role)}</small></>
+            )}
+          </div>
+          {renamingId !== w.id && (
+            <div className="onb-row onb-row--gap">
+              {w.role === 'owner' && (confirmDeleteId === w.id ? (
+                <>
+                  <Button size="sm" variant="danger" disabled={busy} onClick={() => void removeWorkspace(w.id)}>{t('Delete')}</Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDeleteId(null)}>{t('Cancel')}</Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="ghost" disabled={busy} aria-label={t('Rename')} title={t('Rename')} onClick={() => { setConfirmDeleteId(null); setRenamingId(w.id); setRenameDraft(w.name) }}><Icon name="pencil" size={15} /></Button>
+                  <Button size="sm" variant="ghost" disabled={busy} aria-label={t('Delete')} title={t('Delete')} onClick={() => { setRenamingId(null); setConfirmDeleteId(w.id) }}><Icon name="trash" size={15} /></Button>
+                </>
+              ))}
+              <Button size="sm" disabled={busy} onClick={() => void enter(w.id)} aria-label={w.name}>{t('Open')}</Button>
+            </div>
+          )}
         </li>)}</ul>
       )}
       <div className="onb-actions">
@@ -305,6 +383,7 @@ function ServerForm({ onDone, onBack }: { onDone: () => void; onBack: () => void
 
 function Root() {
   useSettings()
+  const route = useRoute()
   const [state, setState] = useState<'loading' | 'server' | 'out' | 'unreachable' | { me: Me; recoveryKey?: string }>('loading')
   const refreshing = useRef(false)
   const pendingRecovery = useRef<string | undefined>(undefined)
@@ -341,6 +420,7 @@ function Root() {
   }, [state, refresh])
   // the start animation (index.html) fades away once the app has something to show
   useEffect(() => { if (state !== 'loading') (window as unknown as { __splashDone?: () => void }).__splashDone?.() }, [state])
+  if (route.name === 'share') return <PublicShareView token={route.token} />
   if (state === 'loading') return <Frame><Pending /></Frame>
   if (state === 'server') return <ServerForm onDone={() => void refresh()} onBack={() => void refresh()} />
   if (state === 'out') return <SignInForm onDone={refresh} onServer={isDesktop ? () => setState('server') : undefined} />

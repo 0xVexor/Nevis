@@ -40,6 +40,12 @@ export const signIn = (username: string, password: string, deviceName: string) =
 export const signOut = () => (isDesktop ? invoke('auth_signout') : call('POST', '/v1/auth/signout'))
 export const workspaces = async (): Promise<WorkspaceInfo[]> => (await call('GET', '/v1/ws')).workspaces
 export const createWorkspace = (id: string, name: string) => call('POST', '/v1/ws', { id, name })
+export const renameWorkspace = (id: string, name: string): Promise<{ id: string; name: string }> => call('PATCH', `/v1/ws/${id}`, { name })
+export const deleteWorkspace = (id: string): Promise<{ ok: boolean }> => call('DELETE', `/v1/ws/${id}`)
+export interface MCPTokenInfo { id: string; name: string; prefix: string; createdAt: number; lastUsed: number }
+export const listMCPTokens = async (): Promise<MCPTokenInfo[]> => (await call('GET', '/v1/mcp/tokens')).tokens
+export const createMCPToken = (name: string): Promise<MCPTokenInfo & { token: string }> => call('POST', '/v1/mcp/tokens', { name })
+export const revokeMCPToken = (id: string): Promise<{ ok: boolean }> => call('DELETE', `/v1/mcp/tokens/${id}`)
 export type AppearanceValues = Record<string, string | number | null>
 interface AppearanceResponse { accountId: string; values: AppearanceValues }
 export const readAccountAppearance = (): Promise<AppearanceResponse> => call('GET', '/v1/me/appearance')

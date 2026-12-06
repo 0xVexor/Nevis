@@ -20,6 +20,8 @@ export interface EditorOptions {
   ownFindBar?: boolean
   /** Host drawing UI; persistence of the returned scene still belongs to the editor's attachment port. */
   editDrawing?: (json: string, max: number) => Promise<string | null>
+  /** Host voice recording UI; saves audio via the attachment port. */
+  recordVoice?: () => void
 }
 
 export const NevisOptions = Extension.create<EditorOptions, EditorOptions>({

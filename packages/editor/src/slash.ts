@@ -35,6 +35,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'image', title: 'تصویر', hint: 'تصویر از دستگاه (یا نشانی https)', keywords: 'image picture photo تصویر عکس', run: e => void (optionsOf(e).attachments ? pickAndAttach(e, true) : insertImagePlaceholder(e)) },
   { id: 'imageUrl', title: 'تصویر از اینترنت', hint: 'تصویر با نشانی https', keywords: 'image url link web تصویر نشانی اینترنت', run: e => void insertImagePlaceholder(e) },
   { id: 'file', title: 'فایل', hint: 'پیوست کردن فایل', keywords: 'file attachment pdf upload فایل پیوست', run: e => void (optionsOf(e).attachments ? pickAndAttach(e, false) : optionsOf(e).notify?.('پیوست فایل در این‌جا فعال نیست')) },
+  { id: 'voice', title: 'ضبط صدا', hint: 'یادداشت صوتی', keywords: 'voice audio record mic صدا ضبط میکروفن ویس', run: e => void (optionsOf(e).recordVoice ? optionsOf(e).recordVoice!() : optionsOf(e).notify?.('ضبط صدا در این‌جا فعال نیست')) },
   { id: 'pageLink', title: 'پیوند به صفحه', hint: 'مثل [[', keywords: 'link page wiki لینک صفحه پیوند', run: e => void e.chain().focus().insertContent('[[').run() },
 ]
 

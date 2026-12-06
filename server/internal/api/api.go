@@ -12,6 +12,7 @@ import (
 	"github.com/nevis-app/nevis/server/internal/apierr"
 	"github.com/nevis-app/nevis/server/internal/auth"
 	"github.com/nevis-app/nevis/server/internal/blobs"
+	"github.com/nevis-app/nevis/server/internal/mcp"
 	"github.com/nevis-app/nevis/server/internal/store"
 )
 
@@ -64,6 +65,7 @@ type Server struct {
 	mux     *http.ServeMux
 	limiter *auth.Limiter
 	blobs   *blobs.Store
+	mcp     *mcp.Engine
 }
 
 func New(st *store.Store, cfg Config) http.Handler {
@@ -79,7 +81,11 @@ func New(st *store.Store, cfg Config) http.Handler {
 	if cfg.MaxBlobBytes == 0 {
 		cfg.MaxBlobBytes = 100 << 20
 	}
-	s := &Server{Config: cfg, st: st, mux: http.NewServeMux(), limiter: auth.NewLimiter(cfg.Now)}
+	mcpEng, err := mcp.NewEngine()
+	if err != nil {
+		panic("mcp engine: " + err.Error())
+	}
+	s := &Server{Config: cfg, st: st, mux: http.NewServeMux(), limiter: auth.NewLimiter(cfg.Now), mcp: mcpEng}
 	if cfg.DataDir != "" {
 		b, err := blobs.New(cfg.DataDir)
 		if err != nil {
@@ -103,8 +109,21 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /v1/me/appearance", s.authed(s.appearance))
 	s.mux.HandleFunc("GET /v1/ws", s.authed(s.listWorkspaces))
 	s.mux.HandleFunc("POST /v1/ws", s.authed(s.createWorkspace))
+	s.mux.HandleFunc("PATCH /v1/ws/{ws}", s.authed(s.renameWorkspace))
+	s.mux.HandleFunc("DELETE /v1/ws/{ws}", s.authed(s.deleteWorkspace))
 	s.mux.HandleFunc("GET /v1/devices", s.authed(s.listDevices))
 	s.mux.HandleFunc("DELETE /v1/devices/{id}", s.authed(s.revokeDevice))
+	s.mux.HandleFunc("GET /v1/mcp/tokens", s.authed(s.listMCPTokens))
+	s.mux.HandleFunc("POST /v1/mcp/tokens", s.authed(s.createMCPToken))
+	s.mux.HandleFunc("DELETE /v1/mcp/tokens/{id}", s.authed(s.revokeMCPToken))
+	s.mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.oauthProtectedResource)
+	s.mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.oauthProtectedResource)
+	s.mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.oauthAuthorizationServer)
+	s.mux.HandleFunc("POST /oauth/register", s.oauthRegister)
+	s.mux.HandleFunc("GET /oauth/authorize", s.oauthAuthorize)
+	s.mux.HandleFunc("POST /oauth/authorize", s.oauthAuthorize)
+	s.mux.HandleFunc("POST /oauth/token", s.oauthToken)
+	s.mux.HandleFunc("/mcp", s.handleMCP)
 	s.mux.HandleFunc("POST /v1/ws/{ws}/ops", s.authed(s.push))
 	s.mux.HandleFunc("GET /v1/ws/{ws}/ops", s.authed(s.pull))
 	s.mux.HandleFunc("GET /v1/ws/{ws}/snapshots/candidates", s.authed(s.snapshotCandidates))
@@ -112,6 +131,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("HEAD /v1/ws/{ws}/blobs/{sha}", s.authed(s.headBlob))
 	s.mux.HandleFunc("GET /v1/ws/{ws}/blobs/{sha}", s.authed(s.getBlob))
 	s.mux.HandleFunc("POST /v1/ws/{ws}/blobs/refs", s.authed(s.blobRefs))
+	s.mux.HandleFunc("GET /v1/ws/{ws}/pages/{page}/share", s.authed(s.getPageShare))
+	s.mux.HandleFunc("POST /v1/ws/{ws}/pages/{page}/share", s.authed(s.upsertPageShare))
+	s.mux.HandleFunc("DELETE /v1/ws/{ws}/pages/{page}/share", s.authed(s.deletePageShare))
+	s.mux.HandleFunc("GET /v1/public/share/{token}", s.getPublicShare)
+	s.mux.HandleFunc("POST /v1/public/share/{token}/unlock", s.unlockPublicShare)
 	if s.WebDir != "" {
 		s.mux.HandleFunc("/", s.webApp)
 	}

@@ -33,6 +33,12 @@ describe('pages on the store', () => {
 })
 
 describe('sort keys', () => {
+  it.each(['00', 'm19abc123456', 'm19abc12345600', 'a0000', 'a0010'])('appends repeatedly after MCP key %s', previous => {
+    const next = sortKeyBetween(previous, null)
+    expect(next > previous).toBe(true)
+    expect(sortKeyBetween(next, null) > next).toBe(true)
+  })
+
   it('two devices inserting at the same spot get different keys, and a key goes between its neighbours', () => {
     const k1 = sortKeyBetween(null, null), k2 = sortKeyBetween(null, null)
     expect(k1).not.toBe(k2)
