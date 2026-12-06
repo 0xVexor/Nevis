@@ -569,6 +569,25 @@ function mount(editing) {
   current.editor?.destroy()
   const host = document.getElementById('body')
   host.replaceChildren()
+  if (!host.dataset.linkBound) {
+    host.dataset.linkBound = '1'
+    const externalHref = target => {
+      const a = target instanceof Element ? target.closest('a[href]') : null
+      const href = a?.getAttribute('href')?.trim() ?? ''
+      return /^(https?:|mailto:|tel:)/i.test(href) ? href : ''
+    }
+    host.addEventListener('mousedown', e => {
+      if (externalHref(e.target)) e.preventDefault()
+    }, true)
+    host.addEventListener('click', e => {
+      const href = externalHref(e.target)
+      if (!href) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      window.webkit?.messageHandlers?.openUrl?.postMessage(href)
+    }, true)
+  }
   current.editor = createWorkspaceEditor({
     rt, pageList: () => pages, notify: status,
     newPage: async (parent, name) => { if (locked()) throw Error(t('Read-only page')); const id = await createPage(rt.client, { parent, title: name }); rt.written({ ents: [id] }); await list(); return id },

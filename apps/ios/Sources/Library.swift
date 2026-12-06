@@ -63,6 +63,7 @@ final class Workspace: NSObject, WKNavigationDelegate {
         configuration.userContentController.add(events, name: "editorAccess")
         configuration.userContentController.add(events, name: "pickImage")
         configuration.userContentController.add(events, name: "recordVoice")
+        configuration.userContentController.add(events, name: "openUrl")
         configuration.userContentController.add(events, name: "sheetColor")
         configuration.userContentController.add(events, name: "syncApplied")
         configuration.userContentController.add(HapticBridge(), name: "haptic")
@@ -77,7 +78,17 @@ final class Workspace: NSObject, WKNavigationDelegate {
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let local = Bundle.main.url(forResource: "workspace", withExtension: "html")
-        decisionHandler(action.request.url == local && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+        if action.request.url == local && action.targetFrame?.isMainFrame == true {
+            decisionHandler(.allow)
+            return
+        }
+        if action.navigationType == .linkActivated,
+           let url = action.request.url,
+           let scheme = url.scheme?.lowercased(),
+           ["http", "https", "mailto", "tel"].contains(scheme) {
+            UIApplication.shared.open(url)
+        }
+        decisionHandler(.cancel)
     }
 
     private var navigation: CheckedContinuation<Void, Error>?
@@ -677,6 +688,15 @@ final class EditorEvents: NSObject, WKScriptMessageHandler {
         }
         if message.name == "recordVoice" {
             recordVoiceRequested?()
+            return
+        }
+        if message.name == "openUrl" {
+            if let raw = (message.body as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               let url = URL(string: raw),
+               let scheme = url.scheme?.lowercased(),
+               ["http", "https", "mailto", "tel"].contains(scheme) {
+                UIApplication.shared.open(url)
+            }
             return
         }
         if message.name == "sheetColor" {
