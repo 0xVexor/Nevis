@@ -150,6 +150,7 @@ struct FilesScreen: View {
     @State private var renameText = ""
     @State private var moveTarget: TreeNode?
     @State private var trashTarget: TreeNode?
+    @State private var actionNode: TreeNode?
     @State private var dropTargetId: String?
     @State private var pendingDrop: PendingDrop?
     let onOpen: (String, Bool) -> Void
@@ -256,38 +257,45 @@ struct FilesScreen: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
-        .alert(phrase("New folder", "پوشهٔ جدید"), isPresented: $showNewFolder) {
-            TextField(phrase("Folder name", "نام پوشه"), text: $newFolderName)
-            Button(phrase("Cancel", "انصراف"), role: .cancel) { newFolderName = "" }
-            Button(phrase("Create", "ساختن")) {
-                let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        .sheet(isPresented: $showNewFolder) {
+            DSTextPromptSheet(
+                title: phrase("New folder", "پوشهٔ جدید"),
+                placeholder: phrase("Folder name", "نام پوشه"),
+                confirmLabel: phrase("Create", "ساختن"),
+                text: ""
+            ) { name in
                 let targetParent = showAll ? "" : currentParent
-                newFolderName = ""
-                guard !name.isEmpty else { return }
                 Task {
                     do { _ = try await library.createFolder(parent: targetParent, title: name) }
                     catch { library.problem = error.localizedDescription }
                 }
             }
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
         }
-        .alert(phrase("Rename", "تغییر نام"), isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
-            TextField(phrase("Name", "نام جدید"), text: $renameText)
-            Button(phrase("Cancel", "انصراف"), role: .cancel) { renameTarget = nil }
-            Button(phrase("Save", "ذخیره")) {
-                guard let node = renameTarget else { return }
-                let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                renameTarget = nil
-                guard !trimmed.isEmpty else { return }
+        .sheet(item: $renameTarget) { node in
+            DSTextPromptSheet(
+                title: phrase("Rename", "تغییر نام"),
+                placeholder: phrase("Name", "نام جدید"),
+                confirmLabel: phrase("Save", "ذخیره"),
+                text: node.title
+            ) { trimmed in
                 Task {
                     do { try await library.renameItem(id: node.id, title: trimmed) }
                     catch { library.problem = error.localizedDescription }
                 }
             }
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
         }
-        .confirmationDialog(phrase("Move to trash?", "انتقال به سطل زباله؟"), isPresented: Binding(get: { trashTarget != nil }, set: { if !$0 { trashTarget = nil } }), titleVisibility: .visible) {
-            Button(phrase("Delete", "حذف"), role: .destructive) {
-                guard let node = trashTarget else { return }
-                trashTarget = nil
+        .sheet(item: $trashTarget) { node in
+            DSConfirmSheet(
+                title: phrase("Move to trash?", "انتقال به سطل زباله؟"),
+                message: phrase("“\(node.name)” will be moved to Trash and can be restored later.", "«\(node.name)» به سطل زباله منتقل می‌شود و بعداً قابل بازیابی است."),
+                confirmLabel: phrase("Delete", "حذف"),
+                destructive: true
+            ) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 Task {
                     do {
                         try await library.trashItem(id: node.id)
@@ -295,7 +303,17 @@ struct FilesScreen: View {
                     } catch { library.problem = error.localizedDescription }
                 }
             }
-            Button(phrase("Cancel", "انصراف"), role: .cancel) { trashTarget = nil }
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
+        .sheet(item: $actionNode) { node in
+            DSActionMenuSheet(
+                title: node.name,
+                subtitle: node.preview.isEmpty ? nil : node.preview,
+                items: fileActionItems(node)
+            )
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
         }
         .sheet(item: $moveTarget) { target in
             MoveDestinationSheet(item: target, nodes: library.treeNodes) { destId, copyMode in
@@ -590,7 +608,14 @@ struct FilesScreen: View {
         }
         .buttonStyle(.plain)
         .modifier(DraggableModifier(enabled: library.writable, payload: folder.id))
-        .contextMenu { if library.writable { menuItems(folder) } }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.4)
+                .onEnded { _ in
+                    guard library.writable else { return }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    actionNode = folder
+                }
+        )
         .dropDestination(for: String.self) { items, _ in
             handleDrop(items, into: folder.id, name: folder.name)
         } isTargeted: { isOver in
@@ -663,7 +688,14 @@ struct FilesScreen: View {
                 .padding(.horizontal, 14)
                 .background(targeted ? prefs.accentColor.opacity(0.10) : .clear)
                 .modifier(DraggableModifier(enabled: library.writable, payload: node.id))
-                .contextMenu { if library.writable { menuItems(node) } }
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.4)
+                        .onEnded { _ in
+                            guard library.writable else { return }
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            actionNode = node
+                        }
+                )
                 .dropDestination(for: String.self) { items, _ in
                     handleDrop(items, into: node.id, name: node.name)
                 } isTargeted: { isOver in
@@ -678,8 +710,9 @@ struct FilesScreen: View {
     }
 
     private func nodeMenu(_ node: TreeNode) -> some View {
-        Menu {
-            menuItems(node)
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            actionNode = node
         } label: {
             Image(systemName: "ellipsis")
                 .font(.caption.weight(.semibold))
@@ -687,59 +720,46 @@ struct FilesScreen: View {
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
-    @ViewBuilder
-    private func menuItems(_ node: TreeNode) -> some View {
+    private func fileActionItems(_ node: TreeNode) -> [DSActionItem] {
+        var items: [DSActionItem] = []
         if node.folder || node.children > 0 {
-            Button {
+            items.append(DSActionItem(title: phrase("Open folder", "باز کردن"), subtitle: nil, icon: "folder", destructive: false) {
                 showAll = false
                 stack.append(node)
-            } label: {
-                Label(phrase("Open folder", "باز کردن"), systemImage: "folder")
-            }
+            })
         }
         if !node.folder && node.isDoc {
-            Button {
+            items.append(DSActionItem(title: phrase("Open page", "باز کردن صفحه"), subtitle: nil, icon: "doc.text", destructive: false) {
                 onOpen(node.id, library.writable)
-            } label: {
-                Label(phrase("Open page", "باز کردن صفحه"), systemImage: "doc.text")
-            }
+            })
         }
-        Button {
+        items.append(DSActionItem(title: phrase("New page inside", "صفحهٔ جدید داخل این مورد"), subtitle: nil, icon: "doc.badge.plus", destructive: false) {
             Task {
                 do {
                     let id = try await library.create(parent: node.id)
                     onOpen(id, true)
                 } catch { library.problem = error.localizedDescription }
             }
-        } label: {
-            Label(phrase("New page inside", "صفحهٔ جدید داخل این مورد"), systemImage: "doc.badge.plus")
-        }
-        Button {
-            renameText = node.title
+        })
+        items.append(DSActionItem(title: phrase("Rename", "تغییر نام"), subtitle: nil, icon: "pencil", destructive: false) {
             renameTarget = node
-        } label: {
-            Label(phrase("Rename", "تغییر نام"), systemImage: "pencil")
-        }
-        Button {
+        })
+        items.append(DSActionItem(title: phrase("Duplicate", "کپی همینجا"), subtitle: nil, icon: "doc.on.doc", destructive: false) {
             Task {
                 do { _ = try await library.copyItem(id: node.id, parent: node.parent) }
                 catch { library.problem = error.localizedDescription }
             }
-        } label: {
-            Label(phrase("Duplicate", "کپی همینجا"), systemImage: "doc.on.doc")
-        }
-        Button {
+        })
+        items.append(DSActionItem(title: phrase("Move or copy to…", "انتقال یا کپی به پوشه…"), subtitle: nil, icon: "folder.badge.gearshape", destructive: false) {
             moveTarget = node
-        } label: {
-            Label(phrase("Move or copy to…", "انتقال یا کپی به پوشه…"), systemImage: "folder.badge.gearshape")
-        }
-        Button(role: .destructive) {
+        })
+        items.append(DSActionItem(title: phrase("Delete", "حذف"), subtitle: phrase("Move to trash", "انتقال به سطل زباله"), icon: "trash", destructive: true) {
             trashTarget = node
-        } label: {
-            Label(phrase("Delete", "حذف"), systemImage: "trash")
-        }
+        })
+        return items
     }
 }
 

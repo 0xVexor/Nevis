@@ -17,6 +17,8 @@ struct Home: View {
     @State private var showWorkspaceMenu = false
     @State private var showQuickVoice = false
     @State private var showNewSheet = false
+    @State private var actionPage: PageSummary? = nil
+    @State private var confirmTrashPage: PageSummary? = nil
     @State private var document: PageRoute?
     @State private var opening = false
     @State private var dockDragX: CGFloat? = nil
@@ -820,8 +822,9 @@ struct Home: View {
                         ForEach(Array(matches.enumerated()), id: \.element.id) { index, page in
                             HStack(spacing: 4) {
                                 recentRow(page)
-                                Menu {
-                                    pageRowActions(page)
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    actionPage = page
                                 } label: {
                                     Image(systemName: "ellipsis")
                                         .font(.subheadline.weight(.semibold))
@@ -829,9 +832,16 @@ struct Home: View {
                                         .frame(width: 34, height: 34)
                                         .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
                                 .padding(.trailing, 8)
                             }
-                            .contextMenu { pageRowActions(page) }
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 0.4)
+                                    .onEnded { _ in
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        actionPage = page
+                                    }
+                            )
                             if index < matches.count - 1 {
                                 Divider().padding(.leading, 60)
                             }
@@ -848,34 +858,42 @@ struct Home: View {
         }
     }
 
-    @ViewBuilder
-    private func pageRowActions(_ page: PageSummary) -> some View {
-        Button {
-            togglePageLock(page.id)
-        } label: {
-            Label(
-                library.isPageLocked(page.id) ? phrase("Remove lock", "حذف قفل") : phrase("Lock with Face ID", "قفل با Face ID"),
-                systemImage: library.isPageLocked(page.id) ? "lock.open" : "lock"
+    private func pageActionItems(_ page: PageSummary) -> [DSActionItem] {
+        var items: [DSActionItem] = [
+            DSActionItem(
+                title: library.isPageLocked(page.id) ? phrase("Remove lock", "حذف قفل") : phrase("Lock with Face ID", "قفل با Face ID"),
+                subtitle: phrase("Protect this page on device", "محافظت از صفحه روی دستگاه"),
+                icon: library.isPageLocked(page.id) ? "lock.open" : "lock",
+                destructive: false
+            ) {
+                togglePageLock(page.id)
+            }
+        ]
+        if library.space != nil {
+            items.append(
+                DSActionItem(
+                    title: phrase("Share public link", "اشتراک‌گذاری لینک عمومی"),
+                    subtitle: phrase("Publish & copy read-only link", "انتشار و کپی لینک عمومی"),
+                    icon: "square.and.arrow.up",
+                    destructive: false
+                ) {
+                    sharePagePublicly(page.id)
+                }
             )
         }
-        if library.space != nil {
-            Button {
-                sharePagePublicly(page.id)
-            } label: {
-                Label(phrase("Share public link", "اشتراک‌گذاری لینک عمومی"), systemImage: "square.and.arrow.up")
-            }
-        }
         if library.writable {
-            Button(role: .destructive) {
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                Task {
-                    do { try await library.trashItem(id: page.id) }
-                    catch { library.problem = error.localizedDescription }
+            items.append(
+                DSActionItem(
+                    title: phrase("Delete", "حذف"),
+                    subtitle: phrase("Move page to trash", "انتقال صفحه به سطل زباله"),
+                    icon: "trash",
+                    destructive: true
+                ) {
+                    confirmTrashPage = page
                 }
-            } label: {
-                Label(phrase("Delete", "حذف"), systemImage: "trash")
-            }
+            )
         }
+        return items
     }
 
     private func togglePageLock(_ id: String) {
@@ -1001,6 +1019,31 @@ struct Home: View {
                         .preferredColorScheme(prefs.colorScheme)
                         .presentationDetents([.height(250)])
                         .presentationDragIndicator(.visible)
+                    }
+                    .sheet(item: $actionPage) { page in
+                        DSActionMenuSheet(
+                            title: page.name,
+                            subtitle: page.preview.isEmpty ? nil : page.preview,
+                            items: pageActionItems(page)
+                        )
+                        .tint(prefs.accentColor)
+                        .preferredColorScheme(prefs.colorScheme)
+                    }
+                    .sheet(item: $confirmTrashPage) { page in
+                        DSConfirmSheet(
+                            title: phrase("Move to trash?", "انتقال به سطل زباله؟"),
+                            message: phrase("“\(page.name)” will be moved to Trash and can be restored later.", "«\(page.name)» به سطل زباله منتقل می‌شود و بعداً قابل بازیابی است."),
+                            confirmLabel: phrase("Delete", "حذف"),
+                            destructive: true
+                        ) {
+                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                            Task {
+                                do { try await library.trashItem(id: page.id) }
+                                catch { library.problem = error.localizedDescription }
+                            }
+                        }
+                        .tint(prefs.accentColor)
+                        .preferredColorScheme(prefs.colorScheme)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -1477,34 +1520,37 @@ private struct TrashScreen: View {
         }
         .background(Paper.backdrop.ignoresSafeArea())
         .task { await library.loadTrashed() }
-        .alert(phrase("Empty trash?", "خالی‌کردن سطل زباله؟"), isPresented: $confirmPurgeAll) {
-            Button(phrase("Cancel", "انصراف"), role: .cancel) {}
-            Button(phrase("Delete all", "حذف همه"), role: .destructive) {
+        .sheet(isPresented: $confirmPurgeAll) {
+            DSConfirmSheet(
+                title: phrase("Empty trash?", "خالی‌کردن سطل زباله؟"),
+                message: phrase("All \(library.trashedItems.count) items in Trash will be permanently deleted.", "همهٔ \(library.trashedItems.count) مورد داخل سطل زباله برای همیشه پاک می‌شوند."),
+                confirmLabel: phrase("Delete all", "حذف همه"),
+                destructive: true
+            ) {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 Task {
                     do { try await library.purgeAllTrashed() }
                     catch { library.problem = error.localizedDescription }
                 }
             }
-        } message: {
-            Text(phrase("All \(library.trashedItems.count) items in Trash will be permanently deleted.", "همهٔ \(library.trashedItems.count) مورد داخل سطل زباله برای همیشه پاک می‌شوند."))
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
         }
-        .alert(phrase("Delete permanently?", "حذف همیشگی؟"), isPresented: Binding(
-            get: { confirmPurge != nil },
-            set: { if !$0 { confirmPurge = nil } }
-        )) {
-            Button(phrase("Cancel", "انصراف"), role: .cancel) { confirmPurge = nil }
-            Button(phrase("Delete forever", "حذف همیشگی"), role: .destructive) {
-                if let target = confirmPurge {
-                    confirmPurge = nil
-                    Task {
-                        do { try await library.purgeItem(id: target.id) }
-                        catch { library.problem = error.localizedDescription }
-                    }
+        .sheet(item: $confirmPurge) { target in
+            DSConfirmSheet(
+                title: phrase("Delete permanently?", "حذف همیشگی؟"),
+                message: phrase("“\(target.name)” will be permanently erased from this workspace.", "«\(target.name)» برای همیشه از فضای کاری پاک می‌شود."),
+                confirmLabel: phrase("Delete forever", "حذف همیشگی"),
+                destructive: true
+            ) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                Task {
+                    do { try await library.purgeItem(id: target.id) }
+                    catch { library.problem = error.localizedDescription }
                 }
             }
-        } message: {
-            Text(phrase("“\(confirmPurge?.name ?? "")” will be permanently erased from this workspace.", "«\(confirmPurge?.name ?? "")» برای همیشه از فضای کاری پاک می‌شود."))
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
         }
     }
 }
@@ -1724,5 +1770,232 @@ private struct QuillShaftShape: Shape {
         p.move(to: pt(17.5, 15))
         p.addLine(to: pt(9, 15))
         return p
+    }
+}
+
+struct DSActionItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String?
+    let icon: String
+    let destructive: Bool
+    let action: () -> Void
+}
+
+struct DSActionMenuSheet: View {
+    @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let subtitle: String?
+    let items: [DSActionItem]
+
+    private var sheetHeight: CGFloat {
+        CGFloat(96 + items.count * 62)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.isEmpty ? phrase("Untitled", "بدون عنوان") : title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let sub = subtitle, !sub.isEmpty {
+                    Text(sub)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    let tint = item.destructive ? Color(red: 0.83, green: 0.29, blue: 0.23) : prefs.accentColor
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            item.action()
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(tint)
+                                .frame(width: 34, height: 34)
+                                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(item.destructive ? tint : .primary)
+                                if let sub = item.subtitle, !sub.isEmpty {
+                                    Text(sub)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: Persian.active ? "chevron.left" : "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < items.count - 1 {
+                        Divider().padding(.leading, 56)
+                    }
+                }
+            }
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+        .background(Paper.backdrop.ignoresSafeArea())
+        .presentationDetents([.height(min(520, sheetHeight))])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct DSConfirmSheet: View {
+    @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let message: String
+    let confirmLabel: String
+    let destructive: Bool
+    let onConfirm: () -> Void
+
+    var body: some View {
+        let tint = destructive ? Color(red: 0.83, green: 0.29, blue: 0.23) : prefs.accentColor
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: destructive ? "trash.fill" : "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 38, height: 38)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+
+            HStack(spacing: 10) {
+                Button {
+                    dismiss()
+                } label: {
+                    Text(phrase("Cancel", "انصراف"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        onConfirm()
+                    }
+                } label: {
+                    Text(confirmLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(tint, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+        .background(Paper.backdrop.ignoresSafeArea())
+        .presentationDetents([.height(215)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct DSTextPromptSheet: View {
+    @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let placeholder: String
+    let confirmLabel: String
+    @State var text: String
+    let onSubmit: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+
+            TextField(placeholder, text: $text)
+                .contentDirection(text)
+                .padding(12)
+                .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.tileRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: prefs.tileRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+
+            HStack(spacing: 10) {
+                Button {
+                    dismiss()
+                } label: {
+                    Text(phrase("Cancel", "انصراف"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        onSubmit(trimmed)
+                    }
+                } label: {
+                    Text(confirmLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .background(prefs.accentColor, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+        .background(Paper.backdrop.ignoresSafeArea())
+        .presentationDetents([.height(210)])
+        .presentationDragIndicator(.visible)
     }
 }
