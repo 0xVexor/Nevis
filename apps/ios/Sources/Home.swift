@@ -30,8 +30,6 @@ struct Home: View {
     @State private var shaftProgress: CGFloat = 0
     @State private var wordmarkShown = false
     @State private var splashMinElapsed = false
-    @State private var pageDragX: CGFloat = 0
-    @State private var tabDragAxis: SwipeAxis = .undecided
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -91,80 +89,15 @@ struct Home: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         } else {
-                            GeometryReader { geo in
-                                let w = max(geo.size.width, 1)
-                                let dirSign: CGFloat = Persian.active ? 1 : -1
-                                HStack(spacing: 0) {
-                                    home.frame(width: w, height: geo.size.height)
-                                    pages.frame(width: w, height: geo.size.height)
-                                    FilesScreen { id, editing in
-                                        presentDocument(id: id, editing: editing)
-                                    }
-                                    .frame(width: w, height: geo.size.height)
+                            TabView(selection: $tab) {
+                                home.tag(0)
+                                pages.tag(1)
+                                FilesScreen { id, editing in
+                                    presentDocument(id: id, editing: editing)
                                 }
-                                .frame(width: w, height: geo.size.height, alignment: .topLeading)
-                                .offset(x: dirSign * CGFloat(tab) * w + pageDragX)
-                                .clipped()
-                                .animation(prefs.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86), value: tab)
-                                .simultaneousGesture(
-                                    DragGesture(minimumDistance: 16)
-                                        .onChanged { value in
-                                            let coord = SwipeCoordinator.shared
-                                            if coord.isTabBlocked {
-                                                if pageDragX != 0 { pageDragX = 0 }
-                                                tabDragAxis = .vertical
-                                                return
-                                            }
-                                            let dx = value.translation.width
-                                            let dy = value.translation.height
-                                            if tabDragAxis == .undecided {
-                                                guard max(abs(dx), abs(dy)) > 10 else { return }
-                                                if abs(dx) > abs(dy) * 1.35 {
-                                                    tabDragAxis = .horizontal
-                                                    coord.tabActive = true
-                                                } else {
-                                                    tabDragAxis = .vertical
-                                                    return
-                                                }
-                                            }
-                                            guard tabDragAxis == .horizontal else { return }
-                                            let proposed = tab + ((dx * dirSign) >= 0 ? 1 : -1)
-                                            if (tab == 0 && proposed < 0) || (tab == 2 && proposed > 2) {
-                                                pageDragX = dx * 0.22
-                                            } else {
-                                                pageDragX = dx
-                                            }
-                                        }
-                                        .onEnded { value in
-                                            let coord = SwipeCoordinator.shared
-                                            let wasHorizontal = tabDragAxis == .horizontal && !coord.isTabBlocked
-                                            tabDragAxis = .undecided
-                                            coord.tabActive = false
-                                            guard wasHorizontal else {
-                                                withAnimation(prefs.reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.88)) {
-                                                    pageDragX = 0
-                                                }
-                                                return
-                                            }
-                                            let dx = value.translation.width
-                                            let vx = value.predictedEndTranslation.width
-                                            let step: Int
-                                            if abs(dx) > w * 0.22 || abs(vx) > w * 0.45 {
-                                                step = (dx * dirSign) > 0 ? 1 : -1
-                                            } else {
-                                                step = 0
-                                            }
-                                            let nextTab = max(0, min(2, tab + step))
-                                            withAnimation(prefs.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)) {
-                                                pageDragX = 0
-                                                if nextTab != tab {
-                                                    UISelectionFeedbackGenerator().selectionChanged()
-                                                    tab = nextTab
-                                                }
-                                            }
-                                        }
-                                )
+                                .tag(2)
                             }
+                            .tabViewStyle(.page(indexDisplayMode: .never))
                         }
                     }
                 }
@@ -882,19 +815,24 @@ struct Home: View {
                     .padding(.vertical, 8)
                 Spacer(minLength: 0)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, page in
-                            SwipeDeleteRow(
-                                enabled: library.writable,
-                                onDelete: {
-                                    Task {
-                                        do { try await library.trashItem(id: page.id) }
-                                        catch { library.problem = error.localizedDescription }
+                List {
+                    ForEach(matches) { page in
+                        recentRow(page)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Paper.card)
+                            .listRowSeparatorTint(Paper.border)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if library.writable {
+                                    Button(role: .destructive) {
+                                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                                        Task {
+                                            do { try await library.trashItem(id: page.id) }
+                                            catch { library.problem = error.localizedDescription }
+                                        }
+                                    } label: {
+                                        Label(phrase("Delete", "حذف"), systemImage: "trash")
                                     }
                                 }
-                            ) {
-                                recentRow(page)
                             }
                             .contextMenu {
                                 Button {
@@ -924,17 +862,10 @@ struct Home: View {
                                     }
                                 }
                             }
-                            if index < matches.count - 1 {
-                                Divider().padding(.leading, 60)
-                            }
-                        }
                     }
-                    .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius))
-                    .clipShape(RoundedRectangle(cornerRadius: prefs.cardRadius))
-                    .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius).strokeBorder(Paper.border, lineWidth: 0.7))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 24)
                 }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
                 .scrollDismissesKeyboard(.interactively)
             }
         }
