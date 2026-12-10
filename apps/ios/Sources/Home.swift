@@ -21,9 +21,6 @@ struct Home: View {
     @State private var confirmTrashPage: PageSummary? = nil
     @State private var document: PageRoute?
     @State private var opening = false
-    @State private var dockDragX: CGFloat? = nil
-    @State private var dockHovered: Int? = nil
-    @State private var dockFrames: [Int: CGRect] = [:]
     @State private var pendingURL: URL? = nil
     @State private var widgetCardSheet: WidgetCardSheet? = nil
     @State private var showLaunchSplash = true
@@ -93,7 +90,13 @@ struct Home: View {
                         } else {
                             TabView(selection: $tab) {
                                 home.tag(0)
-                                pages.tag(1)
+                                HomePagesTab(
+                                    search: $search,
+                                    showTrash: $showTrash,
+                                    actionPage: $actionPage,
+                                    onOpen: { open($0) }
+                                )
+                                .tag(1)
                                 FilesScreen { id, editing in
                                     presentDocument(id: id, editing: editing)
                                 }
@@ -105,7 +108,11 @@ struct Home: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) { if library.ready { navigation } }
+            .overlay(alignment: .bottom) {
+                if library.ready {
+                    HomeDock(tab: $tab, showNewSheet: $showNewSheet) { open(nil) }
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showGraph) {
                 GraphScreen { id, editing in
@@ -153,6 +160,59 @@ struct Home: View {
             FlashcardReviewModal(title: sheet.title, initialCards: sheet.cards) { pageId in
                 widgetCardSheet = nil
                 presentDocument(id: pageId, editing: false)
+            }
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
+        .sheet(isPresented: $showNewSheet) {
+            NewActionSheet(
+                onNewPage: {
+                    showNewSheet = false
+                    open(nil)
+                },
+                onDailyNote: {
+                    showNewSheet = false
+                    Task {
+                        do {
+                            let id = try await library.openTodayNote(persian: Persian.active)
+                            presentDocument(id: id, editing: true)
+                        } catch {
+                            library.problem = error.localizedDescription
+                        }
+                    }
+                },
+                onVoiceNote: {
+                    showNewSheet = false
+                    tab = 0
+                    showQuickVoice = true
+                }
+            )
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+            .presentationDetents([.height(250)])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $actionPage) { page in
+            DSActionMenuSheet(
+                title: page.name,
+                subtitle: page.preview.isEmpty ? nil : page.preview,
+                items: pageActionItems(page)
+            )
+            .tint(prefs.accentColor)
+            .preferredColorScheme(prefs.colorScheme)
+        }
+        .sheet(item: $confirmTrashPage) { page in
+            DSConfirmSheet(
+                title: phrase("Move to trash?", "انتقال به سطل زباله؟"),
+                message: phrase("“\(page.name)” will be moved to Trash and can be restored later.", "«\(page.name)» به سطل زباله منتقل می‌شود و بعداً قابل بازیابی است."),
+                confirmLabel: phrase("Delete", "حذف"),
+                destructive: true
+            ) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                Task {
+                    do { try await library.trashItem(id: page.id) }
+                    catch { library.problem = error.localizedDescription }
+                }
             }
             .tint(prefs.accentColor)
             .preferredColorScheme(prefs.colorScheme)
@@ -773,91 +833,6 @@ struct Home: View {
         .buttonStyle(.plain)
     }
 
-    private var pages: some View {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = library.pages.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.preview.localizedStandardContains(query) }
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                Text(phrase("Pages", "صفحه‌ها"))
-                    .font(.largeTitle.bold())
-                Spacer()
-                Button { showTrash = true } label: {
-                    Label(phrase("Trash", "سطل زباله"), systemImage: "trash")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(phrase("Search pages", "جست‌وجوی صفحه‌ها"), text: $search)
-                    .accessibilityIdentifier("search")
-                    .contentDirection(search)
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel(phrase("Clear", "پاک کردن"))
-                }
-            }
-            .padding(12)
-            .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.tileRadius))
-            .overlay(RoundedRectangle(cornerRadius: prefs.tileRadius).strokeBorder(Paper.border, lineWidth: 0.7))
-            .padding(.horizontal, 20)
-
-            if matches.isEmpty {
-                Text(query.isEmpty ? phrase("Create your first page below.", "با دکمهٔ پایین اولین صفحه را بساز.") : phrase("No matching pages", "صفحه‌ای پیدا نشد"))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, page in
-                            HStack(spacing: 4) {
-                                recentRow(page)
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    actionPage = page
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 34, height: 34)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.trailing, 8)
-                            }
-                            .simultaneousGesture(
-                                LongPressGesture(minimumDuration: 0.4)
-                                    .onEnded { _ in
-                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                        actionPage = page
-                                    }
-                            )
-                            if index < matches.count - 1 {
-                                Divider().padding(.leading, 60)
-                            }
-                        }
-                    }
-                    .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 24)
-                }
-                .scrollDismissesKeyboard(.interactively)
-            }
-        }
-    }
-
     private func pageActionItems(_ page: PageSummary) -> [DSActionItem] {
         var items: [DSActionItem] = [
             DSActionItem(
@@ -924,256 +899,6 @@ struct Home: View {
                 library.problem = error.localizedDescription
             }
         }
-    }
-
-    private func dockTitle(for index: Int) -> String {
-        switch index {
-        case 0: return phrase("Home", "خانه")
-        case 1: return phrase("Pages", "صفحه‌ها")
-        case 2: return phrase("Files", "فایل‌ها")
-        default: return phrase("New page", "صفحهٔ جدید")
-        }
-    }
-
-    private func dockScale(for index: Int, active: Bool) -> (scale: CGFloat, lift: CGFloat) {
-        if let x = dockDragX, let mid = dockFrames[index]?.midX {
-            let d = abs(x - mid)
-            let norm = max(0, 1 - d / 88.0)
-            let curve = norm * norm
-            return (1.0 + 0.34 * curve, -10.0 * curve)
-        }
-        return (active ? 1.03 : 1.0, 0)
-    }
-
-    private var navigation: some View {
-        let dockRadius = max(20, prefs.cardRadius + 6)
-        return HStack {
-            Spacer(minLength: 0)
-            ZStack(alignment: .top) {
-                HStack(spacing: 6) {
-                    dockTabItem(0, "house", activeSymbol: "house.fill", label: phrase("Home", "خانه"))
-                    dockTabItem(1, "doc.text", activeSymbol: "doc.text.fill", label: phrase("Pages", "صفحه‌ها"))
-                    dockTabItem(2, "folder", activeSymbol: "folder.fill", label: phrase("Files", "فایل‌ها"))
-
-                    Rectangle()
-                        .fill(Paper.border)
-                        .frame(width: 1, height: 28)
-                        .padding(.horizontal, 2)
-
-                    let plusState = dockScale(for: 3, active: false)
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        showNewSheet = true
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 34, height: 34)
-                                .background(prefs.accentColor, in: RoundedRectangle(cornerRadius: max(10, prefs.smallRadius), style: .continuous))
-                                .shadow(color: prefs.accentColor.opacity(0.25), radius: 5, y: 2)
-                                .scaleEffect(plusState.scale)
-                                .offset(y: plusState.lift)
-                            Text(phrase("New", "جدید"))
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        .frame(width: 48, height: 52)
-                        .background(
-                            GeometryReader { geo in
-                                Color.clear.preference(key: DockFrameKey.self, value: [3: geo.frame(in: .named("mac-dock"))])
-                            }
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(phrase("New page", "صفحهٔ جدید"))
-                    .accessibilityIdentifier("create")
-                    .disabled(!library.writable)
-                    .opacity(library.writable ? 1 : 0.45)
-                    .sheet(isPresented: $showNewSheet) {
-                        NewActionSheet(
-                            onNewPage: {
-                                showNewSheet = false
-                                open(nil)
-                            },
-                            onDailyNote: {
-                                showNewSheet = false
-                                Task {
-                                    do {
-                                        let id = try await library.openTodayNote(persian: Persian.active)
-                                        presentDocument(id: id, editing: true)
-                                    } catch {
-                                        library.problem = error.localizedDescription
-                                    }
-                                }
-                            },
-                            onVoiceNote: {
-                                showNewSheet = false
-                                tab = 0
-                                showQuickVoice = true
-                            }
-                        )
-                        .tint(prefs.accentColor)
-                        .preferredColorScheme(prefs.colorScheme)
-                        .presentationDetents([.height(250)])
-                        .presentationDragIndicator(.visible)
-                    }
-                    .sheet(item: $actionPage) { page in
-                        DSActionMenuSheet(
-                            title: page.name,
-                            subtitle: page.preview.isEmpty ? nil : page.preview,
-                            items: pageActionItems(page)
-                        )
-                        .tint(prefs.accentColor)
-                        .preferredColorScheme(prefs.colorScheme)
-                    }
-                    .sheet(item: $confirmTrashPage) { page in
-                        DSConfirmSheet(
-                            title: phrase("Move to trash?", "انتقال به سطل زباله؟"),
-                            message: phrase("“\(page.name)” will be moved to Trash and can be restored later.", "«\(page.name)» به سطل زباله منتقل می‌شود و بعداً قابل بازیابی است."),
-                            confirmLabel: phrase("Delete", "حذف"),
-                            destructive: true
-                        ) {
-                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                            Task {
-                                do { try await library.trashItem(id: page.id) }
-                                catch { library.problem = error.localizedDescription }
-                            }
-                        }
-                        .tint(prefs.accentColor)
-                        .preferredColorScheme(prefs.colorScheme)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background {
-                    RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(RoundedRectangle(cornerRadius: dockRadius, style: .continuous).fill(Paper.card.opacity(0.48)))
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: dockRadius, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.55), Paper.border], startPoint: .top, endPoint: .bottom),
-                            lineWidth: 0.8
-                        )
-                )
-                .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
-                .overlay(alignment: .topLeading) {
-                    if let hovered = dockHovered, let frame = dockFrames[hovered] {
-                        Text(dockTitle(for: hovered))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-                            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
-                            .fixedSize()
-                            .position(x: frame.midX, y: -22)
-                            .allowsHitTesting(false)
-                            .transition(prefs.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
-                    }
-                }
-                .coordinateSpace(name: "mac-dock")
-                .onPreferenceChange(DockFrameKey.self) { dockFrames.merge($0) { _, new in new } }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 2, coordinateSpace: .named("mac-dock"))
-                        .onChanged { value in
-                            dockDragX = value.location.x
-                            let validKeys = library.writable ? [0, 1, 2, 3] : [0, 1, 2]
-                            let nearest = validKeys.min { a, b in
-                                abs((dockFrames[a]?.midX ?? .greatestFiniteMagnitude) - value.location.x) <
-                                abs((dockFrames[b]?.midX ?? .greatestFiniteMagnitude) - value.location.x)
-                            }
-                            if let nearest, nearest != dockHovered {
-                                UISelectionFeedbackGenerator().selectionChanged()
-                                if prefs.reduceMotion {
-                                    dockHovered = nearest
-                                    if nearest < 3, tab != nearest { tab = nearest }
-                                } else {
-                                    withAnimation(.spring(response: 0.18, dampingFraction: 0.72)) {
-                                        dockHovered = nearest
-                                        if nearest < 3, tab != nearest { tab = nearest }
-                                    }
-                                }
-                            }
-                        }
-                        .onEnded { _ in
-                            let released = dockHovered
-                            if prefs.reduceMotion {
-                                dockDragX = nil
-                                dockHovered = nil
-                            } else {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.72)) {
-                                    dockDragX = nil
-                                    dockHovered = nil
-                                }
-                            }
-                            if released == 3, library.writable {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                open(nil)
-                            }
-                        }
-                )
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.bottom, 6)
-    }
-
-    private func dockTabItem(_ value: Int, _ symbol: String, activeSymbol: String, label: String) -> some View {
-        let active = tab == value
-        let state = dockScale(for: value, active: active)
-        return Button {
-            guard tab != value else { return }
-            UISelectionFeedbackGenerator().selectionChanged()
-            if prefs.reduceMotion {
-                tab = value
-            } else {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.66)) { tab = value }
-            }
-        } label: {
-            VStack(spacing: 3) {
-                ZStack(alignment: .bottom) {
-                    Image(systemName: active ? activeSymbol : symbol)
-                        .font(.system(size: 17, weight: active ? .semibold : .regular))
-                        .foregroundStyle(active ? prefs.accentColor : .secondary)
-                        .frame(width: 38, height: 34)
-                        .background(
-                            RoundedRectangle(cornerRadius: max(10, prefs.smallRadius), style: .continuous)
-                                .fill(active ? prefs.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
-                        )
-                        .scaleEffect(state.scale)
-                        .offset(y: state.lift)
-                }
-
-                HStack(spacing: 3) {
-                    if active {
-                        Circle()
-                            .fill(prefs.accentColor)
-                            .frame(width: 4, height: 4)
-                    }
-                    Text(label)
-                        .font(.system(size: 9.5, weight: active ? .bold : .medium))
-                        .foregroundStyle(active ? prefs.accentColor : .secondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(width: 56, height: 52)
-            .background(
-                GeometryReader { geo in
-                    Color.clear.preference(key: DockFrameKey.self, value: [value: geo.frame(in: .named("mac-dock"))])
-                }
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityIdentifier("tab-\(value)")
     }
 
     private func presentDocument(id: String, editing: Bool) {
@@ -1255,11 +980,4 @@ private struct WidgetCardSheet: Identifiable {
     let id = UUID()
     let title: String
     let cards: [FlashcardItem]
-}
-
-private struct DockFrameKey: PreferenceKey {
-    static var defaultValue: [Int: CGRect] = [:]
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
-        value.merge(nextValue()) { _, new in new }
-    }
 }

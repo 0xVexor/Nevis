@@ -40,6 +40,7 @@ export { AttachmentError, formatSize, sniffImage, type AttachmentRef, type Attac
 export { attachFiles } from './attach'
 export { allBlocksTemplate, dailyNoteTemplate, meetingNotesTemplate, taskListTemplate } from './template'
 export { DAILY_NOTE_FOLDER_NAMES, DAILY_NOTE_ICON, formatLocalYmd, isDailyNoteFolderName, isEmptyDocJson, type DailyNoteLabels } from './dailyNote'
+export { appendDocTask, collectDocTasks, extractDocPreview, removeDocTask, setDocTaskChecked, type DocTaskTarget, type ExtractedDocTask } from './docTasks'
 export { normalizeFa } from './findNormalize'
 export { getFind, scrollToMatch } from './find'
 export { drawingSvg, prepareExcalidraw } from './blocks/drawing'

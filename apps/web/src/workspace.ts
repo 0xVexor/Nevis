@@ -1,10 +1,10 @@
 // The notes app's state for one workspace in one tab: the page tree, the open documents, and the actions on them.
 // All writes go through the core client (one committed transaction each); this class only decides WHAT to write.
-import { normalizeFa } from '@nevis/editor'
+import { appendDocTask, normalizeFa, removeDocTask, setDocTaskChecked } from '@nevis/editor'
 import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
 import { exportBundle, importBundle, mdFileName, toMarkdown, type ImportResult } from '@nevis/bundle'
 import * as Y from 'yjs'
-import { BODY, project, uuidv7, writeBody, type PMJson } from '@nevis/schema'
+import { project, writeBody, type PMJson } from '@nevis/schema'
 import { SV } from '@nevis/protocol'
 import { zipSync, strToU8, type Zippable } from 'fflate'
 import { Mirror, mirrorFolder } from './mirror'
@@ -305,18 +305,7 @@ export class Workspace {
   async setTaskChecked(page: string, blockId: string, checked: boolean, ordinal = -1): Promise<void> {
     const h = await this.openDoc(page)
     try {
-      h.ydoc.transact(() => {
-        let seen = 0
-        const walk = (n: Y.XmlFragment | Y.XmlElement): boolean => {
-          for (const c of n.toArray() as (Y.XmlElement | Y.XmlText)[]) {
-            if (!('nodeName' in c)) continue // text (duck typing: another copy of Yjs in the bundle would fail `instanceof`)
-            if (c.nodeName === 'taskItem') { const mine = blockId ? c.getAttribute('blockId') === blockId : seen === ordinal; seen++; if (mine) { c.setAttribute('checked', checked as never); return true } }
-            if (walk(c)) return true
-          }
-          return false
-        }
-        walk(h.ydoc.getXmlFragment(BODY))
-      })
+      setDocTaskChecked(h.ydoc, { blockId, ordinal }, checked)
       await h.flush()
     } finally { await this.closeDoc(page) }
   }
@@ -353,14 +342,7 @@ export class Workspace {
   async appendTask(page: string, text: string): Promise<void> {
     const h = await this.openDoc(page)
     try {
-      h.ydoc.transact(() => {
-        const frag = h.ydoc.getXmlFragment(BODY)
-        const last = frag.length ? frag.get(frag.length - 1) : null
-        const item = new Y.XmlElement('taskItem'); item.setAttribute('checked', false as never); item.setAttribute('blockId', uuidv7() as never)
-        const para = new Y.XmlElement('paragraph'); para.insert(0, [new Y.XmlText(text)]); item.insert(0, [para])
-        if (last && 'nodeName' in last && last.nodeName === 'taskList') (last as Y.XmlElement).insert((last as Y.XmlElement).length, [item])
-        else { const list = new Y.XmlElement('taskList'); list.insert(0, [item]); frag.insert(frag.length, [list]) }
-      })
+      appendDocTask(h.ydoc, text)
       await h.flush()
     } finally { await this.closeDoc(page) }
   }
@@ -368,19 +350,7 @@ export class Workspace {
   async removeTask(page: string, blockId: string): Promise<void> {
     const h = await this.openDoc(page)
     try {
-      h.ydoc.transact(() => {
-        const walk = (n: Y.XmlFragment | Y.XmlElement): boolean => {
-          const kids = n.toArray() as (Y.XmlElement | Y.XmlText)[]
-          for (let i = 0; i < kids.length; i++) {
-            const c = kids[i]!
-            if (!('nodeName' in c)) continue
-            if (c.nodeName === 'taskItem' && c.getAttribute('blockId') === blockId) { n.delete(i, 1); return true }
-            if (walk(c)) return true
-          }
-          return false
-        }
-        walk(h.ydoc.getXmlFragment(BODY))
-      })
+      removeDocTask(h.ydoc, { blockId })
       await h.flush()
     } finally { await this.closeDoc(page) }
   }

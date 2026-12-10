@@ -1,34 +1,50 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { isDue } from '@nevis/core'
-import { Button, Toast } from './ds'
-import { DatabaseView } from './DatabaseView'
-import { DatabaseRowPeek } from './DatabaseRowPeek'
+import { Toast } from './ds'
 import { EditorPane } from './EditorPane'
 import { AppShell } from './shell/AppShell'
 import { HomeRoute } from './screens/HomeRoute'
 import { Trash } from './screens/Trash'
-import { Flashcards } from './screens/Flashcards'
-import { History } from './screens/History'
 import { projectWorkspacePages } from './shell/adapt'
 import { getTemplates, templateDoc } from './shell/oldTemplates'
 import { t } from './i18n'
 import { go, useRoute } from './router'
 import { matches } from './shortcutBindings'
-import { readSynced } from './workspaceSettings'
 import type { Workspace, WsStatus } from './workspace'
 import { PagesTable } from './screens/PagesTable'
-import { Settings } from './views/Settings'
-import { Graph } from './views/Graph'
 import { Tasks } from './screens/Tasks'
-import { Templates } from './views/Templates'
 import { Files } from './views/Files'
-import { RowPage } from './RowPage'
-import { BoardPage } from './BoardPage'
-import { Databases, Drawings } from './views/Databases'
 import { useReminders } from './reminders'
+
+const DatabaseView = lazy(() => import('./DatabaseView').then(m => ({ default: m.DatabaseView })))
+const DatabaseRowPeek = lazy(() => import('./DatabaseRowPeek').then(m => ({ default: m.DatabaseRowPeek })))
+const Flashcards = lazy(() => import('./screens/Flashcards').then(m => ({ default: m.Flashcards })))
+const History = lazy(() => import('./screens/History').then(m => ({ default: m.History })))
+const Settings = lazy(() => import('./views/Settings').then(m => ({ default: m.Settings })))
+const Graph = lazy(() => import('./views/Graph').then(m => ({ default: m.Graph })))
+const Templates = lazy(() => import('./views/Templates').then(m => ({ default: m.Templates })))
+const RowPage = lazy(() => import('./RowPage').then(m => ({ default: m.RowPage })))
+const BoardPage = lazy(() => import('./BoardPage').then(m => ({ default: m.BoardPage })))
+const Databases = lazy(() => import('./views/Databases').then(m => ({ default: m.Databases })))
+const Drawings = lazy(() => import('./views/Databases').then(m => ({ default: m.Drawings })))
 
 /** The app: a header with the sync status, a sidebar (navigation, new, tree, trash) and the screen of the current route. */
 export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: { ws: Workspace; onSignOut?: () => void; onWorkspaces?: () => void; onWorkspaceDeleted?: () => void; workspaceName?: string }) {
+  useEffect(() => {
+    // Warm lazy route chunks immediately after initial mount so offline transitions never miss uncached modules.
+    void Promise.all([
+      import('./DatabaseView'),
+      import('./DatabaseRowPeek'),
+      import('./screens/Flashcards'),
+      import('./screens/History'),
+      import('./views/Settings'),
+      import('./views/Graph'),
+      import('./views/Templates'),
+      import('./RowPage'),
+      import('./BoardPage'),
+      import('./views/Databases'),
+    ])
+  }, [])
   useReminders(ws)
   const route = useRoute()
   const [, redraw] = useState(0)
@@ -97,26 +113,25 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
   }, [ws]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const page = selected ? ws.tree.byId.get(selected)?.page : undefined
-  const calendar = readSynced(ws).calendar
   const screen = (() => {
     if (route.name === 'page') {
       if (!page) return <p className="small screen">{ws.data.pages.find(p => p.id === selected)?.trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
       if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
       return (
-        <>
+        <Suspense fallback={null}>
           {ws.isBoard(page.id) ? <BoardPage key={page.id} ws={ws} id={page.id} title={page.title} /> : page.type === 'database' ? <DatabaseView key={page.id} ws={ws} id={page.id} onPeek={row => setPeek({ db: page.id, row })} /> : <EditorPane key={`${page.id}:${ws.reopenCount(page.id)}`} ws={ws} id={page.id} title={page.title} />}
-        </>
+        </Suspense>
       )
     }
     if (route.name === 'all') return <div data-testid="all-pages"><PagesTable pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)} onOpen={select} onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })} onClose={() => undefined} /></div>
-    if (route.name === 'templates') return <Templates ws={ws} />
-    if (route.name === 'settings') return <Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} />
-    if (route.name === 'row') return <RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} />
-    if (route.name === 'databases') return <Databases ws={ws} onNew={createDb} />
-    if (route.name === 'drawings') return <Drawings ws={ws} />
+    if (route.name === 'templates') return <Suspense fallback={null}><Templates ws={ws} /></Suspense>
+    if (route.name === 'settings') return <Suspense fallback={null}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
+    if (route.name === 'row') return <Suspense fallback={null}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
+    if (route.name === 'databases') return <Suspense fallback={null}><Databases ws={ws} onNew={createDb} /></Suspense>
+    if (route.name === 'drawings') return <Suspense fallback={null}><Drawings ws={ws} /></Suspense>
     if (route.name === 'files') return <Files ws={ws} />
-    if (route.name === 'graph') return <Graph ws={ws} currentId={lastPage.current || undefined} />
-    if (route.name === 'cards') return <Flashcards ws={ws} />
+    if (route.name === 'graph') return <Suspense fallback={null}><Graph ws={ws} currentId={lastPage.current || undefined} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={null}><Flashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <Tasks ws={ws} />
     if (route.name === 'trash') return <div data-testid="trash"><Trash items={projectWorkspacePages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={page => { if (confirm(t('Delete “{title}” permanently? This cannot be undone on any device.', { title: page.title || t('Untitled') }))) void ws.purge(page.id) }} onEmpty={() => { if (confirm(t('Delete everything in the trash permanently? This cannot be undone.'))) void ws.emptyTrash() }} /></div>
     return <HomeRoute ws={ws} onOpen={select} onNewPage={() => void create('')} onTemplate={templateId => {
@@ -137,9 +152,9 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
       >
         {screen}
       </AppShell>
-      {activePeek && <DatabaseRowPeek key={activePeek.row} ws={ws} dbId={activePeek.db} rowId={activePeek.row}
-        onClose={() => setPeek(null)} onFullPage={() => { setPeek(null); go({ name: 'row', db: activePeek.db, id: activePeek.row }) }} />}
-      {history && route.name === 'page' && <History ws={ws} id={route.id} title={ws.tree.byId.get(route.id)?.page.title ?? ''} onClose={() => setHistory(false)} />}
+      {activePeek && <Suspense fallback={null}><DatabaseRowPeek key={activePeek.row} ws={ws} dbId={activePeek.db} rowId={activePeek.row}
+        onClose={() => setPeek(null)} onFullPage={() => { setPeek(null); go({ name: 'row', db: activePeek.db, id: activePeek.row }) }} /></Suspense>}
+      {history && route.name === 'page' && <Suspense fallback={null}><History ws={ws} id={route.id} title={ws.tree.byId.get(route.id)?.page.title ?? ''} onClose={() => setHistory(false)} /></Suspense>}
       {ws.notice && <Toast msg={ws.notice} onClose={() => ws.notify('')} />}
       {toast && <Toast msg={toast.msg} action={toast.undo ? t('Undo') : undefined} actionHint="Ctrl+Z" onAction={toast.undo} onClose={() => setToast(null)} />}
     </>

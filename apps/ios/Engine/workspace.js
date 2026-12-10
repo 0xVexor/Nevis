@@ -1,53 +1,27 @@
 import './editor.css'
 import { buildTree, Client, createPage, DocHandle, extractCards, foldSchedules, intervalLabel, isDue, isInside, loadDoc, movePage, readPages, renamePage, restorePage, reviewCard, reviewTimes, setPageMeta, setSetting, trashPage } from '@nevis/core'
-import { SV, uuidv7 } from '@nevis/protocol'
-import { project, schema, writeBody } from '@nevis/schema'
+import { SV } from '@nevis/protocol'
+import { project, writeBody } from '@nevis/schema'
 import { IdbBlobStore, IdbStore } from '@nevis/store-idb'
 import { SyncRuntime } from '../../web/src/runtime'
 import { createWorkspaceEditor } from '../../web/src/editor/createWorkspaceEditor'
 import { installTranslator, t } from '../../web/src/i18n'
 import { apply as applyDeviceSettings, getSettings, updateSettings } from '../../web/src/deviceSettings'
-import { COVER_SCENES } from '../../web/src/ds/scenery'
-import { DS_ICONS, ICON_GROUPS } from '../../web/src/ds/iconData'
-import { GLYPHS, ICON_PREFIX, isGlyph, parseIcon } from '../../web/src/ds/iconSet'
-import { DAILY_NOTE_ICON, dailyNoteTemplate, insertBlock, insertPageLink, isEmptyDocJson } from '@nevis/editor'
+import {
+  appendDocTask,
+  collectDocTasks,
+  DAILY_NOTE_ICON,
+  dailyNoteTemplate,
+  extractDocPreview,
+  insertBlock,
+  isEmptyDocJson,
+  removeDocTask,
+  setDocTaskChecked,
+} from '@nevis/editor'
+import { closeMetaSheet, createMetaSheetController } from './metaSheet'
 import { nativeFetch } from './transport'
 import { toolbar } from './toolbar'
 import * as Y from 'yjs'
-
-const COVERS = [
-  { id: 'ds-lilac', label: 'Lilac', css: 'linear-gradient(120deg, #e7d6f7, #bcd7f7 55%, #c8f0e4)' },
-  { id: 'ds-periwinkle', label: 'Periwinkle', css: 'linear-gradient(120deg, #d9e6ff, #e4d9ff)' },
-  { id: 'ds-mint', label: 'Mint', css: 'linear-gradient(120deg, #cdeee8, #dff3c9)' },
-  { id: 'ds-peach', label: 'Peach', css: 'linear-gradient(120deg, #ffe3c7, #ffd3dc)' },
-  { id: 'ds-rose', label: 'Rose', css: 'linear-gradient(120deg, #ffd9e2, #ffe9cf)' },
-  { id: 'ds-sage', label: 'Sage', css: 'linear-gradient(120deg, #cfe3d4, #e6efd2)' },
-  { id: 'ds-sand', label: 'Sand', css: 'linear-gradient(120deg, #f1e5e3, #e6edf2)' },
-  { id: 'ds-slate', label: 'Slate', css: 'linear-gradient(120deg, #d9e4ea, #b9c7d6)' },
-  { id: 'ds-dusk', label: 'Dusk', css: 'linear-gradient(120deg, #3b3f6e, #6d7fa8)' },
-  { id: 'ds-ink', label: 'Ink', css: 'linear-gradient(120deg, #2a2d4a, #0d0e14)' },
-  ...COVER_SCENES,
-]
-const ICON_COLORS = ['#6a5cff', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#64748b']
-const ORDERED_ICON_GROUPS = [...ICON_GROUPS.filter(g => g.id === 'subjects'), ...ICON_GROUPS.filter(g => g.id !== 'subjects')]
-
-const coverCss = raw => {
-  if (!raw) return ''
-  try {
-    const c = typeof raw === 'string' ? JSON.parse(raw) : raw
-    if (c?.kind === 'gradient' || c?.kind === 'scene') return COVERS.find(x => x.id === c.id)?.css ?? ''
-  } catch {}
-  return ''
-}
-
-const renderIconMarkup = (icon, size = 24) => {
-  if (!icon) return ''
-  if (!isGlyph(icon)) return ''
-  const { name, color } = parseIcon(icon)
-  const g = DS_ICONS[name] ?? GLYPHS[name]
-  if (!g) return ''
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color || 'currentColor'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g[1]}</svg>`
-}
 
 let rt, remote, page, pages = [], allPages = [], refresh = Promise.resolve()
 const byId = id => allPages.find(p => p.id === id)
@@ -60,6 +34,14 @@ function publishAccess() {
   return access
 }
 const locked = () => !writable() || rt.upgradeRequired || page?.handle.needsUpdate || page?.handle.diverged || !byId(page?.id)
+const { renderPageMeta, openMetaSheet } = createMetaSheetController({
+  getPage: () => page,
+  getById: byId,
+  getPages: () => pages,
+  isLocked: locked,
+  getRuntime: () => rt,
+  refreshList: list,
+})
 
 async function readInboxId(tx) {
   try { return JSON.parse((await tx.getField(rt.ws, 'inbox'))?.val ?? '""') || '' } catch { return '' }
@@ -112,29 +94,6 @@ async function tree() {
   })))
 }
 
-const pmTextOf = n => {
-  if (!n) return ''
-  if (n.type === 'text') return n.text ?? ''
-  if (n.type === 'pageLink') return String(n.attrs?.label ?? '')
-  if (n.type === 'mathInline') return String(n.attrs?.latex ?? '')
-  return (n.content ?? []).map(pmTextOf).join('')
-}
-
-function collectTasks(docNode) {
-  const out = []
-  const walk = n => {
-    if (!n) return
-    if (n.type === 'taskItem') {
-      const text = (n.content ?? []).filter(c => c.type === 'paragraph').map(pmTextOf).join(' ').trim()
-      if (text) out.push({ blockId: typeof n.attrs?.blockId === 'string' ? n.attrs.blockId : '', text, checked: n.attrs?.checked === true })
-      return
-    }
-    for (const c of n.content ?? []) walk(c)
-  }
-  walk(docNode)
-  return out
-}
-
 async function tasks() {
   const built = buildTree(await readPages(rt.store))
   const docs = Array.from(built.byId.values(), n => n.page).filter(p => p.type === 'page' && p.kind === 'doc')
@@ -147,7 +106,7 @@ async function tasks() {
       const recent = JSON.parse((await tx.getMeta('recent:' + p.id)) || '{}')
       const doc = await loadDoc(tx, p.id)
       try {
-        const found = collectTasks(project(doc))
+        const found = collectDocTasks(project(doc))
         found.forEach((task, ordinal) => {
           items.push({
             id: p.id + ':' + (task.blockId || ordinal),
@@ -173,22 +132,7 @@ async function toggleTask({ pageId, blockId, checked, ordinal }) {
   if (!writable() || rt.upgradeRequired) throw Error(t('Read-only page'))
   const h = await DocHandle.open({ client: rt.client, doc: pageId })
   try {
-    h.ydoc.transact(() => {
-      let seen = 0
-      const walk = n => {
-        for (const c of n.toArray()) {
-          if (!('nodeName' in c)) continue
-          if (c.nodeName === 'taskItem') {
-            const mine = blockId ? c.getAttribute('blockId') === blockId : seen === ordinal
-            seen++
-            if (mine) { c.setAttribute('checked', !!checked); return true }
-          }
-          if (walk(c)) return true
-        }
-        return false
-      }
-      walk(h.ydoc.getXmlFragment('body'))
-    })
+    setDocTaskChecked(h.ydoc, { blockId, ordinal }, checked)
     await h.flush()
     rt.written({ docs: [pageId] })
     return true
@@ -208,18 +152,7 @@ async function addTask({ text, pageId }) {
   }
   const h = await DocHandle.open({ client: rt.client, doc: targetId })
   try {
-    h.ydoc.transact(() => {
-      const frag = h.ydoc.getXmlFragment('body')
-      const last = frag.length ? frag.get(frag.length - 1) : null
-      const item = new Y.XmlElement('taskItem')
-      item.setAttribute('checked', false)
-      item.setAttribute('blockId', uuidv7())
-      const para = new Y.XmlElement('paragraph')
-      para.insert(0, [new Y.XmlText(label)])
-      item.insert(0, [para])
-      if (last && 'nodeName' in last && last.nodeName === 'taskList') last.insert(last.length, [item])
-      else { const listNode = new Y.XmlElement('taskList'); listNode.insert(0, [item]); frag.insert(frag.length, [listNode]) }
-    })
+    appendDocTask(h.ydoc, label)
     await h.flush()
     rt.written(createdInbox ? { docs: [targetId], ents: [rt.ws, targetId] } : { docs: [targetId] })
     return true
@@ -230,24 +163,7 @@ async function deleteTask({ pageId, blockId, ordinal }) {
   if (!writable() || rt.upgradeRequired) throw Error(t('Read-only page'))
   const h = await DocHandle.open({ client: rt.client, doc: pageId })
   try {
-    h.ydoc.transact(() => {
-      let seen = 0
-      const walk = n => {
-        const kids = n.toArray()
-        for (let i = 0; i < kids.length; i++) {
-          const c = kids[i]
-          if (!('nodeName' in c)) continue
-          if (c.nodeName === 'taskItem') {
-            const mine = blockId ? c.getAttribute('blockId') === blockId : seen === ordinal
-            seen++
-            if (mine) { n.delete(i, 1); return true }
-          }
-          if (walk(c)) return true
-        }
-        return false
-      }
-      walk(h.ydoc.getXmlFragment('body'))
-    })
+    removeDocTask(h.ydoc, { blockId, ordinal })
     await h.flush()
     rt.written({ docs: [pageId] })
     return true
@@ -317,8 +233,7 @@ async function start(scope) {
             const doc = await loadDoc(tx, id)
             try {
               const old = JSON.parse(await tx.getMeta('recent:' + id) || '{}')
-              const root = schema.nodeFromJSON(project(doc))
-              const preview = root.textBetween(0, Math.min(220, root.content.size), ' ').slice(0, 180)
+              const preview = extractDocPreview(project(doc))
               await tx.setMeta('recent:' + id, JSON.stringify({ modified: old.modified ?? row.createdAt, preview }))
             } finally { doc.destroy() }
           })
@@ -370,194 +285,6 @@ async function flush() {
   await current.handle.flush()
   if (current.handle.diverged || current.handle.unsaved) throw Error(t('Could not save your changes'))
   if (current.changed) { await cachePreview(current); current.changed = false }
-}
-
-function closeMetaSheet() { document.getElementById('meta-sheet')?.remove() }
-
-function renderPageMeta() {
-  const row = page ? byId(page.id) : null
-  const coverEl = document.getElementById('cover')
-  const coverBtn = document.getElementById('cover-edit')
-  const iconBtn = document.getElementById('page-icon')
-  const actionsEl = document.getElementById('pg-actions')
-  const addIconBtn = document.getElementById('add-icon')
-  const addCoverBtn = document.getElementById('add-cover')
-  if (!row) {
-    coverEl.hidden = iconBtn.hidden = actionsEl.hidden = true
-    return
-  }
-  const canEdit = !!page?.editing && !locked()
-  const css = coverCss(row.cover)
-  coverEl.hidden = !css
-  coverEl.style.background = css || ''
-  coverBtn.hidden = !canEdit || !css
-  coverBtn.textContent = t('Change cover')
-  coverBtn.onclick = () => openMetaSheet('cover')
-
-  const svg = renderIconMarkup(row.icon, 24)
-  iconBtn.hidden = !row.icon
-  if (svg) iconBtn.innerHTML = svg
-  else iconBtn.textContent = row.icon || ''
-  iconBtn.onclick = () => { if (canEdit) openMetaSheet('icon') }
-
-  addIconBtn.textContent = '+ ' + t('Add icon')
-  addCoverBtn.textContent = '+ ' + t('Add cover')
-  addIconBtn.hidden = !!row.icon
-  addCoverBtn.hidden = !!css
-  addIconBtn.onclick = () => openMetaSheet('icon')
-  addCoverBtn.onclick = () => openMetaSheet('cover')
-  actionsEl.hidden = !canEdit || (!!row.icon && !!css)
-}
-
-async function applyPageMeta(patch, close = true) {
-  if (!page || locked()) return
-  await setPageMeta(rt.client, page.id, patch)
-  rt.written({ ents: [page.id] })
-  await list()
-  renderPageMeta()
-  if (close) closeMetaSheet()
-}
-
-function openMetaSheet(kind, linkRange = null) {
-  closeMetaSheet()
-  if (!page?.editing || locked()) return
-  document.activeElement?.blur()
-  const sheet = document.createElement('section')
-  sheet.id = 'meta-sheet'
-  sheet.className = 'meta-sheet'
-  const head = document.createElement('header')
-  head.className = 'meta-sheet-head'
-  const titleSpan = document.createElement('span')
-  titleSpan.textContent = kind === 'icon' ? t('Add icon') : kind === 'link' ? t('Link to page') : t('Add cover')
-  const btns = document.createElement('div')
-  btns.style.display = 'flex'
-  btns.style.gap = '6px'
-  const row = byId(page.id)
-  if ((kind === 'icon' && row?.icon) || (kind === 'cover' && coverCss(row?.cover))) {
-    const rm = document.createElement('button')
-    rm.type = 'button'
-    rm.textContent = t('Remove')
-    rm.onclick = () => void applyPageMeta(kind === 'icon' ? { icon: '' } : { cover: null })
-    btns.append(rm)
-  }
-  const cl = document.createElement('button')
-  cl.type = 'button'
-  cl.textContent = t('Close')
-  cl.onclick = closeMetaSheet
-  btns.append(cl)
-  head.append(titleSpan, btns)
-  sheet.append(head)
-
-  if (kind === 'icon') {
-    const cur = row?.icon && isGlyph(row.icon) ? parseIcon(row.icon) : null
-    const currentName = cur?.name
-    const search = document.createElement('input')
-    search.className = 'meta-search'
-    search.dir = 'auto'
-    search.placeholder = t('Search icons…')
-    const scroll = document.createElement('div')
-    scroll.className = 'meta-icon-scroll'
-
-    const openColorVariantPopup = (iconName, svgBody) => {
-      sheet.querySelector('.meta-color-pop')?.remove()
-      const pop = document.createElement('div')
-      pop.className = 'meta-color-pop'
-      pop.setAttribute('role', 'dialog')
-      const choices = [undefined, ...ICON_COLORS]
-      for (const c of choices) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'meta-color-choice'
-        btn.setAttribute('aria-label', c || t('Automatic'))
-        btn.style.color = c || 'var(--ds-accent)'
-        btn.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svgBody}</svg>`
-        btn.onclick = () => {
-          void applyPageMeta({ icon: ICON_PREFIX + iconName + (c ? '@' + c : '') }, true)
-        }
-        pop.append(btn)
-      }
-      sheet.append(pop)
-    }
-
-    const paintGroups = () => {
-      const q = search.value.trim().toLowerCase()
-      scroll.replaceChildren()
-      let count = 0
-      for (const g of ORDERED_ICON_GROUPS) {
-        const names = Object.keys(g.icons).filter(n => !q || n.includes(q) || g.icons[n][0].includes(q))
-        if (!names.length) continue
-        count += names.length
-        const label = document.createElement('h4')
-        label.className = 'meta-group-title'
-        label.textContent = t(g.label)
-        const grid = document.createElement('div')
-        grid.className = 'meta-grid-icon'
-        for (const n of names) {
-          const b = document.createElement('button')
-          b.type = 'button'
-          b.className = 'meta-icon-btn'
-          b.setAttribute('aria-label', n)
-          b.setAttribute('aria-pressed', String(currentName === n))
-          b.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g.icons[n][1]}</svg>`
-          b.onclick = () => openColorVariantPopup(n, g.icons[n][1])
-          grid.append(b)
-        }
-        scroll.append(label, grid)
-      }
-      if (!count) {
-        const empty = document.createElement('p')
-        empty.style.color = 'var(--ds-text-2)'
-        empty.style.fontSize = '13px'
-        empty.textContent = t('No icon found')
-        scroll.append(empty)
-      }
-    }
-    search.oninput = paintGroups
-    paintGroups()
-    sheet.append(search, scroll)
-  } else if (kind === 'link') {
-    const scroll = document.createElement('div')
-    scroll.className = 'meta-icon-scroll'
-    const others = pages.filter(p => p.id !== page.id)
-    if (!others.length) {
-      const empty = document.createElement('p')
-      empty.style.cssText = 'color:var(--ds-text-2);font-size:13px;margin:8px 4px'
-      empty.textContent = document.documentElement.lang === 'fa' ? 'صفحه دیگری برای پیوند وجود ندارد.' : 'No other pages to link.'
-      scroll.append(empty)
-    } else {
-      for (const p of others) {
-        const rowBtn = document.createElement('button')
-        rowBtn.type = 'button'
-        rowBtn.className = 'command-row'
-        rowBtn.textContent = p.title || t('Untitled')
-        rowBtn.onclick = () => {
-          if (linkRange && page?.editor) {
-            const chain = page.editor.chain().focus()
-            if (linkRange.to > linkRange.from) chain.deleteRange(linkRange)
-            else chain.setTextSelection(linkRange.from)
-            chain.run()
-            insertPageLink(page.editor, p.id, p.title || t('Untitled'))
-          }
-          closeMetaSheet()
-        }
-        scroll.append(rowBtn)
-      }
-    }
-    sheet.append(scroll)
-  } else {
-    const grid = document.createElement('div')
-    grid.className = 'meta-grid-cover'
-    for (const c of COVERS) {
-      const b = document.createElement('button')
-      b.type = 'button'
-      b.style.background = c.css
-      b.textContent = t(c.label)
-      b.onclick = () => void applyPageMeta({ cover: JSON.stringify({ kind: 'gradient', id: c.id }) })
-      grid.append(b)
-    }
-    sheet.append(grid)
-  }
-  document.body.append(sheet)
 }
 
 window.addEventListener('pick-page-link', e => {
@@ -787,6 +514,18 @@ async function graph() {
   return { nodes, edges }
 }
 
+async function writeDocWithPreview(id, docJson) {
+  const ydoc = new Y.Doc()
+  try {
+    if (docJson?.content?.length) writeBody(ydoc, docJson)
+    await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(ydoc))
+    const preview = extractDocPreview(docJson)
+    await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
+  } finally {
+    ydoc.destroy()
+  }
+}
+
 async function hydrateDailyNoteDoc(id, titleText) {
   await setPageMeta(rt.client, id, { icon: DAILY_NOTE_ICON })
   const docJson = dailyNoteTemplate(titleText, {
@@ -795,16 +534,7 @@ async function hydrateDailyNoteDoc(id, titleText) {
     notes: t('Notes'),
     review: t('End-of-day review'),
   })
-  const dailyDoc = new Y.Doc()
-  try {
-    writeBody(dailyDoc, docJson)
-    await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(dailyDoc))
-    const rootPm = schema.nodeFromJSON(docJson)
-    const preview = rootPm.textBetween(0, Math.min(220, rootPm.content.size), ' ').slice(0, 180)
-    await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
-  } finally {
-    dailyDoc.destroy()
-  }
+  await writeDocWithPreview(id, docJson)
   rt.written({ ents: [id], docs: [id] })
   await list()
 }
@@ -982,15 +712,8 @@ export async function execute(command, data) {
             const srcDoc = await loadDoc(tx, src.id)
             try { return project(srcDoc) } finally { srcDoc.destroy() }
           })
-          const copyDoc = new Y.Doc()
-          try {
-            if (projected?.content?.length) writeBody(copyDoc, projected)
-            await rt.client.writeYUpdate(newId, Y.encodeStateAsUpdate(copyDoc))
-            const rootPm = schema.nodeFromJSON(projected)
-            const preview = rootPm.textBetween(0, Math.min(220, rootPm.content.size), ' ').slice(0, 180)
-            await rt.store.run(tx => tx.setMeta('recent:' + newId, JSON.stringify({ modified: Date.now(), preview })))
-            touchedDocs.push(newId)
-          } finally { copyDoc.destroy() }
+          await writeDocWithPreview(newId, projected)
+          touchedDocs.push(newId)
         }
         for (const child of node.children) await cloneNode(child, newId, false)
         return newId
