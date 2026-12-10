@@ -8,7 +8,7 @@ import { openCommandPalette } from './commandPalette'
 import { editLink } from './linkPrompt'
 import { linkSelection } from './slash'
 import { PageLinkPicker } from '../PageLinkPicker'
-import { legacyPages } from '../shell/adapt'
+import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 
 /** Clipboard, formatting and page actions use the same menu as the reference app. */
@@ -140,5 +140,5 @@ export function EditorMenus({ editor, ws, id, row = false, quickNote }: { editor
       editor.chain().focus().insertContentAt({ from: selected.from, to: selected.to }, { type: 'pageLink', attrs: { dstId: destination, label: selected.text } }).run()
     } catch { ws.notify(t('Could not complete the action. Please try again.')) }
   }
-  return <>{menu}{link && <Popover anchor={link.rect} onClose={() => setLink(null)}><PageLinkPicker allPages={legacyPages(ws)} text={link.text} currentId={id} onPick={(target, title) => void pick(target, title)} /></Popover>}</>
+  return <>{menu}{link && <Popover anchor={link.rect} onClose={() => setLink(null)}><PageLinkPicker allPages={projectWorkspacePages(ws)} text={link.text} currentId={id} onPick={(target, title) => void pick(target, title)} /></Popover>}</>
 }

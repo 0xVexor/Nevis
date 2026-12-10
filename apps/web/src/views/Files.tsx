@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { createPage } from '@nevis/core'
 import { Explorer, type FileOps } from '../shell/Explorer'
-import { legacyPages } from '../shell/adapt'
+import { projectWorkspacePages } from '../shell/adapt'
 import { go } from '../router'
 import { t } from '../i18n'
 import type { Page } from '../shell/model'
@@ -11,7 +11,7 @@ import type { Workspace } from '../workspace'
 import { showToast } from '../toast'
 
 export function Files({ ws, initialFolder }: { ws: Workspace; initialFolder?: string }) {
-  const pages = useMemo(() => legacyPages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const stub = (id: string, parent: string | null): Page => ({ id, parentId: parent, title: '', favorite: false, sort: 0, content: null, updatedAt: Date.now(), deletedAt: null })
   const ops: FileOps = {
     rename: (id, title) => ws.setTitle(id, title),

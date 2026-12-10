@@ -25,7 +25,7 @@ import { isGlyph, parseIcon } from './ds/iconSet'
 import { CoverBanner, CoverPicker } from './shell/Cover'
 import { PageStatusChip } from './shell/PageStatusChip'
 import { iconNode } from './ds/iconSet'
-import { legacyPages } from './shell/adapt'
+import { projectWorkspacePages } from './shell/adapt'
 import type { Cover } from './shell/model'
 import { t } from './i18n'
 import type { DocHandle } from '@nevis/core'
@@ -67,7 +67,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     return () => { dead = true; if (ed) { closeCommandPalette(ed); ed.destroy() }; if (handle) void ws.closeDoc(id) }
   }, [ws, id])
 
-  const meta = legacyPages(ws).find(p => p.id === id)
+  const meta = projectWorkspacePages(ws).find(p => p.id === id)
   const [picker, setPicker] = useState<DOMRect | null>(null)
   const [coverMenu, setCoverMenu] = useState<DOMRect | null>(null)
   const [tagDraft, setTagDraft] = useState('')

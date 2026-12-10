@@ -4,7 +4,7 @@ import { isDue } from '@nevis/core'
 import { useSettings } from '../deviceSettings'
 import { t } from '../i18n'
 import { go } from '../router'
-import { legacyPages, legacyTasks } from '../shell/adapt'
+import { projectWorkspacePages, projectWorkspaceTasks } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 import { createQuickVoiceNote, openDailyNote } from '../dailyNote'
 import { VoiceRecorder } from '../editor/VoiceRecorder'
@@ -16,9 +16,9 @@ export function HomeRoute({ ws, onOpen, onNewPage, onTemplate, onWorkspaces }: {
   const settings = useSettings()
   const [mobile, setMobile] = useState(() => matchMedia('(max-width: 760px)').matches)
   useEffect(() => { const query = matchMedia('(max-width: 760px)'); const change = () => setMobile(query.matches); query.addEventListener('change', change); return () => query.removeEventListener('change', change) }, [])
-  const pages = useMemo(() => legacyPages(ws).filter(page => !ws.data.databases.has(page.id)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws).filter(page => !ws.data.databases.has(page.id)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const [focusFirstNote] = useState(() => !pages.some(page => !page.deletedAt && page.kind !== 'folder'))
-  const tasks = useMemo(() => legacyTasks(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tasks = useMemo(() => projectWorkspaceTasks(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const [due, setDue] = useState<number | null>(null)
   const [voiceOpen, setVoiceOpen] = useState(false)
   useEffect(() => { const f = () => setVoiceOpen(true); window.addEventListener('nevis:quick-voice', f); return () => window.removeEventListener('nevis:quick-voice', f) }, [])

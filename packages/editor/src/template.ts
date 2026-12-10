@@ -1,5 +1,7 @@
 // The "all blocks" page: one of every block, in Persian, used as a template and as the demo page of M8a. A NEW page with a NEW id is the
 // one place a document may be built from JSON (ADR-0003 §7); block ids are left empty and assigned by the identity plugin.
+import type { DailyNoteLabels } from './dailyNote'
+
 type J = { type: string; attrs?: Record<string, unknown>; content?: J[]; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[] }
 const t = (text: string, marks?: J['marks']): J => ({ type: 'text', text, ...(marks ? { marks } : {}) })
 /** A paragraph; an empty string is NOT a text node (ProseMirror refuses empty text), so `p('')` is an empty paragraph. */
@@ -62,7 +64,7 @@ export function taskListTemplate(): J {
 }
 export function dailyNoteTemplate(
   date: string,
-  labels: { focus?: string; plan: string; notes: string; review?: string } = {
+  labels: DailyNoteLabels = {
     focus: 'تمرکز امروز',
     plan: 'برنامهٔ امروز',
     notes: 'یادداشت‌ها',

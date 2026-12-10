@@ -375,3 +375,75 @@ func TestRemoteMCPAndOAuthFlow(t *testing.T) {
 		t.Fatalf("expected 401 after revoke, got %d", revW.Code)
 	}
 }
+
+func TestMCPToolRegistryMatchesSchemas(t *testing.T) {
+	schemas := mcpToolSchemas()
+	schemaNames := make(map[string]bool, len(schemas))
+	for _, s := range schemas {
+		name, _ := s["name"].(string)
+		if name == "" {
+			t.Fatalf("found schema with empty name: %#v", s)
+		}
+		if schemaNames[name] {
+			t.Fatalf("duplicate schema definition for tool %q", name)
+		}
+		schemaNames[name] = true
+		if name == "get_attachment" {
+			continue // dispatched via structured attachment response path
+		}
+		if _, ok := mcpToolRegistry[name]; !ok {
+			t.Fatalf("tool %q is declared in mcpToolSchemas() but missing from mcpToolRegistry", name)
+		}
+	}
+	for name := range mcpToolRegistry {
+		if !schemaNames[name] {
+			t.Fatalf("tool %q is registered in mcpToolRegistry but missing from mcpToolSchemas()", name)
+		}
+	}
+}
+
+func TestMCPDailyNoteRichTemplate(t *testing.T) {
+	m := newM4(t)
+	ownerTok := m.signup(t, "dailyowner", "laptop").body["token"].(string)
+	wsID := m.do(t, "POST", "/v1/ws", map[string]any{"name": "Daily"}, bearer(ownerTok)).body["id"].(string)
+	mcpTok := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "DailyAgent"}, bearer(ownerTok)).body["token"].(string)
+
+	callTool := func(id int, name string, args map[string]any) string {
+		body, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params":  map[string]any{"name": name, "arguments": args},
+		})
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(string(body)))
+		req.Header.Set("Authorization", "Bearer "+mcpTok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		m.srv.Config.Handler.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("mcp %s = %d %s", name, w.Code, w.Body.String())
+		}
+		var resp map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		res := resp["result"].(map[string]any)
+		if res["isError"] == true {
+			t.Fatalf("tool %s returned error: %v", name, res)
+		}
+		return res["content"].([]any)[0].(map[string]any)["text"].(string)
+	}
+
+	createdRaw := callTool(1, "get_daily_note", map[string]any{"workspaceId": wsID})
+	var created map[string]any
+	if err := json.Unmarshal([]byte(createdRaw), &created); err != nil {
+		t.Fatalf("unmarshal get_daily_note: %v (%s)", err, createdRaw)
+	}
+	if created["created"] != true {
+		t.Fatalf("expected created=true on first get_daily_note, got %v", created)
+	}
+	readBack := callTool(2, "get_daily_note", map[string]any{"workspaceId": wsID})
+	for _, want := range []string{"تمرکز امروز", "برنامهٔ امروز", "یادداشت‌ها", "جمع‌بندی پایان روز"} {
+		if !strings.Contains(readBack, want) {
+			t.Fatalf("expected %q in daily note markdown, got %s", want, readBack)
+		}
+	}
+}

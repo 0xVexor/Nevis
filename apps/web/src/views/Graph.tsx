@@ -2,12 +2,12 @@
 // fed from the link index of the new data layer.
 import { useMemo } from 'react'
 import { go } from '../router'
-import { legacyPages } from '../shell/adapt'
+import { projectWorkspacePages } from '../shell/adapt'
 import { GraphView } from '../shell/graph/GraphView'
 import type { Workspace } from '../workspace'
 
 export function Graph({ ws, currentId }: { ws: Workspace; currentId?: string }) {
-  const pages = useMemo(() => legacyPages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const edges = useMemo(() => ws.search.edges().map(e => [e.from, e.to] as [string, string]), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const relations = useMemo(() => {
     const rows = new Map<string, { db: string; page: (typeof pages)[number] }>()

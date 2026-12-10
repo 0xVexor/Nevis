@@ -7,14 +7,14 @@ import { KIND_ICON } from '../DatabaseToolbar'
 import { PageIcon } from '../shell/PageIcon'
 import { go } from '../router'
 import { t } from '../i18n'
-import { legacyPages } from '../shell/adapt'
+import { projectWorkspacePages } from '../shell/adapt'
 import { Databases as DatabaseList } from '../shell/Databases'
 import { Drawings as DrawingList, type DrawingInfo } from '../shell/Drawings'
 import type { Page } from '../shell/model'
 import type { Workspace } from '../workspace'
 
 export function Databases({ ws, onNew }: { ws: Workspace; onNew: () => void }) {
-  const pages = useMemo(() => legacyPages(ws).filter(p => !p.deletedAt).map(p => (ws.data.databases.has(p.id) ? { ...p, dbHost: p.id } : p)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt).map(p => (ws.data.databases.has(p.id) ? { ...p, dbHost: p.id } : p)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const preview = (page: Page) => {
     const db = ws.data.databases.get(page.id)
     if (!db) return null

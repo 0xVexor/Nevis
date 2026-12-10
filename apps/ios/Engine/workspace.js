@@ -10,7 +10,7 @@ import { apply as applyDeviceSettings, getSettings, updateSettings } from '../..
 import { COVER_SCENES } from '../../web/src/ds/scenery'
 import { DS_ICONS, ICON_GROUPS } from '../../web/src/ds/iconData'
 import { GLYPHS, ICON_PREFIX, isGlyph, parseIcon } from '../../web/src/ds/iconSet'
-import { dailyNoteTemplate, insertBlock, insertPageLink } from '@nevis/editor'
+import { DAILY_NOTE_ICON, dailyNoteTemplate, insertBlock, insertPageLink, isEmptyDocJson } from '@nevis/editor'
 import { nativeFetch } from './transport'
 import { toolbar } from './toolbar'
 import * as Y from 'yjs'
@@ -787,6 +787,28 @@ async function graph() {
   return { nodes, edges }
 }
 
+async function hydrateDailyNoteDoc(id, titleText) {
+  await setPageMeta(rt.client, id, { icon: DAILY_NOTE_ICON })
+  const docJson = dailyNoteTemplate(titleText, {
+    focus: t("Today's focus"),
+    plan: t("Today's plan"),
+    notes: t('Notes'),
+    review: t('End-of-day review'),
+  })
+  const dailyDoc = new Y.Doc()
+  try {
+    writeBody(dailyDoc, docJson)
+    await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(dailyDoc))
+    const rootPm = schema.nodeFromJSON(docJson)
+    const preview = rootPm.textBetween(0, Math.min(220, rootPm.content.size), ' ').slice(0, 180)
+    await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
+  } finally {
+    dailyDoc.destroy()
+  }
+  rt.written({ ents: [id], docs: [id] })
+  await list()
+}
+
 export async function execute(command, data) {
   if (!rt) await start(command === 'connect' ? data : null)
   switch (command) {
@@ -847,23 +869,7 @@ export async function execute(command, data) {
       const parent = typeof data === 'object' && data?.parent ? String(data.parent) : ''
       const titleText = typeof data === 'object' && data?.title ? String(data.title) : ''
       const id = await createPage(rt.client, { parent, title: titleText })
-      await setPageMeta(rt.client, id, { icon: 'i:calendar' })
-      const docJson = dailyNoteTemplate(titleText, {
-        focus: t("Today's focus"),
-        plan: t("Today's plan"),
-        notes: t('Notes'),
-        review: t('End-of-day review'),
-      })
-      const dailyDoc = new Y.Doc()
-      try {
-        writeBody(dailyDoc, docJson)
-        await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(dailyDoc))
-        const rootPm = schema.nodeFromJSON(docJson)
-        const preview = rootPm.textBetween(0, Math.min(220, rootPm.content.size), ' ').slice(0, 180)
-        await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
-      } finally { dailyDoc.destroy() }
-      rt.written({ ents: [id], docs: [id] })
-      await list()
+      await hydrateDailyNoteDoc(id, titleText)
       return id
     }
     case 'ensureDailyTemplate': {
@@ -875,26 +881,8 @@ export async function execute(command, data) {
         const d = await loadDoc(tx, id)
         try { return project(d) } finally { d.destroy() }
       })
-      const content = projected?.content ?? []
-      const empty = content.length === 0 || (content.length === 1 && content[0]?.type === 'paragraph' && !(content[0]?.content?.length))
-      if (!empty) return false
-      const docJson = dailyNoteTemplate(titleText, {
-        focus: t("Today's focus"),
-        plan: t("Today's plan"),
-        notes: t('Notes'),
-        review: t('End-of-day review'),
-      })
-      const dailyDoc = new Y.Doc()
-      try {
-        writeBody(dailyDoc, docJson)
-        await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(dailyDoc))
-        const rootPm = schema.nodeFromJSON(docJson)
-        const preview = rootPm.textBetween(0, Math.min(220, rootPm.content.size), ' ').slice(0, 180)
-        await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
-      } finally { dailyDoc.destroy() }
-      await setPageMeta(rt.client, id, { icon: 'i:calendar' })
-      rt.written({ ents: [id], docs: [id] })
-      await list()
+      if (!isEmptyDocJson(projected)) return false
+      await hydrateDailyNoteDoc(id, titleText)
       return true
     }
     case 'createFolder': {

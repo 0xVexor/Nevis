@@ -1,19 +1,22 @@
 import { formatDateFa } from '@nevis/core'
-import { attachFiles, createEditor, dailyNoteTemplate } from '@nevis/editor'
+import {
+  attachFiles,
+  createEditor,
+  DAILY_NOTE_ICON,
+  dailyNoteTemplate,
+  formatLocalYmd,
+  isDailyNoteFolderName,
+  isEmptyDocJson,
+} from '@nevis/editor'
 import { project } from '@nevis/schema'
 import { readSynced } from './workspaceSettings'
 import { t } from './i18n'
 import type { Workspace } from './workspace'
 
-export function localYmd(now = new Date()): string {
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+export const localYmd = formatLocalYmd
 
 export function dailyNoteTitle(ws: Workspace, now = new Date()): string {
-  const ymd = localYmd(now)
+  const ymd = formatLocalYmd(now)
   return readSynced(ws).calendar === 'jalali' ? formatDateFa(ymd) : ymd
 }
 
@@ -26,30 +29,28 @@ function buildDailyDoc(title: string) {
   })
 }
 
-function isEmptyBody(doc: ReturnType<typeof project>): boolean {
-  const c = doc.content ?? []
-  return c.length === 0 || (c.length === 1 && c[0]?.type === 'paragraph' && !(c[0].content?.length))
-}
-
 /** Finds or creates today's daily note inside the Daily notes folder and returns its page ID. */
 export async function openDailyNote(ws: Workspace, now = new Date()): Promise<string> {
   const title = dailyNoteTitle(ws, now)
-  const ymd = localYmd(now)
+  const ymd = formatLocalYmd(now)
   const active = ws.data.pages.filter(p => !p.trashed)
   const existing = active.find(p => !ws.isFolder(p.id) && (p.title.trim() === title || p.title.trim() === ymd))
   if (existing) {
     const h = await ws.openDoc(existing.id)
     let empty = false
-    try { empty = isEmptyBody(project(h.ydoc)) } finally { await ws.closeDoc(existing.id) }
-    if (empty) await ws.writeBody(existing.id, buildDailyDoc(title) as never)
+    try { empty = isEmptyDocJson(project(h.ydoc)) } finally { await ws.closeDoc(existing.id) }
+    if (empty) {
+      if (!existing.icon) await ws.setMeta(existing.id, { icon: DAILY_NOTE_ICON })
+      await ws.writeBody(existing.id, buildDailyDoc(title) as never)
+    }
     return existing.id
   }
 
-  const folderNames = new Set(['یادداشت‌های روزانه', 'Daily notes'])
-  const folder = active.find(p => ws.isFolder(p.id) && folderNames.has(p.title.trim()))
+  const folder = active.find(p => ws.isFolder(p.id) && isDailyNoteFolderName(p.title))
   const folderId = folder ? folder.id : await ws.newFolder('', t('Daily notes'))
 
   const id = await ws.newPage(folderId, title)
+  await ws.setMeta(id, { icon: DAILY_NOTE_ICON })
   await ws.writeBody(id, buildDailyDoc(title) as never)
   return id
 }

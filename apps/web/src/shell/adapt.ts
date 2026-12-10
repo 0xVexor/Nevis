@@ -1,11 +1,11 @@
-// The new data layer seen through the shapes the shell's screens were written for (shell/model.ts).
+// Workspace view-model projections for the shell screens (shell/model.ts).
 import type { PageRow } from '@nevis/core'
 import type { Page, Task } from './model'
 import type { Workspace } from '../workspace'
 
 /** Every page and database of the workspace (trashed ones carry `deletedAt`), siblings numbered in their order. */
 /** `hideInbox`: the Inbox is a page the tree and the lists do not show (the Tasks screen reads its checklist directly). */
-export function legacyPages(ws: Workspace, hideInbox = true): Page[] {
+export function projectWorkspacePages(ws: Workspace, hideInbox = true): Page[] {
   const rows: PageRow[] = ws.data.pages
   const byParent = new Map<string, PageRow[]>()
   for (const p of rows) { const l = byParent.get(p.parent) ?? []; l.push(p); byParent.set(p.parent, l) }
@@ -26,11 +26,11 @@ export function legacyPages(ws: Workspace, hideInbox = true): Page[] {
 
 function coverOf(raw: string | undefined): Page['cover'] { try { const v = raw ? JSON.parse(raw) : null; return v && typeof v === 'object' ? v : undefined } catch { return undefined } }
 
-export function legacyTasks(ws: Workspace): Task[] {
+export function projectWorkspaceTasks(ws: Workspace): Task[] {
   const out: Task[] = []
   const count = new Map<string, number>()
   const created = new Map(ws.data.pages.map(page => [page.id, page.createdAt]))
   for (const { page, task } of ws.search.tasks()) { const i = count.get(page) ?? 0; count.set(page, i + 1); out.push({ pageId: page, index: i, text: task.text, checked: task.checked, depth: 0 }) }
-  // Worker completion order must not reorder the Home task list. The old repo listed pages in creation order.
+  // Worker completion order must not reorder the Home task list. Pages are ordered deterministically by creation time.
   return out.sort((a, b) => (created.get(a.pageId) ?? 0) - (created.get(b.pageId) ?? 0) || a.pageId.localeCompare(b.pageId) || a.index - b.index)
 }

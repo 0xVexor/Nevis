@@ -9,7 +9,7 @@ import { HomeRoute } from './screens/HomeRoute'
 import { Trash } from './screens/Trash'
 import { Flashcards } from './screens/Flashcards'
 import { History } from './screens/History'
-import { legacyPages } from './shell/adapt'
+import { projectWorkspacePages } from './shell/adapt'
 import { getTemplates, templateDoc } from './shell/oldTemplates'
 import { t } from './i18n'
 import { go, useRoute } from './router'
@@ -108,7 +108,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
         </>
       )
     }
-    if (route.name === 'all') return <div data-testid="all-pages"><PagesTable pages={legacyPages(ws).filter(p => !p.deletedAt)} onOpen={select} onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })} onClose={() => undefined} /></div>
+    if (route.name === 'all') return <div data-testid="all-pages"><PagesTable pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)} onOpen={select} onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })} onClose={() => undefined} /></div>
     if (route.name === 'templates') return <Templates ws={ws} />
     if (route.name === 'settings') return <Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} />
     if (route.name === 'row') return <RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} />
@@ -118,7 +118,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
     if (route.name === 'graph') return <Graph ws={ws} currentId={lastPage.current || undefined} />
     if (route.name === 'cards') return <Flashcards ws={ws} />
     if (route.name === 'tasks') return <Tasks ws={ws} />
-    if (route.name === 'trash') return <div data-testid="trash"><Trash items={legacyPages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={page => { if (confirm(t('Delete “{title}” permanently? This cannot be undone on any device.', { title: page.title || t('Untitled') }))) void ws.purge(page.id) }} onEmpty={() => { if (confirm(t('Delete everything in the trash permanently? This cannot be undone.'))) void ws.emptyTrash() }} /></div>
+    if (route.name === 'trash') return <div data-testid="trash"><Trash items={projectWorkspacePages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={page => { if (confirm(t('Delete “{title}” permanently? This cannot be undone on any device.', { title: page.title || t('Untitled') }))) void ws.purge(page.id) }} onEmpty={() => { if (confirm(t('Delete everything in the trash permanently? This cannot be undone.'))) void ws.emptyTrash() }} /></div>
     return <HomeRoute ws={ws} onOpen={select} onNewPage={() => void create('')} onTemplate={templateId => {
       const template = getTemplates().find(item => item.id === templateId)
       if (!template) return

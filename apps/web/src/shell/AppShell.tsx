@@ -10,7 +10,7 @@ import { isDark, updateSettings, useSettings } from '../deviceSettings'
 import { download } from '../download'
 import { openDailyNote } from '../dailyNote'
 import type { Workspace, WsStatus } from '../workspace'
-import { legacyPages } from './adapt'
+import { projectWorkspacePages } from './adapt'
 import { bindingHint, matches } from '../shortcutBindings'
 import { commandMatches, matchesSidebarShortcut } from '../shortcutCommands'
 import { ContextPanel } from './ContextPanel'
@@ -111,7 +111,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   }
   const dark = isDark(settings)
   const currentId = route.name === 'page' ? route.id : ''
-  const pages = useMemo(() => legacyPages(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const live = useMemo(() => pages.filter(p => !p.deletedAt), [pages])
   const index = useMemo(() => buildIndex(live), [live])
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])

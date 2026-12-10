@@ -1,13 +1,13 @@
 {
   "name": "web",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run tests/layout-model.test.ts",
+    "test": "vitest run tests/*.test.ts",
     "test:e2e": "playwright test",
     "test:engines": "node tests/two-engines.mjs && node tests/two-engines-pages.mjs && node tests/two-engines-db.mjs && node tests/two-engines-blocks.mjs"
   },

@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Button, Checkbox, Icon, IconButton, Screen, contextMenuAnchor, useMenu, useUIMotion } from '../ds'
 import { locale, t } from '../i18n'
 import { go } from '../router'
-import { legacyPages } from '../shell/adapt'
+import { projectWorkspacePages } from '../shell/adapt'
 import { PageContextMenu } from '../shell/pageContextMenu'
 import { PanelHost } from '../shell/panelHost'
 import { PageIcon } from '../shell/PageIcon'
@@ -30,7 +30,7 @@ export function Tasks({ ws }: { ws: Workspace }) {
   const [draft, setDraft] = useState('')
   const addingRef = useRef(false)
   const input = useRef<HTMLInputElement>(null)
-  const pages = useMemo(() => new Map(legacyPages(ws, false).map(p => [p.id, p])), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => new Map(projectWorkspacePages(ws, false).map(p => [p.id, p])), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const raw = ws.search.tasks()
   const inboxId = ws.inboxId() ?? ''
   const pageIndexes = new Map<string, number>()
