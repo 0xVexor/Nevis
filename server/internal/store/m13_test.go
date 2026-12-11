@@ -251,3 +251,59 @@ func TestPruneBackupsKeepsTheNewest(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupThatFailsLeavesNoCopy(t *testing.T) {
+	st, _ := open(t)
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the copy is cut off before it is finished
+	if _, err := st.Backup(ctx, dir); err == nil {
+		t.Fatal("a cancelled backup must fail")
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 0 {
+		t.Fatalf("a failed backup left files: %v", files)
+	}
+}
+
+func TestBackupIsAValidDatabaseAndCleansStaleTempFiles(t *testing.T) {
+	st, _ := open(t)
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "nevis-20260101-000000.db"+backupTmpSuffix)
+	fresh := filepath.Join(dir, "nevis-20260102-000000.db"+backupTmpSuffix)
+	for _, f := range []string{stale, stale + "-journal", fresh} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(stale, old, old)
+	_ = os.Chtimes(stale+"-journal", old, old)
+	path, err := st.Backup(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := make([]byte, 15)
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.Read(head); err != nil || string(head) != "SQLite format 3" {
+		t.Fatalf("the copy is not a SQLite database: %q %v", head, err)
+	}
+	if _, err := os.Stat(path + backupTmpSuffix); err == nil {
+		t.Fatal("the temporary file is still there after the rename")
+	}
+	for f, want := range map[string]bool{stale: false, stale + "-journal": false, fresh: true} {
+		if _, err := os.Stat(f); (err == nil) != want {
+			t.Fatalf("%s: present=%v, want %v", filepath.Base(f), err == nil, want)
+		}
+	}
+	// An unfinished copy never counts as one of the kept copies.
+	if n, err := PruneBackups(dir, 0); err != nil || n != 1 {
+		t.Fatalf("PruneBackups removed %d (%v), want only the one finished copy", n, err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatal("PruneBackups removed a copy that is still being written")
+	}
+}

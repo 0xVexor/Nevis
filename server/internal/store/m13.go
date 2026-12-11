@@ -44,16 +44,47 @@ GROUP BY o.doc HAVING COUNT(*) >= ? ORDER BY COUNT(*) DESC LIMIT ?`, ws, min, li
 	return out, rows.Err()
 }
 
-// Backup writes a consistent copy of the database (VACUUM INTO) to dir and returns its path.
+// backupTmpSuffix marks a copy that is still being written. Such a file does not match "nevis-*.db", so PruneBackups and the
+// off-site backup never take it for a finished copy.
+const backupTmpSuffix = ".tmp"
+
+// Backup writes a consistent copy of the database (VACUUM INTO) to dir and returns its path. The copy is written under a
+// temporary name and renamed only when it is complete, so a copy that is cut off (process killed, container stopped, power
+// lost) never shows up as nevis-<time>.db: a reader sees a whole copy or none.
 func (s *Store) Backup(ctx context.Context, dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	removeStaleBackupTmp(dir, time.Now().Add(-time.Hour)) // file times are real times, not the store clock
 	path := filepath.Join(dir, fmt.Sprintf("nevis-%s.db", s.now().UTC().Format("20060102-150405")))
-	if _, err := s.w.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+	tmp := path + backupTmpSuffix
+	_ = os.Remove(tmp) // VACUUM INTO refuses a target that exists and is not empty
+	if _, err := s.w.ExecContext(ctx, `VACUUM INTO ?`, tmp); err != nil {
+		removeBackupTmp(tmp)
+		return "", err
+	}
+	if err := os.Rename(tmp, path); err != nil { // atomic on the same file system
+		removeBackupTmp(tmp)
 		return "", err
 	}
 	return path, nil
+}
+
+// removeBackupTmp removes an unfinished copy and the journal SQLite may have left next to it.
+func removeBackupTmp(tmp string) {
+	_ = os.Remove(tmp)
+	_ = os.Remove(tmp + "-journal")
+}
+
+// removeStaleBackupTmp removes unfinished copies older than `before` (left by a process that died while copying). A younger one
+// may belong to a copy that is running now in another process (nevis-server backup), so it stays.
+func removeStaleBackupTmp(dir string, before time.Time) {
+	files, _ := filepath.Glob(filepath.Join(dir, "nevis-*.db"+backupTmpSuffix+"*"))
+	for _, f := range files {
+		if fi, err := os.Stat(f); err == nil && fi.ModTime().Before(before) {
+			_ = os.Remove(f)
+		}
+	}
 }
 
 // PruneBackups keeps the `keep` newest backup files of `dir` (named by their time, so by name) and removes the older ones. Returns how many went.

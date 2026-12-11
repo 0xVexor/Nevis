@@ -35,10 +35,41 @@ func env(k, def string) string {
 	return def
 }
 
+const usage = `usage:
+  nevis-server               run the server (settings come from the environment, see the top of main.go)
+  nevis-server backup [dir]  write a consistent copy of the database now (safe while the server runs)
+  nevis-server help          show this text
+`
+
+// command returns what the arguments ask for: "serve", "backup", "help", or "" for arguments it does not know. An unknown
+// argument must never start a server: a second server in a running container opens the live database and starts its
+// background jobs (on 2026-12-08 `nevis-server --help` left an empty copy in backup/ that way).
+func command(args []string) string {
+	if len(args) == 0 {
+		return "serve"
+	}
+	switch args[0] {
+	case "backup":
+		if len(args) <= 2 {
+			return "backup"
+		}
+	case "help", "-h", "-help", "--help":
+		return "help"
+	}
+	return ""
+}
+
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	dataDir := env("DATA_DIR", "./data")
-	if len(os.Args) > 1 && os.Args[1] == "backup" { // nevis-server backup [dir]: a consistent copy of the database NOW (safe while the server runs)
+	switch command(os.Args[1:]) {
+	case "help":
+		fmt.Print(usage)
+		return
+	case "":
+		fmt.Fprintf(os.Stderr, "nevis-server: unknown arguments %q\n%s", os.Args[1:], usage)
+		os.Exit(2)
+	case "backup": // nevis-server backup [dir]: a consistent copy of the database NOW (safe while the server runs)
 		dir := filepath.Join(dataDir, "backup")
 		if len(os.Args) > 2 {
 			dir = os.Args[2]
@@ -58,12 +89,6 @@ func main() {
 		fmt.Println(path)
 		return
 	}
-	st, err := store.Open(dataDir)
-	if err != nil {
-		log.Error("open store", "err", err)
-		os.Exit(1)
-	}
-	defer st.Close()
 	devMode := os.Getenv("DEV_MODE") == "1"
 	secret := os.Getenv("SESSION_SECRET")
 	if !devMode && len(secret) < 32 {
@@ -92,6 +117,21 @@ func main() {
 	bits, _ := strconv.Atoi(env("POW_BITS", "18"))
 	quota, _ := strconv.Atoi(env("QUOTA_MB", "1024"))
 	maxBlob, _ := strconv.Atoi(env("MAX_BLOB_MB", "100"))
+	// Take the port BEFORE the database is opened and before any background job starts: when the port is in use (another
+	// server runs, for example in the same container) this process ends here and has written nothing.
+	addr := net.JoinHostPort(env("LISTEN_HOST", "127.0.0.1"), env("PORT", "8787"))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Error("listen", "addr", addr, "err", err)
+		os.Exit(1)
+	}
+	st, err := store.Open(dataDir)
+	if err != nil {
+		ln.Close()
+		log.Error("open store", "err", err)
+		os.Exit(1)
+	}
+	defer st.Close()
 	handler := api.New(st, api.Config{
 		Version: version,
 		DevMode: devMode, DevToken: os.Getenv("DEV_TOKEN"), Secret: secret, Registration: reg, InviteCodes: invites, PowBits: bits, SignupsPerHour: envInt("SIGNUPS_PER_HOUR"),
@@ -142,21 +182,35 @@ func main() {
 			}
 		}
 	}()
-	addr := net.JoinHostPort(env("LISTEN_HOST", "127.0.0.1"), env("PORT", "8787"))
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second}
+	serveErr := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", addr, "devMode", devMode)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("serve", "err", err)
-			os.Exit(1)
-		}
+		serveErr <- srv.Serve(ln)
 	}()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+	// A serve error ends the process through the normal path below (deferred Close runs), never through os.Exit in a goroutine,
+	// which would kill a running backup in the middle.
+	failed := false
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("serve", "err", err)
+			failed = true
+		}
+	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
+	if failed {
+		stopGC()
+		cancel()
+		stop()
+		st.Close()
+		os.Exit(1)
+	}
 }
 
 // envInt reads a non-negative integer setting; unset or invalid means 0 (the default).
