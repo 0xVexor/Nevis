@@ -6,7 +6,7 @@
 
 **A local-first notes workspace with first-class Persian and right-to-left support.**
 
-Block editor · backlinks and graph · spaced-repetition flashcards · your notes stay in plain files.
+Block editor · linked notes and graph · spaced-repetition flashcards · optional sync
 
 [![Build installers](https://img.shields.io/github/actions/workflow/status/0xVexor/Nevis/release.yml?label=build)](https://github.com/0xVexor/Nevis/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/0xVexor/Nevis?include_prereleases&label=release)](https://github.com/0xVexor/Nevis/releases)
@@ -17,7 +17,7 @@ Block editor · backlinks and graph · spaced-repetition flashcards · your note
 
 <br>
 
-<img src="docs/screenshots/editor.png" alt="Nevis editor with a Persian note, tags, status and the formatting toolbar" width="100%">
+<img src="docs/screenshots/editor.png" alt="Nevis editor with a bilingual English and Persian note, tags, and page links" width="100%">
 
 </div>
 
@@ -25,9 +25,9 @@ Block editor · backlinks and graph · spaced-repetition flashcards · your note
 
 ## Why Nevis
 
-Most note apps treat right-to-left text as an afterthought: mixed Persian and English lines scramble punctuation, tables flip the wrong way, and code blocks inherit the wrong direction. Nevis was built the other way round. Direction is decided **per block**, mixed-language text renders correctly, and everything else (tables, lists, callouts, formulas, diagrams) follows.
+Write in Persian and English on the same page. Set text direction **per block** for paragraphs, lists, tables, and callouts. Use page links and backlinks to navigate between related notes.
 
-Your notes are plain files in a folder you own. Nothing needs an account to work, and the folder can be shared between computers with any file-sync tool you already use.
+Nevis keeps your notes in a workspace folder on your computer. You can work offline without an account. Sign in if you want to sync a workspace across devices.
 
 ## Features
 
@@ -45,11 +45,11 @@ Your notes are plain files in a folder you own. Nothing needs an account to work
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/editor-blocks.png" alt="Code block, inline and block math, a Mermaid diagram, flashcard toggles and backlinks"></td>
+<td width="50%"><img src="docs/screenshots/editor-blocks.png" alt="A note with a JavaScript code block, a KaTeX formula, and a Mermaid diagram"></td>
 <td width="50%"><img src="docs/screenshots/reader.png" alt="Reading mode showing a page like a sheet of paper"></td>
 </tr>
 <tr>
-<td align="center"><sub>Code, KaTeX formulas, Mermaid diagrams, toggles and backlinks</sub></td>
+<td align="center"><sub>Code, KaTeX formulas, and Mermaid diagrams</sub></td>
 <td align="center"><sub>Reading mode: distraction-free, adjustable text size and width, progress</sub></td>
 </tr>
 </table>
@@ -68,7 +68,7 @@ Your notes are plain files in a folder you own. Nothing needs an account to work
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/graph.png" alt="Graph view of linked pages"></td>
-<td width="50%"><img src="docs/screenshots/table.png" alt="Pages table with tags, status and word counts"></td>
+<td width="50%"><img src="docs/screenshots/table.png" alt="All Pages table with titles, tags, and status"></td>
 </tr>
 <tr>
 <td align="center"><sub>Graph view</sub></td>
@@ -93,26 +93,31 @@ Your notes are plain files in a folder you own. Nothing needs an account to work
 
 ### Your data
 
-- **Open files, not a database.** Pages are JSON, attachments are content-addressed files.
+- **Local workspace files.** Pages are JSON, and attachment filenames are based on their content.
 - **Version history**: up to 40 versions per page, with preview and restore.
-- **30-day trash**; unreferenced images are cleaned up after a grace period.
+- **Page trash** keeps deleted pages for seven days.
 - **Import** Markdown files and **Obsidian vaults** (folders, `[[links|alias]]`, `![[images]]`, `#tags`, front matter, callouts).
 - **Export** to a zip (folder structure, `assets/`, front matter) or a JSON backup.
+
+### Sync across devices
+
+- **Optional sync** uses the default Nevis server or [a server you host](server/README.md).
+- **Concurrent edits** to separate blocks can merge automatically. Review and resolve conflicting edits from the affected page.
 
 ### Make it yours
 
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/dark.png" alt="Dark theme"></td>
-<td width="50%"><img src="docs/screenshots/settings.png" alt="Appearance settings with themes, accent colors and backgrounds"></td>
+<td width="50%"><img src="docs/screenshots/settings.png" alt="Appearance settings with theme, accent color, and sidebar options"></td>
 </tr>
 <tr>
 <td align="center"><sub>Dark theme</sub></td>
-<td align="center"><sub>Themes, accent colors and backgrounds</sub></td>
+<td align="center"><sub>Themes, accent colors, and sidebar styles</sub></td>
 </tr>
 </table>
 
-<img src="docs/screenshots/home.png" alt="Nevis home screen with recent pages, pinned pages and quick actions" width="100%">
+<img src="docs/screenshots/home.png" alt="Nevis Home with recent pages, favorites, and quick actions" width="100%">
 
 ## Download
 
@@ -120,8 +125,8 @@ Get the latest installer from the **[Releases](https://github.com/0xVexor/Nevis/
 
 | Platform | File |
 |---|---|
-| Windows 10 / 11 | `.exe` (NSIS) or `.msi` |
-| macOS (Intel and Apple Silicon) | `.dmg` (universal) |
+| Windows 10 / 11 | `.exe` (NSIS) |
+| macOS (Intel and Apple Silicon) | Universal `.dmg` or `.pkg` |
 
 > **First-run warnings.** Installers are not code-signed yet.
 > On **Windows**, SmartScreen may show *Unknown publisher*: choose *More info → Run anyway*.
@@ -133,7 +138,7 @@ Desktop builds configured for signed updates check GitHub's Latest release autom
 
 ## How your data is stored
 
-A **vault** is an ordinary folder (default `Documents/Nevis`), the single source of truth. Everything else is derived and rebuildable.
+A **workspace** (also called a vault) is a folder you choose when you create or open it in the desktop app. Nevis stores your pages and attachments there.
 
 ```
 MyVault/
@@ -142,7 +147,6 @@ MyVault/
   files/ab/<sha256>            attachments, content-addressed (never conflict)
   history/<pageId>/<ts>.json   previous versions of a page (up to 40)
   kv/<key>.json                settings (e.g. flashcard schedule)
-  .trash/                      deleted items, purged after 30 days
 ```
 
 Design notes: file names are IDs, not titles, so renames and moves never create conflicts; every write is atomic (temp file → `fsync` → rename); one edit touches exactly one file. The reasoning is in [ADR-0003](docs/adr/0003-vault-and-sync.md).
@@ -173,7 +177,7 @@ Run the desktop app in development:
 npm run tauri dev
 ```
 
-Or run just the web UI in a browser (uses IndexedDB and its own sample content):
+Or run the web UI in a browser. It starts with an empty workspace in IndexedDB.
 
 ```bash
 npm run dev          # http://localhost:5173
