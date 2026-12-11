@@ -9,11 +9,10 @@ import { FA_VIEWS } from './fa-views'
 import { FA_COVERS } from './fa-covers'
 import { FA_ONBOARDING } from './fa-onboarding'
 import { FA_CONFLICTS } from './fa-conflicts'
-import { FA_OLD } from './faOld'
 import { getSettings } from '../deviceSettings'
 import { formatShortcutText } from '../shortcuts'
 
-const FA: Record<string, string> = { ...FA_APP, ...FA_SETTINGS, ...FA_HOME, ...FA_VIEWS, ...FA_COVERS, ...FA_ONBOARDING, ...FA_CONFLICTS, ...FA_NEW, ...FA_OLD }
+const FA: Record<string, string> = { ...FA_APP, ...FA_SETTINGS, ...FA_HOME, ...FA_VIEWS, ...FA_COVERS, ...FA_ONBOARDING, ...FA_CONFLICTS, ...FA_NEW }
 
 /** t('Hello {name}', { name }): placeholders are filled AFTER translating, so user text stays untouched. */
 export function t(key: string, vars?: Record<string, string | number>): string {

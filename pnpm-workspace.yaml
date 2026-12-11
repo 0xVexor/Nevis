@@ -1,7 +1,6 @@
 packages:
   - "packages/*"
   - "apps/*"
-  - "spikes/*"
   - "tools/*"
 minimumReleaseAgeExclude:
   - "@tiptap/extension-node-range@3.35.0"

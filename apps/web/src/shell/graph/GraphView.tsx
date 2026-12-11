@@ -7,99 +7,23 @@ import type { Page } from '../model'
 import { layoutAsync } from './graphLayout'
 import { normalizeFa } from '@nevis/editor'
 import { t, locale } from '../../i18n'
-
-const MAX_ALL = 3000 // nodes drawn in the whole-vault view (most connected first)
-const LABEL_ZOOM = 1.25 // above this zoom (1 = fitted) every visible label shows, up to MAX_LABELS
-const MAX_LABELS = 250
-const MIN_Z = 0.35
-const MAX_Z = 12
-
-interface N {
-  id: string
-  title: string
-  x: number
-  y: number
-  deg: number
-}
-
-interface Scene {
-  nodes: N[]
-  edges: Int32Array // index pairs into nodes
-  byId: Map<string, number>
-  w: number
-  h: number
-  gap: number // typical distance between neighbouring pages, in world units
-  adj: { off: Int32Array; nb: Int32Array } // neighbours of page i: nb[off[i] .. off[i + 1]]
-}
-
-interface View {
-  x: number
-  y: number
-  k: number // screen px per world unit
-}
+import {
+  MAX_ALL,
+  MAX_Z,
+  MIN_Z,
+  baseRadius,
+  clampGraph,
+  paintGraphScene,
+  radiusScale,
+  resolveGraphColors,
+  type GraphNode as N,
+  type GraphPaintInput,
+  type GraphScene as Scene,
+  type GraphViewState as View,
+} from './graphCanvas'
 
 const NO_NODES: N[] = []
 const NO_SET = new Set<number>()
-const LINE_BUDGET = 1_500_000 // px of link (|dx| + |dy| summed) drawn per full repaint before evenly spread links start being skipped; the repaint cost grows with it
-let quiet = new Float32Array(0) // scratch for the links of one repaint
-const VARS = ['--ds-accent', '--ds-line-strong', '--ds-text', '--ds-text-2', '--ds-text-3', '--ds-bg'] as const
-let palette: { key: string; c: Record<(typeof VARS)[number], string>; font: string } | null = null
-
-/** Resolve canvas colours again when the global theme or appearance settings change. */
-function colors(host: HTMLElement) {
-  const root = document.documentElement
-  const key = `${root.dataset.theme ?? ''}|${root.style.cssText}|${matchMedia('(prefers-color-scheme: dark)').matches}`
-  if (palette?.key === key) return palette
-  const probe = document.createElement('i')
-  host.append(probe)
-  const c = {} as Record<(typeof VARS)[number], string>
-  for (const v of VARS) {
-    probe.style.color = `var(${v})`
-    c[v] = getComputedStyle(probe).color
-  }
-  probe.remove()
-  palette = { key, c, font: getComputedStyle(host).fontFamily }
-  return palette
-}
-
-const LABEL_BASE = 17 // baseline of the text inside a label bitmap, px from its top
-const sprites = new Map<string, { cv: HTMLCanvasElement; w: number; h: number }>()
-let measure: CanvasRenderingContext2D | null = null
-
-/** A page title drawn with its outline, cached: the same labels come back on every repaint while zooming and panning. */
-function labelSprite(label: string, bold: boolean, text: string, halo: string, font: string, dpr: number) {
-  const key = `${bold ? 1 : 0}|${dpr}|${text}|${halo}|${font}|${label}`
-  const hit = sprites.get(key)
-  if (hit) return hit
-  const css = `${bold ? 600 : 500} 12px ${font}`
-  measure ??= document.createElement('canvas').getContext('2d')!
-  measure.font = css
-  const w = Math.ceil(measure.measureText(label).width) + 10
-  const h = 24
-  const cv = document.createElement('canvas')
-  cv.width = Math.ceil(w * dpr)
-  cv.height = Math.ceil(h * dpr)
-  const c = cv.getContext('2d')!
-  c.scale(dpr, dpr)
-  c.font = css
-  c.textAlign = 'center'
-  c.lineJoin = 'round'
-  c.lineWidth = 4
-  c.strokeStyle = halo
-  c.strokeText(label, w / 2, LABEL_BASE)
-  c.fillStyle = text
-  c.fillText(label, w / 2, LABEL_BASE)
-  const sp = { cv, w, h }
-  sprites.set(key, sp)
-  if (sprites.size > 800) sprites.delete(sprites.keys().next().value!)
-  return sp
-}
-
-/** A page's dot grows with its links, quickly at first and then slowly, so hubs stand out without swallowing their neighbours. */
-const baseRadius = (deg: number) => 3.5 + Math.sqrt(Math.min(deg, 40)) * 1.6
-/** Dots shrink when pages are packed close on screen and grow as you zoom in, so a big vault does not turn into one blob. */
-const radiusScale = (s: Scene, k: number) => clamp((s.gap * k) / 26, 0.3, 1.25)
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 /**
  * Map of how pages link to each other. Default: the current page and everything within two links; or the whole vault.
@@ -268,210 +192,20 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
    * Draws the map. `overlay` = only the page under the pointer, its neighbours and the links between them, on top of what is already
    * there (hovering must not redraw thousands of links); `moving` = cheaper strokes while panning/zooming.
    */
-  const drawScene = useCallback((ctx: CanvasRenderingContext2D, input: Input, moving: boolean, overlay: boolean, frame?: { v: View; W: number; H: number }) => {
-    const cv = canvas.current!
-    const { scene, focusIdx, near, matches, topIdx, curIdx, q } = input
-    if (!scene) return
-    const dpr = window.devicePixelRatio || 1
-    const W = frame?.W ?? size.current.w
-    const H = frame?.H ?? size.current.h
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (!overlay) ctx.clearRect(0, 0, W, H)
-    const pal = colors(cv.parentElement!)
-    // one accent for what you are looking at (the open page, the picked one, its links, what search or a tag lights); the rest is ink
-    const accent = pal.c['--ds-accent']
-    const line = pal.c['--ds-line-strong']
-    const text = pal.c['--ds-text']
-    const ink = pal.c['--ds-text-2']
-    const quietInk = pal.c['--ds-text-3']
-    const halo = pal.c['--ds-bg'] // the stage's own colour: a ring of it around dots and labels cuts the links that pass under them
-    const v = frame?.v ?? view.current
-    const z = v.k / base.current
-    const grow = radiusScale(scene, v.k)
-    const { nodes, edges } = scene
-    const sx = (n: N) => v.x + n.x * v.k
-    const sy = (n: N) => v.y + n.y * v.k
-    const inView = (x: number, y: number, pad = 40) => x > -pad && y > -pad && x < W + pad && y < H + pad
-    const dimming = focusIdx >= 0 || !!q
-    const lit = (i: number) => (focusIdx >= 0 ? i === focusIdx || near.has(i) : !q || matches.has(i))
-
-    // edges: all the quiet ones in one stroke, the highlighted ones on top. Rasterising thousands of links is the expensive part
-    // of a frame, so with many of them they are straight (the curve is not visible at that density) and have flat ends.
-    const straight = edges.length / 2 > 2500
-    // A link that leaves the screen is cut at its edge: rasterising a line thousands of pixels long (zoomed in) is what made the repaint slow.
-    const seg = [0, 0, 0, 0]
-    const clip = (ax: number, ay: number, bx: number, by: number) => {
-      const pad = 20
-      const dx = bx - ax,
-        dy = by - ay
-      let t0 = 0,
-        t1 = 1
-      const P = [-dx, dx, -dy, dy]
-      const Q = [ax + pad, W + pad - ax, ay + pad, H + pad - ay]
-      for (let i = 0; i < 4; i++) {
-        if (P[i] === 0) {
-          if (Q[i] < 0) return false
-        } else {
-          const r = Q[i] / P[i]
-          if (P[i] < 0) {
-            if (r > t1) return false
-            if (r > t0) t0 = r
-          } else {
-            if (r < t0) return false
-            if (r < t1) t1 = r
-          }
-        }
-      }
-      seg[0] = ax + t0 * dx
-      seg[1] = ay + t0 * dy
-      seg[2] = ax + t1 * dx
-      seg[3] = ay + t1 * dy
-      return true
-    }
-    const link = (ax: number, ay: number, bx: number, by: number, curved: boolean) => {
-      if (inView(ax, ay, 20) && inView(bx, by, 20)) {
-        ctx.moveTo(ax, ay)
-        if (curved) ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) * 0.12, (ay + by) / 2 + (bx - ax) * 0.12, bx, by)
-        else ctx.lineTo(bx, by)
-      } else if (clip(ax, ay, bx, by)) {
-        ctx.moveTo(seg[0], seg[1])
-        ctx.lineTo(seg[2], seg[3])
-      }
-    }
-    // The quiet links are collected first (x1, y1, x2, y2, whole?) so that, when the visible ones add up to more line than is worth
-    // rasterising, evenly spread ones are skipped: zoomed in, thousands of long links overlap anyway.
-    const hot: number[] = []
-    const need = (edges.length / 2) * 5
-    if (quiet.length < need) quiet = new Float32Array(need)
-    let nq = 0
-    let drawn = 0
-    for (let e = 0; e < edges.length; e += 2) {
-      const a = nodes[edges[e]]
-      const b = nodes[edges[e + 1]]
-      const ax = sx(a),
-        ay = sy(a),
-        bx = sx(b),
-        by = sy(b)
-      const on = focusIdx >= 0 ? edges[e] === focusIdx || edges[e + 1] === focusIdx : q ? matches.has(edges[e]) || matches.has(edges[e + 1]) : false
-      if (overlay && !on) continue
-      if (on) {
-        hot.push(e)
-        continue
-      }
-      const o = nq * 5
-      if (inView(ax, ay, 20) && inView(bx, by, 20)) {
-        quiet[o] = ax
-        quiet[o + 1] = ay
-        quiet[o + 2] = bx
-        quiet[o + 3] = by
-        quiet[o + 4] = 1
-      } else if (clip(ax, ay, bx, by)) {
-        quiet[o] = seg[0]
-        quiet[o + 1] = seg[1]
-        quiet[o + 2] = seg[2]
-        quiet[o + 3] = seg[3]
-        quiet[o + 4] = 0
-      } else continue
-      drawn += Math.abs(quiet[o + 2] - quiet[o]) + Math.abs(quiet[o + 3] - quiet[o + 1])
-      nq++
-    }
-    // links are straight hairlines: calmer than curves, and the cheapest thing to rasterise
-    const stride = drawn > LINE_BUDGET ? Math.ceil(drawn / LINE_BUDGET) : 1
-    ctx.beginPath()
-    for (let i = 0; i < nq; i += stride) {
-      const o = i * 5
-      ctx.moveTo(quiet[o], quiet[o + 1])
-      ctx.lineTo(quiet[o + 2], quiet[o + 3])
-    }
-    ctx.strokeStyle = line
-    ctx.lineWidth = straight ? 0.8 : 1
-    ctx.lineCap = 'butt'
-    ctx.globalAlpha = dimming ? 0.12 : 0.9
-    ctx.stroke()
-    if (hot.length) {
-      ctx.beginPath()
-      for (const e of hot) {
-        const a = nodes[edges[e]]
-        const b = nodes[edges[e + 1]]
-        link(sx(a), sy(a), sx(b), sy(b), false)
-      }
-      ctx.strokeStyle = accent
-      ctx.lineWidth = 1.5
-      ctx.globalAlpha = 1
-      ctx.stroke()
-      // around the picked page each link shows its direction: a small arrowhead where it arrives
-      if (focusIdx >= 0) {
-        ctx.beginPath()
-        for (const e of hot) {
-          const a = nodes[edges[e]]
-          const b = nodes[edges[e + 1]]
-          const ax = sx(a),
-            ay = sy(a),
-            bx = sx(b),
-            by = sy(b)
-          const len = Math.hypot(bx - ax, by - ay)
-          if (len < 24 || !inView(bx, by)) continue
-          const ux = (bx - ax) / len,
-            uy = (by - ay) / len
-          const tip = baseRadius(b.deg) * grow + 3
-          const px = bx - ux * tip,
-            py = by - uy * tip
-          ctx.moveTo(px, py)
-          ctx.lineTo(px - ux * 7 - uy * 3.5, py - uy * 7 + ux * 3.5)
-          ctx.lineTo(px - ux * 7 + uy * 3.5, py - uy * 7 - ux * 3.5)
-          ctx.closePath()
-        }
-        ctx.fillStyle = accent
-        ctx.fill()
-      }
-    }
-
-    // nodes
-    const labels: number[] = []
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i]
-      const x = sx(n),
-        y = sy(n)
-      if (!inView(x, y)) continue
-      if (overlay && i !== focusIdx && !near.has(i)) continue
-      const cur = i === curIdx
-      const focus = i === focusIdx
-      const r = baseRadius(n.deg) * grow
-      const bright = lit(i)
-      ctx.globalAlpha = dimming && !bright ? 0.18 : 1
-      // a solid dot with a ring of the stage colour, so the links that end under it stop cleanly at its edge
-      ctx.beginPath()
-      ctx.arc(x, y, r + 2, 0, 6.2832)
-      ctx.fillStyle = halo
-      ctx.fill()
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, 6.2832)
-      // the accent marks what you are looking at; neighbours of it are full ink, hubs a shade darker than the rest
-      ctx.fillStyle = cur || focus || (matches.has(i) && dimming) ? accent : near.has(i) ? text : topIdx.has(i) ? ink : quietInk
-      ctx.fill()
-      // the picked page and the open page carry a thin target ring, so they read at a glance without a glow
-      if ((focus || cur) && !moving) {
-        ctx.beginPath()
-        ctx.arc(x, y, r + 5, 0, 6.2832)
-        ctx.strokeStyle = accent
-        ctx.lineWidth = 1.5
-        ctx.stroke()
-      }
-      if (cur || matches.has(i) || i === focusIdx || near.has(i) || topIdx.has(i)) labels.push(i)
-      else if (z >= LABEL_ZOOM && !moving && labels.length < MAX_LABELS) labels.push(i)
-    }
-
-    // labels (each one is drawn once into a small bitmap and then only copied: outlined text is slow to rasterise)
-    for (const i of labels) {
-      const n = nodes[i]
-      const bold = i === curIdx || i === focusIdx
-      ctx.globalAlpha = dimming && !lit(i) ? 0.18 : 1
-      const label = n.title.length > 28 ? n.title.slice(0, 27) + '…' : n.title
-      // the picked, open and hub pages in full ink, the rest a step quieter; each label is cut out of the links under it
-      const sp = labelSprite(label, bold, bold || topIdx.has(i) || near.has(i) ? text : ink, halo, pal.font, dpr)
-      ctx.drawImage(sp.cv, sx(n) - sp.w / 2, sy(n) + baseRadius(n.deg) * grow + 17 - LABEL_BASE, sp.w, sp.h)
-    }
-    ctx.globalAlpha = 1
+  const drawScene = useCallback((ctx: CanvasRenderingContext2D, input: GraphPaintInput, moving: boolean, overlay: boolean, frame?: { v: View; W: number; H: number }) => {
+    const cv = canvas.current
+    if (!cv?.parentElement) return
+    paintGraphScene(
+      ctx,
+      cv.parentElement,
+      input,
+      moving,
+      overlay,
+      frame?.v ?? view.current,
+      base.current,
+      frame?.W ?? size.current.w,
+      frame?.H ?? size.current.h,
+    )
   }, [])
 
   const draw = useCallback(() => {
@@ -486,10 +220,8 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
     const { w: W, h: H } = size.current
     const moving = performance.now() - touchedAt.current < 160
     const have = layer.current
-    if (input.q) return drawScene(out, input, moving, false) // searching: the picture changes with every keystroke, so draw it directly
+    if (input.q) return drawScene(out, input, moving, false)
     if (moving) {
-      // Panning/zooming: no re-rasterising of thousands of links per frame (that is what made zooming slow). The bitmap drawn at rest is
-      // moved and scaled instead (a little soft while it moves); one crisp repaint follows when the view has been still for a moment.
       if (have && have.scene === scene && have.dpr === dpr) {
         const v = view.current
         const s = v.k / have.lv.k
@@ -501,8 +233,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
       }
       return drawScene(out, input, true, false)
     }
-    // At rest the picture is drawn once into that bitmap. Hovering then only paints it, fades it, and draws the page under the pointer on top.
-    const pal = colors(cv.parentElement!)
+    const pal = resolveGraphColors(cv.parentElement!)
     const v = view.current
     const key = `${cv.width}x${cv.height}|${v.x},${v.y},${v.k}|${input.curIdx}|${pal.key}`
     if (!have || have.key !== key || have.scene !== scene) {
@@ -671,7 +402,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
   const zoomAt = useCallback(
     (factor: number, cx = size.current.w / 2, cy = size.current.h / 2) => {
       const t = target.current // from where the view is heading, so quick repeated wheel turns add up
-      const k = clamp(t.k * factor, base.current * MIN_Z, base.current * MAX_Z)
+      const k = clampGraph(t.k * factor, base.current * MIN_Z, base.current * MAX_Z)
       const r = k / t.k
       moveTo({ k, x: cx - (cx - t.x) * r, y: cy - (cy - t.y) * r })
     },
@@ -700,7 +431,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
       e.preventDefault()
       const r = cv.getBoundingClientRect()
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY // a mouse wheel notch (~100) zooms ~20%, a trackpad's small deltas zoom smoothly
-      zoomAt(clamp(Math.exp(-dy * 0.0018), 0.7, 1.4), e.clientX - r.left, e.clientY - r.top)
+      zoomAt(clampGraph(Math.exp(-dy * 0.0018), 0.7, 1.4), e.clientX - r.left, e.clientY - r.top)
     }
     cv.addEventListener('wheel', wheel, { passive: false })
     return () => cv.removeEventListener('wheel', wheel)

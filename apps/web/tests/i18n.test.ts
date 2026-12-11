@@ -7,11 +7,10 @@ import { FA_VIEWS } from '../src/i18n/fa-views'
 import { FA_COVERS } from '../src/i18n/fa-covers'
 import { FA_ONBOARDING } from '../src/i18n/fa-onboarding'
 import { FA_CONFLICTS } from '../src/i18n/fa-conflicts'
-import { FA_OLD } from '../src/i18n/faOld'
 
 describe('web i18n dictionary hygiene', () => {
-  it('contains no exact duplicate key-value entries in FA_OLD that already exist in newer dictionaries', () => {
-    const newer: Record<string, string> = {
+  it('merges all modular Persian dictionaries cleanly with non-empty values', () => {
+    const merged: Record<string, string> = {
       ...FA_APP,
       ...FA_SETTINGS,
       ...FA_HOME,
@@ -21,8 +20,9 @@ describe('web i18n dictionary hygiene', () => {
       ...FA_CONFLICTS,
       ...FA_NEW,
     }
-    const exactDuplicates = Object.entries(FA_OLD).filter(([k, v]) => newer[k] === v)
-    expect(exactDuplicates).toEqual([])
+    const empty = Object.entries(merged).filter(([, v]) => !v || typeof v !== 'string')
+    expect(empty).toEqual([])
+    expect(Object.keys(merged).length).toBeGreaterThan(2500)
   })
 
   it('retains essential translations across daily note, voice, and workspace flows', () => {
@@ -35,12 +35,13 @@ describe('web i18n dictionary hygiene', () => {
       ...FA_ONBOARDING,
       ...FA_CONFLICTS,
       ...FA_NEW,
-      ...FA_OLD,
     }
     expect(merged['Daily notes']).toBeTruthy()
     expect(merged["Today's note"]).toBeTruthy()
     expect(merged['Voice note']).toBeTruthy()
     expect(merged['Trash']).toBeTruthy()
     expect(merged['Settings']).toBeTruthy()
+    expect(merged['Password']).toBe('رمز عبور')
+    expect(merged['Database']).toBe('پایگاه داده')
   })
 })
