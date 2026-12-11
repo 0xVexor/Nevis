@@ -135,7 +135,7 @@ struct FilesScreen: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 28)
+            .padding(.bottom, 116)
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showAddMenu) {

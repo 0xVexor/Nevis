@@ -57,7 +57,10 @@
 .tiptap[contenteditable='false'] .drawing-block > .drawing-actions,
 .tiptap[contenteditable='false'] .mermaid-block > .mermaid-bar { top: 8px; }
 .layout-export { grid-template-columns: var(--layout-tracks); }
-@media (max-width: 640px) { .layout-export { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .layout-columns, .layout-export { grid-template-columns: minmax(0, 1fr); gap: var(--ds-s4); }
+  .layout-resizers { display: none; }
+}
 @media print {
   .layout-resizers, .ds-drag-ghost, .layout-width-warning, .ds-snap-preview, .layout-snap-source-overlay, .layout-snap-hover-outline, .layout-snap-column-highlight, .layout-snap-picker, .layout-snap-announcement, .section-drag-surface { display: none; }
   .tiptap :is(.layout-group, .layout-group:focus-within) > .layout-columns > .layout-column, .tiptap.layout-dragging .layout-column { outline: none; }

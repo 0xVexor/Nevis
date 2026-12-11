@@ -15,8 +15,75 @@ export interface RenderedAttachment {
   isAudio: boolean
 }
 
-function xmlTextToString(node: Y.XmlText): string {
-  return String(node.toString()).replace(/<[^>]+>/g, '')
+export function xmlTextToPlainString(node: Y.XmlText): string {
+  const delta = node.toDelta() as Array<{ insert?: unknown }>
+  let out = ''
+  for (const op of delta) {
+    if (typeof op.insert === 'string') out += op.insert
+  }
+  return out
+}
+
+function wrapInlineCode(text: string): string {
+  const longest = (text.match(/`+/g) ?? []).reduce((m, s) => Math.max(m, s.length), 0)
+  const fence = '`'.repeat(longest + 1)
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
+  return `${fence}${pad}${text}${pad}${fence}`
+}
+
+export function xmlTextToMarkdown(node: Y.XmlText): string {
+  const delta = node.toDelta() as Array<{ insert?: unknown; attributes?: Record<string, any> }>
+  let out = ''
+  for (const op of delta) {
+    if (typeof op.insert !== 'string') continue
+    let chunk = op.insert
+    if (!chunk) continue
+    const attrs = op.attributes ?? {}
+    if (attrs.code) {
+      chunk = wrapInlineCode(chunk)
+    } else {
+      if (attrs.bold && attrs.italic) chunk = `***${chunk}***`
+      else if (attrs.bold) chunk = `**${chunk}**`
+      else if (attrs.italic) chunk = `*${chunk}*`
+      if (attrs.strike) chunk = `~~${chunk}~~`
+      if (attrs.underline) chunk = `<u>${chunk}</u>`
+    }
+    const href = typeof attrs.link === 'string' ? attrs.link : attrs.link?.href
+    if (typeof href === 'string' && href) {
+      chunk = `[${chunk}](${href})`
+    }
+    out += chunk
+  }
+  return out
+}
+
+function extractNodePlainText(el: Y.XmlElement): string {
+  let s = ''
+  for (let i = 0; i < el.length; i++) {
+    const c = el.get(i)
+    if (c instanceof Y.XmlText) s += xmlTextToPlainString(c)
+    else if (c instanceof Y.XmlElement) {
+      if (c.nodeName === 'pageLink') s += String(c.getAttribute('label') || c.getAttribute('dstId') || '')
+      else s += extractNodePlainText(c)
+    }
+  }
+  return s
+}
+
+export function extractInlineMarkdown(el: Y.XmlElement): string {
+  let s = ''
+  for (let i = 0; i < el.length; i++) {
+    const c = el.get(i)
+    if (c instanceof Y.XmlText) s += xmlTextToMarkdown(c)
+    else if (c instanceof Y.XmlElement) {
+      if (c.nodeName === 'pageLink') {
+        s += `[[${String(c.getAttribute('label') || c.getAttribute('dstId') || '')}]]`
+      } else {
+        s += extractInlineMarkdown(c)
+      }
+    }
+  }
+  return s
 }
 
 export function renderFragment(frag: Y.XmlFragment): {
@@ -30,38 +97,30 @@ export function renderFragment(frag: Y.XmlFragment): {
   const tasks: { index: number; blockId: string; text: string; checked: boolean; due: string }[] = []
   const attachments: RenderedAttachment[] = []
 
-  const extractInline = (el: Y.XmlElement): string => {
-    let s = ''
-    for (let i = 0; i < el.length; i++) {
-      const c = el.get(i)
-      if (c instanceof Y.XmlText) s += xmlTextToString(c)
-      else if (c instanceof Y.XmlElement) {
-        if (c.nodeName === 'pageLink') {
-          s += `[[${String(c.getAttribute('label') || c.getAttribute('dstId') || '')}]]`
-        } else {
-          s += extractInline(c)
-        }
-      }
-    }
-    return s
-  }
+  const extractInline = (el: Y.XmlElement): string => extractInlineMarkdown(el)
 
   const walk = (node: Y.XmlElement | Y.XmlText, indent = '') => {
     if (node instanceof Y.XmlText) {
-      const t = xmlTextToString(node).trim()
-      if (t) { lines.push(indent + t); textParts.push(t) }
+      const md = xmlTextToMarkdown(node).trim()
+      const plain = xmlTextToPlainString(node).trim()
+      if (md) lines.push(indent + md)
+      if (plain) textParts.push(plain)
       return
     }
     const name = node.nodeName
     if (name === 'heading') {
       const level = Math.max(1, Math.min(6, Number(node.getAttribute('level') ?? 1)))
-      const t = extractInline(node).trim()
-      if (t) { lines.push('#'.repeat(level) + ' ' + t); textParts.push(t) }
+      const md = extractInline(node).trim()
+      const plain = extractNodePlainText(node).trim()
+      if (md) lines.push('#'.repeat(level) + ' ' + md)
+      if (plain) textParts.push(plain)
       return
     }
     if (name === 'paragraph') {
-      const t = extractInline(node).trim()
-      if (t) { lines.push(indent + t); textParts.push(t) }
+      const md = extractInline(node).trim()
+      const plain = extractNodePlainText(node).trim()
+      if (md) lines.push(indent + md)
+      if (plain) textParts.push(plain)
       return
     }
     if (name === 'blockquote') {
@@ -73,8 +132,10 @@ export function renderFragment(frag: Y.XmlFragment): {
     }
     if (name === 'codeBlock') {
       const lang = String(node.getAttribute('language') ?? '')
-      const t = extractInline(node)
-      lines.push('```' + lang + '\n' + t + '\n```')
+      const t = extractNodePlainText(node)
+      const longest = (t.match(/`{3,}/g) ?? []).reduce((m, s) => Math.max(m, s.length), 2)
+      const fence = '`'.repeat(Math.max(3, longest + 1))
+      lines.push(fence + lang + '\n' + t + '\n' + fence)
       if (t.trim()) textParts.push(t.trim())
       return
     }
@@ -217,47 +278,58 @@ export function renderFragment(frag: Y.XmlFragment): {
   return { markdown: lines.join('\n\n'), text: textParts.join(' '), tasks, attachments }
 }
 
-function makeInlineText(text: string): Y.XmlText {
-  const clean = text.replace(/<br\s*\/?>/gi, ' ')
+export function clearInlineMarks(): Record<string, null> {
+  return { bold: null, italic: null, strike: null, code: null, underline: null, link: null }
+}
+
+export function makeInlineText(text: string): Y.XmlText {
   const txt = new Y.XmlText()
-  const pattern = /(\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*]+)\*)/g
+  const pattern = /(\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\[([^\]]+)\]\(((?:https?:\/\/|mailto:|tel:)[^)\s]*(?:\([^)\s]*\)[^)\s]*)*)\)|\*([^*]+)\*)/g
   let last = 0
   let pos = 0
   let m: RegExpExecArray | null
-  while ((m = pattern.exec(clean)) !== null) {
+  const cleanPlain = (s: string) => s.replace(/<br\s*\/?>/gi, ' ')
+  const insertFormatted = (chunk: string, attrs: Record<string, any>) => {
+    txt.insert(pos, chunk, { ...clearInlineMarks(), ...attrs })
+    pos += chunk.length
+  }
+  while ((m = pattern.exec(text)) !== null) {
     if (m.index > last) {
-      const plain = clean.slice(last, m.index)
-      txt.insert(pos, plain)
-      pos += plain.length
+      const plain = cleanPlain(text.slice(last, m.index))
+      if (plain) insertFormatted(plain, {})
     }
     if (m[2] !== undefined) {
-      txt.insert(pos, m[2], { bold: {}, italic: {} })
-      pos += m[2].length
+      insertFormatted(m[2], { bold: {}, italic: {} })
     } else if (m[3] !== undefined) {
-      txt.insert(pos, m[3], { bold: {} })
-      pos += m[3].length
+      insertFormatted(m[3], { bold: {} })
     } else if (m[4] !== undefined) {
-      txt.insert(pos, m[4], { bold: {} })
-      pos += m[4].length
+      insertFormatted(m[4], { bold: {} })
     } else if (m[5] !== undefined) {
-      txt.insert(pos, m[5], { strike: {} })
-      pos += m[5].length
+      insertFormatted(m[5], { strike: {} })
     } else if (m[6] !== undefined) {
-      txt.insert(pos, m[6], { code: {} })
-      pos += m[6].length
+      insertFormatted(m[6], { code: {} })
     } else if (m[7] !== undefined && m[8] !== undefined) {
-      txt.insert(pos, m[7], { link: { href: m[8], target: '_blank', rel: 'noopener noreferrer nofollow' } })
-      pos += m[7].length
+      insertFormatted(m[7], { link: { href: m[8], target: '_blank', rel: 'noopener noreferrer nofollow' } })
     } else if (m[9] !== undefined) {
-      txt.insert(pos, m[9], { italic: {} })
-      pos += m[9].length
+      insertFormatted(m[9], { italic: {} })
     }
     last = pattern.lastIndex
   }
-  if (last < clean.length) {
-    txt.insert(pos, clean.slice(last))
+  if (last < text.length) {
+    const tail = cleanPlain(text.slice(last))
+    if (tail) insertFormatted(tail, {})
   }
   return txt
+}
+
+function normalizePageTitle(title: string): string {
+  return title
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\u0654\u0655\u200c]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
 }
 
 export type PageLinkResolver = (ref: string) => { id: string; title: string } | null
@@ -277,11 +349,16 @@ export function buildPageLinkResolver(opsJson: string, wsId: string): PageLinkRe
     const lower = target.toLowerCase()
     const byTitle = pages.find(p => p.title.trim().toLowerCase() === lower)
     if (byTitle) return { id: byTitle.id, title: customLabel || byTitle.title || 'Untitled' }
+    const norm = normalizePageTitle(target)
+    if (norm) {
+      const byNorm = pages.find(p => normalizePageTitle(p.title) === norm)
+      if (byNorm) return { id: byNorm.id, title: customLabel || byNorm.title || 'Untitled' }
+    }
     return null
   }
 }
 
-function appendInlineContent(parent: Y.XmlElement, text: string, resolveLink?: PageLinkResolver) {
+export function appendInlineContent(parent: Y.XmlElement, text: string, resolveLink?: PageLinkResolver) {
   if (!resolveLink || !text.includes('[[')) {
     if (text) parent.insert(parent.length, [makeInlineText(text)])
     return
@@ -493,8 +570,8 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       }
       const callout = new Y.XmlElement('callout')
       callout.setAttribute('icon', icon)
-      appendLinesToFragment(callout as unknown as Y.XmlFragment, innerLines.join('\n'))
-      if (callout.length === 0) callout.insert(0, [makeParagraph('')])
+      appendLinesToFragment(callout as unknown as Y.XmlFragment, innerLines.join('\n'), docDir, resolveLink)
+      if (callout.length === 0) callout.insert(0, [makeParagraph('', docDir)])
       frag.insert(frag.length, [callout])
       continue
     }
@@ -523,8 +600,8 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       }
       const toggle = new Y.XmlElement('toggle')
       toggle.setAttribute('open', true as unknown as string)
-      toggle.insert(0, [makeParagraph(title || 'Toggle')])
-      appendLinesToFragment(toggle as unknown as Y.XmlFragment, innerLines.join('\n'))
+      toggle.insert(0, [makeParagraph(title || 'Toggle', undefined, resolveLink)])
+      appendLinesToFragment(toggle as unknown as Y.XmlFragment, innerLines.join('\n'), docDir, resolveLink)
       frag.insert(frag.length, [toggle])
       continue
     }
@@ -549,8 +626,8 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       }
       const toggle = new Y.XmlElement('toggle')
       toggle.setAttribute('open', true as unknown as string)
-      toggle.insert(0, [makeParagraph(title || 'Toggle')])
-      appendLinesToFragment(toggle as unknown as Y.XmlFragment, innerLines.join('\n'))
+      toggle.insert(0, [makeParagraph(title || 'Toggle', undefined, resolveLink)])
+      appendLinesToFragment(toggle as unknown as Y.XmlFragment, innerLines.join('\n'), docDir, resolveLink)
       frag.insert(frag.length, [toggle])
       continue
     }
@@ -580,7 +657,7 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
           const cellText = cells[c] ?? ''
           const cellDir = docDir ?? (hasRTL(cellText) ? 'rtl' : undefined)
           if (cellDir) cell.setAttribute('dir', cellDir)
-          cell.insert(0, [makeParagraph(cellText, cellDir)])
+          cell.insert(0, [makeParagraph(cellText, cellDir, resolveLink)])
           row.insert(row.length, [cell])
         }
         return row
@@ -612,8 +689,8 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       }
       const callout = new Y.XmlElement('callout')
       callout.setAttribute('icon', iconMap[kind] ?? 'bulb')
-      appendLinesToFragment(callout as unknown as Y.XmlFragment, innerLines.join('\n'))
-      if (callout.length === 0) callout.insert(0, [makeParagraph('')])
+      appendLinesToFragment(callout as unknown as Y.XmlFragment, innerLines.join('\n'), docDir, resolveLink)
+      if (callout.length === 0) callout.insert(0, [makeParagraph('', docDir)])
       frag.insert(frag.length, [callout])
       continue
     }
@@ -627,7 +704,7 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       }
       const bq = new Y.XmlElement('blockquote')
       if (docDir) bq.setAttribute('dir', docDir)
-      appendLinesToFragment(bq as unknown as Y.XmlFragment, quoteLines.join('\n'), docDir)
+      appendLinesToFragment(bq as unknown as Y.XmlFragment, quoteLines.join('\n'), docDir, resolveLink)
       if (bq.length === 0) bq.insert(0, [makeParagraph('', docDir)])
       frag.insert(frag.length, [bq])
       continue
@@ -679,7 +756,7 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
       h.setAttribute('level', Math.min(3, headMatch[1]!.length) as unknown as string)
       if (hasRTL(headMatch[2]!)) h.setAttribute('dir', 'rtl')
       else if (docDir) h.setAttribute('dir', docDir)
-      h.insert(0, [makeInlineText(headMatch[2]!)])
+      appendInlineContent(h, headMatch[2]!, resolveLink)
       frag.insert(frag.length, [h])
       continue
     }

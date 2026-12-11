@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,6 +51,12 @@ var mcpToolRegistry = map[string]mcpToolFunc{
 	"get_page_share":         (*Server).mcpGetPageShare,
 	"share_page":             (*Server).mcpSharePage,
 	"unshare_page":           (*Server).mcpUnsharePage,
+	"get_page_blocks":        (*Server).mcpGetPageBlocks,
+	"create_block":           (*Server).mcpCreateBlock,
+	"update_block":           (*Server).mcpUpdateBlock,
+	"create_page_link":       (*Server).mcpCreatePageLink,
+	"get_page_links":         (*Server).mcpGetPageLinks,
+	"get_page_backlinks":     (*Server).mcpGetPageBacklinks,
 
 	// Tasks, flashcards, databases & attachments
 	"list_tasks":            (*Server).mcpListTasks,
@@ -189,7 +196,7 @@ func (s *Server) dispatchMCP(ctx context.Context, p *store.Principal, req rpcReq
 				"name":    "nevis-mcp",
 				"version": s.Version,
 			},
-			"instructions": "Nevis formatting rules: Use ONLY features supported by Nevis. Headings: ONLY # (H1), ## (H2), ### (H3) — NEVER use #### (H4-H6). Inline: **bold**, *italic*, `code`, ~~strike~~, [label](https://url), [[Page Title]] internal page links. Lists: - bullet, 1. numbered, - [ ] / - [x] tasks (nested indentation supported). Blocks: Markdown tables (| Col | Col |), fenced code blocks (```lang), ```mermaid diagrams, callouts (> [!NOTE] or :::callout bulb ... :::), toggles (:::toggle Title ... ::: or <details><summary>Title</summary>...</details>), 2-3 column layouts (:::columns / :::column), blockquotes (>), horizontal rules (---), and $$ math $$. Use replace_page_content to rewrite an existing page instead of deleting/recreating it. Do NOT use raw HTML tags (other than <details>), footnotes, or H4-H6.",
+			"instructions": "Nevis formatting rules: Use ONLY features supported by Nevis. Headings: ONLY # (H1), ## (H2), ### (H3) — NEVER use #### (H4-H6). Inline: **bold**, *italic*, `code`, ~~strike~~, [label](https://url), [[Page Title]] internal page links. Lists: - bullet, 1. numbered, - [ ] / - [x] tasks (nested indentation supported). Blocks: Markdown tables (| Col | Col |), fenced code blocks (```lang), ```mermaid diagrams, callouts (> [!NOTE] or :::callout bulb ... :::), toggles (:::toggle Title ... ::: or <details><summary>Title</summary>...</details>), 2-3 column layouts (:::columns / :::column), blockquotes (>), horizontal rules (---), and $$ math $$. For exact verbatim blocks (e.g. Java generics) or verifying internal links/backlinks, use get_page_blocks, create_block, update_block, create_page_link, get_page_links, and get_page_backlinks. Use replace_page_content to rewrite an existing page instead of deleting/recreating it. Do NOT use raw HTML tags (other than <details>), footnotes, or H4-H6.",
 		})
 	case "ping":
 		return mcpResult(req.ID, map[string]any{})
@@ -238,6 +245,17 @@ func (s *Server) callMCPTool(ctx context.Context, p *store.Principal, name strin
 		return "", fmt.Errorf("unknown tool: %s", name)
 	}
 	return handler(s, ctx, p, args)
+}
+
+func mcpMarshalJSON(v any, indent bool) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if indent {
+		enc.SetIndent("", "  ")
+	}
+	_ = enc.Encode(v)
+	return strings.TrimRight(buf.String(), "\n")
 }
 
 func strArg(args map[string]any, key string) string {

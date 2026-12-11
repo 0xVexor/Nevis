@@ -249,6 +249,7 @@ private struct EditorSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         for side in [UIRectEdge.left, UIRectEdge.right] {
             let edge = UIScreenEdgePanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.back(_:)))
             edge.edges = side

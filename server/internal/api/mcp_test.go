@@ -447,3 +447,123 @@ func TestMCPDailyNoteRichTemplate(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPStructuredBlocksGenericsAndLinks(t *testing.T) {
+	m := newM4(t)
+	ownerTok := m.signup(t, "blockowner", "laptop").body["token"].(string)
+	wsID := m.do(t, "POST", "/v1/ws", map[string]any{"name": "JavaNotes"}, bearer(ownerTok)).body["id"].(string)
+	mcpTok := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "JavaAgent"}, bearer(ownerTok)).body["token"].(string)
+
+	callTool := func(id int, name string, args map[string]any) string {
+		body, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params":  map[string]any{"name": name, "arguments": args},
+		})
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(string(body)))
+		req.Header.Set("Authorization", "Bearer "+mcpTok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		m.srv.Config.Handler.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("mcp %s = %d %s", name, w.Code, w.Body.String())
+		}
+		var resp map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		res := resp["result"].(map[string]any)
+		if res["isError"] == true {
+			t.Fatalf("tool %s returned error: %v", name, res)
+		}
+		return res["content"].([]any)[0].(map[string]any)["text"].(string)
+	}
+
+	// Create target session page first
+	session1Raw := callTool(1, "create_page", map[string]any{
+		"workspaceId": wsID,
+		"title":       "جلسهٔ اول: نصب و راه‌اندازی درایور JDBC",
+		"content":     "```java\nList<Student> students = new ArrayList<>();\n```",
+	})
+	var session1 map[string]any
+	_ = json.Unmarshal([]byte(session1Raw), &session1)
+	session1ID := session1["id"].(string)
+
+	// Verify Java generics survive Markdown round-trip without <Student> stripping
+	readS1 := callTool(2, "read_page", map[string]any{"workspaceId": wsID, "pageId": session1ID})
+	if !strings.Contains(readS1, "List<Student> students = new ArrayList<>();") {
+		t.Fatalf("expected verbatim generics in read_page, got %s", readS1)
+	}
+
+	// Create overview page with both URL link, wiki link, and structured blocks
+	extURL := "https://nevis.manaz.pro/?ws=" + wsID + "&page=" + session1ID
+	overviewRaw := callTool(3, "create_page", map[string]any{
+		"workspaceId": wsID,
+		"title":       "سرفصل جاوا",
+		"content":     "ببینید: [جلسه اول](" + extURL + ") و [[جلسهٔ اول: نصب و راهاندازی درایور JDBC]]",
+	})
+	var overview map[string]any
+	_ = json.Unmarshal([]byte(overviewRaw), &overview)
+	overviewID := overview["id"].(string)
+
+	readOv := callTool(4, "read_page", map[string]any{"workspaceId": wsID, "pageId": overviewID})
+	if !strings.Contains(readOv, "[جلسه اول]("+extURL+")") {
+		t.Fatalf("expected markdown link with URL preserved on read_page, got %s", readOv)
+	}
+
+	// Create structured Java code block with generics & update it via update_block
+	createdCodeRaw := callTool(5, "create_block", map[string]any{
+		"workspaceId": wsID,
+		"pageId":      overviewID,
+		"block": map[string]any{
+			"type":     "code",
+			"language": "java",
+			"content":  "Map<String, List<Student>> byName = new HashMap<>();",
+		},
+	})
+	var createdCode map[string]any
+	_ = json.Unmarshal([]byte(createdCodeRaw), &createdCode)
+	codeBlockID := createdCode["blockId"].(string)
+	if codeBlockID == "" {
+		t.Fatalf("expected non-empty blockId from create_block, got %s", createdCodeRaw)
+	}
+
+	_ = callTool(6, "update_block", map[string]any{
+		"workspaceId": wsID,
+		"pageId":      overviewID,
+		"blockId":     codeBlockID,
+		"patch": map[string]any{
+			"content": "List<Student> students = new ArrayList<>();\n// updated",
+		},
+	})
+
+	// Explicit create_page_link tool
+	_ = callTool(7, "create_page_link", map[string]any{
+		"workspaceId":  wsID,
+		"pageId":       overviewID,
+		"targetPageId": session1ID,
+		"label":        "لینک مستقیم جلسه اول",
+	})
+
+	// Verify get_page_blocks returns exact generics + structured pageLink
+	blocksRaw := callTool(8, "get_page_blocks", map[string]any{"workspaceId": wsID, "pageId": overviewID})
+	if !strings.Contains(blocksRaw, "List<Student> students = new ArrayList<>();") {
+		t.Fatalf("expected updated verbatim generics in get_page_blocks, got %s", blocksRaw)
+	}
+	if !strings.Contains(blocksRaw, `"targetPageId": "`+session1ID+`"`) && !strings.Contains(blocksRaw, `"targetPageId":"`+session1ID+`"`) {
+		t.Fatalf("expected structured pageLink targetPageId in get_page_blocks, got %s", blocksRaw)
+	}
+
+	// Verify get_page_links and get_page_backlinks
+	linksRaw := callTool(9, "get_page_links", map[string]any{"workspaceId": wsID, "pageId": overviewID})
+	if !strings.Contains(linksRaw, `"targetExists": true`) && !strings.Contains(linksRaw, `"targetExists":true`) {
+		t.Fatalf("expected resolved targetExists in get_page_links, got %s", linksRaw)
+	}
+	if !strings.Contains(linksRaw, extURL) {
+		t.Fatalf("expected external URL in get_page_links, got %s", linksRaw)
+	}
+
+	backlinksRaw := callTool(10, "get_page_backlinks", map[string]any{"workspaceId": wsID, "pageId": session1ID})
+	if !strings.Contains(backlinksRaw, overviewID) || !strings.Contains(backlinksRaw, "سرفصل جاوا") {
+		t.Fatalf("expected backlink from overview page in get_page_backlinks, got %s", backlinksRaw)
+	}
+}

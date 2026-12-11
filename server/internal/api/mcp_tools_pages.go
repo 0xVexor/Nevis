@@ -8,6 +8,7 @@ import (
 
 	"github.com/nevis-app/nevis/server/internal/auth"
 	"github.com/nevis-app/nevis/server/internal/envelope"
+	"github.com/nevis-app/nevis/server/internal/mcp"
 	"github.com/nevis-app/nevis/server/internal/store"
 )
 
@@ -45,8 +46,7 @@ func (s *Server) mcpSearch(ctx context.Context, p *store.Principal, args map[str
 			})
 		}
 	}
-	b, _ := json.MarshalIndent(map[string]any{"results": results}, "", "  ")
-	return string(b), nil
+	return mcpMarshalJSON(map[string]any{"results": results}, true), nil
 }
 
 func (s *Server) mcpFetch(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
@@ -85,7 +85,7 @@ func (s *Server) mcpFetch(ctx context.Context, p *store.Principal, args map[stri
 	if err != nil {
 		return "", err
 	}
-	b, _ := json.MarshalIndent(map[string]any{
+	return mcpMarshalJSON(map[string]any{
 		"id":    targetWsID + ":" + detail.ID,
 		"title": detail.Title,
 		"text":  detail.Markdown,
@@ -94,8 +94,7 @@ func (s *Server) mcpFetch(ctx context.Context, p *store.Principal, args map[stri
 			"workspaceId": targetWsID,
 			"tasks":       detail.Tasks,
 		},
-	}, "", "  ")
-	return string(b), nil
+	}, true), nil
 }
 
 func (s *Server) mcpListWorkspaces(ctx context.Context, p *store.Principal, _ map[string]any) (string, error) {
@@ -192,8 +191,7 @@ func (s *Server) mcpSearchPages(ctx context.Context, p *store.Principal, args ma
 	if err != nil {
 		return "", err
 	}
-	b, _ := json.MarshalIndent(hits, "", "  ")
-	return string(b), nil
+	return mcpMarshalJSON(hits, true), nil
 }
 
 func (s *Server) mcpReadPage(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
@@ -213,8 +211,7 @@ func (s *Server) mcpReadPage(ctx context.Context, p *store.Principal, args map[s
 	if detail == nil {
 		return "", fmt.Errorf("page not found")
 	}
-	b, _ := json.MarshalIndent(detail, "", "  ")
-	return string(b), nil
+	return mcpMarshalJSON(detail, true), nil
 }
 
 func (s *Server) mcpCreatePage(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
@@ -462,8 +459,7 @@ func (s *Server) mcpGetDailyNote(ctx context.Context, p *store.Principal, args m
 			if err != nil {
 				return "", err
 			}
-			b, _ := json.MarshalIndent(detail, "", "  ")
-			return string(b), nil
+			return mcpMarshalJSON(detail, true), nil
 		}
 	}
 	folderID := ""
@@ -683,4 +679,187 @@ func (s *Server) mcpUnsharePage(ctx context.Context, p *store.Principal, args ma
 		return "", err
 	}
 	return `{"shared":false}`, nil
+}
+
+func (s *Server) loadPageOpsForMCP(ctx context.Context, p *store.Principal, wsID, pageID string, needWrite bool) ([]mcp.OpInput, error) {
+	if !envelope.ValidWorkspace(pageID) {
+		return nil, fmt.Errorf("invalid pageId")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, needWrite)
+	if err != nil {
+		return nil, err
+	}
+	page, err := s.mcp.ReadPage(ops, wsID, pageID)
+	if err != nil {
+		return nil, err
+	}
+	if page == nil {
+		return nil, fmt.Errorf("page not found")
+	}
+	if needWrite && page.Locked {
+		return nil, fmt.Errorf("page is locked")
+	}
+	return ops, nil
+}
+
+func intArg(args map[string]any, key string, fallback int) int {
+	switch v := args[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	default:
+		return fallback
+	}
+}
+
+func (s *Server) mcpGetPageBlocks(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	if !envelope.ValidWorkspace(pageID) {
+		return "", fmt.Errorf("invalid pageId")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, false)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.mcp.GetPageBlocks(ops, wsID, pageID)
+	if err != nil {
+		return "", err
+	}
+	if raw == nil {
+		return "", fmt.Errorf("page not found")
+	}
+	return string(raw), nil
+}
+
+func (s *Server) mcpCreateBlock(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	block, _ := args["block"].(map[string]any)
+	if len(block) == 0 {
+		return "", fmt.Errorf("block object is required")
+	}
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.mcp.EncodeCreateBlock(pagePayloads(ops, pageID), block, intArg(args, "index", -1), ops, wsID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(map[string]any{"ok": true, "blockId": res.BlockID, "index": res.Index})
+	return string(b), nil
+}
+
+func (s *Server) mcpUpdateBlock(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	blockID := strArg(args, "blockId")
+	index := intArg(args, "index", -1)
+	if blockID == "" && index < 0 {
+		return "", fmt.Errorf("blockId or index is required")
+	}
+	patch, _ := args["patch"].(map[string]any)
+	if len(patch) == 0 {
+		return "", fmt.Errorf("patch object is required")
+	}
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.mcp.EncodeUpdateBlock(pagePayloads(ops, pageID), blockID, index, patch, ops, wsID)
+	if err != nil {
+		return "", err
+	}
+	if res.Update == "" {
+		return "", fmt.Errorf("block not found")
+	}
+	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(map[string]any{"ok": true, "blockId": res.BlockID, "type": res.Type})
+	return string(b), nil
+}
+
+func (s *Server) mcpCreatePageLink(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	targetPageID := strArg(args, "targetPageId")
+	if !envelope.ValidWorkspace(targetPageID) {
+		return "", fmt.Errorf("invalid targetPageId")
+	}
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.mcp.EncodeCreatePageLink(
+		pagePayloads(ops, pageID),
+		targetPageID,
+		strArg(args, "label"),
+		strArg(args, "blockId"),
+		intArg(args, "index", -1),
+		ops,
+		wsID,
+	)
+	if err != nil {
+		return "", err
+	}
+	if res.Update == "" {
+		return "", fmt.Errorf("target block not found")
+	}
+	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":           true,
+		"pageId":       pageID,
+		"targetPageId": res.TargetPageID,
+		"label":        res.Label,
+		"blockId":      res.BlockID,
+	})
+	return string(b), nil
+}
+
+func (s *Server) mcpGetPageLinks(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	if !envelope.ValidWorkspace(pageID) {
+		return "", fmt.Errorf("invalid pageId")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, false)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.mcp.GetPageLinks(ops, wsID, pageID)
+	if err != nil {
+		return "", err
+	}
+	if raw == nil {
+		return "", fmt.Errorf("page not found")
+	}
+	return string(raw), nil
+}
+
+func (s *Server) mcpGetPageBacklinks(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	pageID := strArg(args, "pageId")
+	if !envelope.ValidWorkspace(pageID) {
+		return "", fmt.Errorf("invalid pageId")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, false)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.mcp.GetPageBacklinks(ops, wsID, pageID)
+	if err != nil {
+		return "", err
+	}
+	if raw == nil {
+		return "", fmt.Errorf("page not found")
+	}
+	return string(raw), nil
 }

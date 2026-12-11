@@ -103,6 +103,7 @@ struct Home: View {
                                 .tag(2)
                             }
                             .tabViewStyle(.page(indexDisplayMode: .never))
+                            .ignoresSafeArea(.container, edges: .bottom)
                         }
                     }
                 }
@@ -722,7 +723,7 @@ struct Home: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
-            .padding(.bottom, 26)
+            .padding(.bottom, 116)
         }
     }
 

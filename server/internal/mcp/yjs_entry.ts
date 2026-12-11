@@ -26,6 +26,14 @@ import {
   resolveDatabaseCells,
   resolvePropertyId,
 } from './databases'
+import {
+  encodeCreateBlock,
+  encodeCreatePageLink,
+  encodeUpdateBlock,
+  getPageBacklinks,
+  getPageBlocks,
+  getPageLinks,
+} from './blocks'
 
 const api = {
   listPages(opsJson: string, wsId: string): string {
@@ -337,6 +345,12 @@ const api = {
   nextSortKey,
   resolvePropertyId,
   resolveDatabaseCells,
+  getPageBlocks,
+  encodeCreateBlock,
+  encodeUpdateBlock,
+  encodeCreatePageLink,
+  getPageLinks,
+  getPageBacklinks,
 }
 
 ;(globalThis as any).NevisMCP = api

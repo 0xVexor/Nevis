@@ -396,3 +396,130 @@ func (e *Engine) ResolveDatabaseCells(ops []OpInput, dbID, rowID string, cells m
 	}
 	return out, nil
 }
+
+func (e *Engine) GetPageBlocks(ops []OpInput, wsID, pageID string) (json.RawMessage, error) {
+	b, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("getPageBlocks", string(b), wsID, pageID)
+	if err != nil {
+		return nil, err
+	}
+	if raw == "null" {
+		return nil, nil
+	}
+	return json.RawMessage(raw), nil
+}
+
+type BlockMutationResult struct {
+	Update  string `json:"update"`
+	BlockID string `json:"blockId"`
+	Index   int    `json:"index,omitempty"`
+	Type    string `json:"type,omitempty"`
+}
+
+func (e *Engine) EncodeCreateBlock(existingPayloads []string, block map[string]any, index int, ops []OpInput, wsID string) (*BlockMutationResult, error) {
+	pb, err := json.Marshal(existingPayloads)
+	if err != nil {
+		return nil, err
+	}
+	bb, err := json.Marshal(block)
+	if err != nil {
+		return nil, err
+	}
+	ob, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("encodeCreateBlock", string(pb), string(bb), index, string(ob), wsID)
+	if err != nil {
+		return nil, err
+	}
+	var res BlockMutationResult
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (e *Engine) EncodeUpdateBlock(existingPayloads []string, blockID string, index int, patch map[string]any, ops []OpInput, wsID string) (*BlockMutationResult, error) {
+	pb, err := json.Marshal(existingPayloads)
+	if err != nil {
+		return nil, err
+	}
+	patchB, err := json.Marshal(patch)
+	if err != nil {
+		return nil, err
+	}
+	ob, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("encodeUpdateBlock", string(pb), blockID, index, string(patchB), string(ob), wsID)
+	if err != nil {
+		return nil, err
+	}
+	var res BlockMutationResult
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type PageLinkMutationResult struct {
+	Update       string `json:"update"`
+	TargetPageID string `json:"targetPageId"`
+	Label        string `json:"label"`
+	BlockID      string `json:"blockId"`
+}
+
+func (e *Engine) EncodeCreatePageLink(existingPayloads []string, targetPageID, label, blockID string, index int, ops []OpInput, wsID string) (*PageLinkMutationResult, error) {
+	pb, err := json.Marshal(existingPayloads)
+	if err != nil {
+		return nil, err
+	}
+	ob, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("encodeCreatePageLink", string(pb), targetPageID, label, blockID, index, string(ob), wsID)
+	if err != nil {
+		return nil, err
+	}
+	var res PageLinkMutationResult
+	if err := json.Unmarshal([]byte(raw), &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (e *Engine) GetPageLinks(ops []OpInput, wsID, pageID string) (json.RawMessage, error) {
+	b, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("getPageLinks", string(b), wsID, pageID)
+	if err != nil {
+		return nil, err
+	}
+	if raw == "null" {
+		return nil, nil
+	}
+	return json.RawMessage(raw), nil
+}
+
+func (e *Engine) GetPageBacklinks(ops []OpInput, wsID, targetPageID string) (json.RawMessage, error) {
+	b, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("getPageBacklinks", string(b), wsID, targetPageID)
+	if err != nil {
+		return nil, err
+	}
+	if raw == "null" {
+		return nil, nil
+	}
+	return json.RawMessage(raw), nil
+}

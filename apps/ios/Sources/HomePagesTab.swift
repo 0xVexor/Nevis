@@ -86,7 +86,7 @@ struct HomePagesTab: View {
                     .clipShape(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 116)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }

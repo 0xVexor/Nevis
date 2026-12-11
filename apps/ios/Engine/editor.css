@@ -48,7 +48,7 @@
 *::-webkit-scrollbar {display:none!important;width:0!important;height:0!important}
 html,body {margin:0;padding:0;position:fixed;inset:0;width:100%;max-width:100vw;height:100%;overflow:hidden;display:flex;flex-direction:column;background:var(--ds-bg);color:var(--ds-text)}
 body.editing-kb {height:var(--vv-h,100%)}
-main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:14px 20px calc(36px + env(safe-area-inset-bottom,0px));overscroll-behavior-y:contain;max-width:740px;width:100%;margin:0 auto}
+main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:14px 20px calc(84px + env(safe-area-inset-bottom,0px));overscroll-behavior-y:contain;max-width:740px;width:100%;margin:0 auto}
 #body {min-width:0;max-width:100%}
 .tiptap.ProseMirror {font-family:var(--font,var(--ds-font-ui,'Instrument Sans','Vazirmatn',sans-serif))!important;font-size:var(--editor-size,16px)!important;line-height:1.8;min-height:42vh;max-width:100%}
 .tiptap h2 {padding-inline-start:12px}
@@ -172,6 +172,7 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 .meta-grid-cover button {border:1px solid var(--ds-line);border-radius:var(--ds-r,12px);height:56px;color:#fff;font:600 13px/1.2 var(--ds-font-ui,sans-serif);text-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:flex-end;padding:8px 10px}
 .ds-menu-item {display:flex;align-items:center;gap:8px;min-height:44px;width:100%;text-align:start}
 .drag-handle,[data-drag-handle],.section-drag-surface,.layout-resizers,.ds-grip,.slash-preview {display:none!important;pointer-events:none!important;visibility:hidden!important;width:0!important;height:0!important}
+.layout-group > .layout-columns,.layout-group > .layout-export {grid-template-columns:minmax(0,1fr)!important;gap:var(--ds-s3,12px)}
 .exit-code {gap:4px;padding:0 10px!important;background:var(--ds-accent-soft)!important;color:var(--ds-accent)!important;font-size:12.5px;font-weight:650}
 .table-op {padding:0 9px!important;background:var(--ds-sunk)!important;color:var(--ds-text)!important;font-size:12px;font-weight:600}
 .math-hint,.mermaid-hint {display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px}
