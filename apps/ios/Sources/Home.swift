@@ -65,6 +65,8 @@ struct Home: View {
 
                 VStack(spacing: 0) {
                     homeTopBar
+                        .background(Paper.backdrop.opacity(0.94).ignoresSafeArea(edges: .top))
+                        .zIndex(2)
                     Group {
                         if !library.ready {
                             if !library.startFailed {
@@ -103,10 +105,13 @@ struct Home: View {
                                 .tag(2)
                             }
                             .tabViewStyle(.page(indexDisplayMode: .never))
-                            .ignoresSafeArea(.container, edges: .bottom)
+                            .clipped()
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 }
+                .ignoresSafeArea(.container, edges: .bottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) {
