@@ -1,4 +1,4 @@
-# Nevis (`nevis-next`)
+# Nevis
 
 A **local-first**, **RTL-first (Persian & English)** personal workspace for structured notes, databases, tasks, spaced-repetition flashcards, diagrams, voice notes, and AI agent integration (MCP) across **Web, macOS/Windows Desktop, and native iOS**, backed by a **single shared TypeScript CRDT & sync core** and a **self-hosted Go sync server**.
 
