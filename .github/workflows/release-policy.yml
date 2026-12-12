@@ -1,0 +1,24 @@
+name: Release policy
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only dev can be merged into main
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$SOURCE_BRANCH" != dev ] || [ "$SOURCE_REPOSITORY" != "$REPOSITORY" ]; then
+            echo "Pull requests into main must come from dev in this repository. Open your PR into dev." >&2
+            exit 1
+          fi
+          echo "Source is dev. OK."
