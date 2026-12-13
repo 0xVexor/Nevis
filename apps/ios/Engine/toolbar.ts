@@ -82,7 +82,15 @@ function activeDir(ed: WorkspaceEditor): 'rtl' | 'ltr' | 'auto' {
 
 const listItemType = (ed: WorkspaceEditor) => (ed.isActive('taskList') ? 'taskItem' : 'listItem')
 
+export interface TitleDirectionTarget {
+  isActive: () => boolean
+  getDir: () => 'auto' | 'rtl' | 'ltr'
+  setDir: (dir: 'auto' | 'rtl' | 'ltr') => void
+}
+
 let editor: WorkspaceEditor | null = null
+let titleTarget: TitleDirectionTarget | null = null
+let sheetOnTitle = false
 let panel: PanelMode | null = null
 let container: HTMLElement | null = null
 let detachViewport: (() => void) | null = null
@@ -249,8 +257,10 @@ function show(mode: PanelMode): void {
   heading.append(el('span', 'picker-title', titles[mode]))
   const closeBtn = button(t('Close'), svgs.close, () => {
     const active = editor
+    const wasTitle = sheetOnTitle
     closePanel()
-    active?.commands.focus()
+    if (wasTitle) document.getElementById('title')?.focus()
+    else active?.commands.focus()
   }, true)
   closeBtn.className = 'picker-close'
   heading.append(closeBtn)
@@ -315,42 +325,77 @@ function show(mode: PanelMode): void {
   }
 
   if (mode === 'more') {
-    const itemType = listItemType(ed)
-    scroll.append(el('h3', '', t('Alignment')))
-    const alignRow = el('div', 'align-grid')
-    const alignIcons: Record<AlignValue, string> = { left: svgs.alignLeft, center: svgs.alignCenter, right: svgs.alignRight, justify: svgs.alignJustify }
-    const alignLabels: Record<AlignValue, string> = { left: 'Align left', center: 'Align center', right: 'Align right', justify: 'Justify' }
-    const aligns: AlignValue[] = ['left', 'center', 'right', 'justify']
-    const hasExplicitAlign = aligns.some(a => ed.isActive({ textAlign: a }))
-    const fallbackAlign: AlignValue = activeDir(ed) === 'rtl' || (activeDir(ed) === 'auto' && fa) ? 'right' : 'left'
-    for (const align of aligns) {
-      const label = t(alignLabels[align])
-      const isPressed = ed.isActive({ textAlign: align }) || (!hasExplicitAlign && align === fallbackAlign)
-      const b = button(label, alignIcons[align], () => command(e => e.chain().focus().setTextAlign(align).run()), true, false)
-      b.className = 'align-chip'
-      b.setAttribute('aria-pressed', String(isPressed))
-      alignRow.append(b)
-    }
-    scroll.append(alignRow)
-    const moreActions: { title: string; desc: string; svg: string; active?: boolean; disabled?: boolean; run: (e: WorkspaceEditor) => boolean }[] = [
-      { title: t('Underline'), desc: fa ? 'زیرخط کشیدن زیر متن' : 'Underline selected text', svg: svgs.underline, active: ed.isActive('underline'), run: e => e.chain().focus().toggleUnderline().run() },
-      { title: t('Strikethrough'), desc: fa ? 'خط زدن روی متن' : 'Cross out selected text', svg: svgs.strike, active: ed.isActive('strike'), run: e => e.chain().focus().toggleStrike().run() },
-      { title: t('Inline code'), desc: fa ? 'تبدیل به کد درون‌خطی' : 'Format as inline code', svg: svgs.code, active: ed.isActive('code'), run: e => e.chain().focus().toggleCode().run() },
-      { title: t('Indent'), desc: fa ? 'افزایش تورفتگی مورد' : 'Indent list item', svg: svgs.indent, disabled: !ed.can().sinkListItem(itemType), run: e => e.chain().focus().sinkListItem(itemType).run() },
-      { title: t('Outdent'), desc: fa ? 'کاهش تورفتگی مورد' : 'Outdent list item', svg: svgs.outdent, disabled: !ed.can().liftListItem(itemType), run: e => e.chain().focus().liftListItem(itemType).run() },
-      { title: t('Undo'), desc: fa ? 'بازگشت به تغییر قبلی' : 'Undo last change', svg: svgs.undo, disabled: !ed.can().undo(), run: e => e.chain().focus().undo().run() },
-      { title: t('Redo'), desc: fa ? 'اجرای دوباره تغییر' : 'Redo last change', svg: svgs.redo, disabled: !ed.can().redo(), run: e => e.chain().focus().redo().run() },
+    const dirTitle = t('Direction')
+    scroll.append(el('h3', '', dirTitle))
+    const currentDirection = sheetOnTitle ? (titleTarget?.getDir() ?? 'auto') : activeDir(ed)
+    const dirActions: { value: 'auto' | 'rtl' | 'ltr'; title: string; desc: string; svg: string }[] = [
+      { value: 'rtl', title: t('Right-to-left (RTL)'), desc: fa ? 'چیدمان راست‌به‌چپ برای این عنوان یا خط' : 'Force right-to-left text direction', svg: svgs.rtl },
+      { value: 'ltr', title: t('Left-to-right (LTR)'), desc: fa ? 'چیدمان چپ‌به‌راست برای این عنوان یا خط' : 'Force left-to-right text direction', svg: svgs.ltr },
+      { value: 'auto', title: t('Auto direction'), desc: fa ? 'تشخیص خودکار بر اساس نخستین حرف' : 'Detect direction from text', svg: svgs.layout },
     ]
-    for (const act of moreActions) {
-      const row = sheetRow(act.title, () => command(act.run))
-      row.className = act.active ? 'command-row is-active' : 'command-row'
-      if (act.disabled) row.disabled = true
+    for (const act of dirActions) {
+      const active = currentDirection === act.value
+      const row = sheetRow(act.title, () => {
+        if (sheetOnTitle && titleTarget) {
+          haptic('light')
+          closePanel()
+          titleTarget.setDir(act.value)
+          document.getElementById('title')?.focus()
+        } else {
+          command(e => e.chain().focus().setDirection(act.value).run())
+        }
+      })
+      row.className = active ? 'command-row is-active' : 'command-row'
       const icon = el('span', 'command-icon')
       icon.innerHTML = act.svg
       const copy = el('span', 'command-copy')
       copy.append(el('strong', '', act.title), el('small', '', act.desc))
       row.append(icon, copy)
+      if (active) {
+        const check = el('span', 'check')
+        check.innerHTML = svgs.tick
+        row.append(check)
+      }
       scroll.append(row)
+    }
+    if (!sheetOnTitle) {
+      const itemType = listItemType(ed)
+      scroll.append(el('h3', '', t('Alignment')))
+      const alignRow = el('div', 'align-grid')
+      const alignIcons: Record<AlignValue, string> = { left: svgs.alignLeft, center: svgs.alignCenter, right: svgs.alignRight, justify: svgs.alignJustify }
+      const alignLabels: Record<AlignValue, string> = { left: 'Align left', center: 'Align center', right: 'Align right', justify: 'Justify' }
+      const aligns: AlignValue[] = ['left', 'center', 'right', 'justify']
+      const hasExplicitAlign = aligns.some(a => ed.isActive({ textAlign: a }))
+      const fallbackAlign: AlignValue = activeDir(ed) === 'rtl' || (activeDir(ed) === 'auto' && fa) ? 'right' : 'left'
+      for (const align of aligns) {
+        const label = t(alignLabels[align])
+        const isPressed = ed.isActive({ textAlign: align }) || (!hasExplicitAlign && align === fallbackAlign)
+        const b = button(label, alignIcons[align], () => command(e => e.chain().focus().setTextAlign(align).run()), true, false)
+        b.className = 'align-chip'
+        b.setAttribute('aria-pressed', String(isPressed))
+        alignRow.append(b)
+      }
+      scroll.append(alignRow)
+      const moreActions: { title: string; desc: string; svg: string; active?: boolean; disabled?: boolean; run: (e: WorkspaceEditor) => boolean }[] = [
+        { title: t('Underline'), desc: fa ? 'زیرخط کشیدن زیر متن' : 'Underline selected text', svg: svgs.underline, active: ed.isActive('underline'), run: e => e.chain().focus().toggleUnderline().run() },
+        { title: t('Strikethrough'), desc: fa ? 'خط زدن روی متن' : 'Cross out selected text', svg: svgs.strike, active: ed.isActive('strike'), run: e => e.chain().focus().toggleStrike().run() },
+        { title: t('Inline code'), desc: fa ? 'تبدیل به کد درون‌خطی' : 'Format as inline code', svg: svgs.code, active: ed.isActive('code'), run: e => e.chain().focus().toggleCode().run() },
+        { title: t('Indent'), desc: fa ? 'افزایش تورفتگی مورد' : 'Indent list item', svg: svgs.indent, disabled: !ed.can().sinkListItem(itemType), run: e => e.chain().focus().sinkListItem(itemType).run() },
+        { title: t('Outdent'), desc: fa ? 'کاهش تورفتگی مورد' : 'Outdent list item', svg: svgs.outdent, disabled: !ed.can().liftListItem(itemType), run: e => e.chain().focus().liftListItem(itemType).run() },
+        { title: t('Undo'), desc: fa ? 'بازگشت به تغییر قبلی' : 'Undo last change', svg: svgs.undo, disabled: !ed.can().undo(), run: e => e.chain().focus().undo().run() },
+        { title: t('Redo'), desc: fa ? 'اجرای دوباره تغییر' : 'Redo last change', svg: svgs.redo, disabled: !ed.can().redo(), run: e => e.chain().focus().redo().run() },
+      ]
+      for (const act of moreActions) {
+        const row = sheetRow(act.title, () => command(act.run))
+        row.className = act.active ? 'command-row is-active' : 'command-row'
+        if (act.disabled) row.disabled = true
+        const icon = el('span', 'command-icon')
+        icon.innerHTML = act.svg
+        const copy = el('span', 'command-copy')
+        copy.append(el('strong', '', act.title), el('small', '', act.desc))
+        row.append(icon, copy)
+        scroll.append(row)
+      }
     }
     box.append(grabber, heading)
     presentBox()
@@ -429,11 +474,14 @@ export const toolbar = {
     container?.remove()
     container = null
     editor = null
+    titleTarget = null
+    sheetOnTitle = false
   },
-  attach(ed: WorkspaceEditor, editing: boolean): void {
+  attach(ed: WorkspaceEditor, editing: boolean, nextTitleTarget?: TitleDirectionTarget): void {
     this.hide()
     if (!editing) return
     editor = ed
+    titleTarget = nextTitleTarget ?? null
     container = el('aside', 'dock')
     const bar = el('div', 'tools')
     bar.setAttribute('role', 'toolbar')
@@ -458,9 +506,22 @@ export const toolbar = {
     }, true)
     const lineUp = button(fa ? 'خط بالا' : 'Line up', svgs.up, () => { haptic('selection'); moveLine(ed, -1) }, true)
     const lineDown = button(fa ? 'خط پایین' : 'Line down', svgs.down, () => { haptic('selection'); moveLine(ed, 1) }, true)
-    const rtlBtn = button(t('Right-to-left (RTL)'), svgs.rtl, () => command(e => e.chain().focus().setDirection('rtl').run()), true)
-    const ltrBtn = button(t('Left-to-right (LTR)'), svgs.ltr, () => command(e => e.chain().focus().setDirection('ltr').run()), true)
-    const moreBtn = button(fa ? 'ابزارهای بیشتر' : 'More tools', svgs.more, () => show('more'), true)
+    const applySideDir = (side: 'rtl' | 'ltr') => {
+      if (titleTarget?.isActive()) {
+        haptic('light')
+        const next = titleTarget.getDir() === side ? 'auto' : side
+        titleTarget.setDir(next)
+        update()
+        return
+      }
+      command(e => e.chain().focus().setDirection(activeDir(e) === side ? 'auto' : side).run())
+    }
+    const rtlBtn = button(t('Right-to-left (RTL)'), svgs.rtl, () => applySideDir('rtl'), true)
+    const ltrBtn = button(t('Left-to-right (LTR)'), svgs.ltr, () => applySideDir('ltr'), true)
+    const moreBtn = button(fa ? 'ابزارهای بیشتر' : 'More tools', svgs.more, () => {
+      sheetOnTitle = !!titleTarget?.isActive()
+      show('more')
+    }, true)
     const tablePill = button(fa ? 'عملیات جدول' : 'Table actions', svgs.more, () => {
       tablePill.hidden = true
       show('table')
@@ -530,16 +591,18 @@ export const toolbar = {
     onPanelClose = positionTablePill
 
     const update = () => {
+      const onTitle = !!titleTarget?.isActive()
       const kind = activeKind(ed)
-      const dir = activeDir(ed)
+      const dir = onTitle ? titleTarget!.getDir() : activeDir(ed)
       kindBadge.textContent = kindBadges[kind] || '¶'
       kindLabel.textContent = t(kind)
-      bold.setAttribute('aria-pressed', String(ed.isActive('bold')))
-      italic.setAttribute('aria-pressed', String(ed.isActive('italic')))
-      link.setAttribute('aria-pressed', String(ed.isActive('link')))
-      check.setAttribute('aria-pressed', String(ed.isActive('taskList')))
+      bold.setAttribute('aria-pressed', String(!onTitle && ed.isActive('bold')))
+      italic.setAttribute('aria-pressed', String(!onTitle && ed.isActive('italic')))
+      link.setAttribute('aria-pressed', String(!onTitle && ed.isActive('link')))
+      check.setAttribute('aria-pressed', String(!onTitle && ed.isActive('taskList')))
       rtlBtn.setAttribute('aria-pressed', String(dir === 'rtl'))
       ltrBtn.setAttribute('aria-pressed', String(dir === 'ltr'))
+      for (const b of [insert, convert, lineUp, lineDown, bold, italic, link, check, voiceBtn]) b.disabled = onTitle
       for (const sel of ed.view.dom.querySelectorAll('.code-lang option[value=""]')) {
         if (sel.textContent !== 'Auto') sel.textContent = 'Auto'
       }
@@ -595,10 +658,12 @@ export const toolbar = {
     ed.view.dom.addEventListener('mousedown', onCodeLangTap, true)
     ed.view.dom.addEventListener('click', onCodeLangTap, true)
     ed.view.dom.addEventListener('pointerdown', onDocPointerDown)
+    const onTitleFocus = () => { showDock(); update() }
+    const onTitleBlur = () => { setTimeout(update, 0); scheduleBlurCheck() }
     ed.view.dom.addEventListener('focusin', showDock)
     ed.view.dom.addEventListener('focusout', scheduleBlurCheck)
-    titleEl?.addEventListener('focusin', showDock)
-    titleEl?.addEventListener('focusout', scheduleBlurCheck)
+    titleEl?.addEventListener('focusin', onTitleFocus)
+    titleEl?.addEventListener('focusout', onTitleBlur)
 
     const slashObserver = new MutationObserver(() => {
       let activeSlash: Element | null = null
@@ -630,8 +695,8 @@ export const toolbar = {
       ed.view.dom.removeEventListener('pointerdown', onDocPointerDown)
       ed.view.dom.removeEventListener('focusin', showDock)
       ed.view.dom.removeEventListener('focusout', scheduleBlurCheck)
-      titleEl?.removeEventListener('focusin', showDock)
-      titleEl?.removeEventListener('focusout', scheduleBlurCheck)
+      titleEl?.removeEventListener('focusin', onTitleFocus)
+      titleEl?.removeEventListener('focusout', onTitleBlur)
       tablePill.remove()
     }
     ed.on('destroy', () => { detachViewport?.(); detachViewport = null })

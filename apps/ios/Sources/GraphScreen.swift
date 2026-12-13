@@ -343,10 +343,10 @@ struct GraphScreen: View {
             HStack(spacing: 12) {
                 PageIconView(icon: prefs.showIcons ? (node.icon.isEmpty ? nil : node.icon) : nil, fallback: "doc.text", boxSize: 38, cornerRadius: prefs.smallRadius)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(node.name)
+                    Text(WritingDirection.bidi(node.name, override: node.titleDir))
                         .font(.subheadline.weight(.bold))
                         .lineLimit(1)
-                        .contentDirection(node.name)
+                        .contentDirection(node.name, override: node.titleDir)
                     Text(degree == 0 ? phrase("No links", "بدون پیوند") : phrase("\(degree) connections", "\(degree) پیوند"))
                         .font(.caption)
                         .foregroundStyle(.secondary)

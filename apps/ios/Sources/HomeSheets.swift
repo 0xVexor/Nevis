@@ -83,10 +83,10 @@ struct TrashScreen: View {
                             HStack(spacing: 12) {
                                 PageIconView(icon: prefs.showIcons ? item.icon : nil, fallback: "doc.text", boxSize: 34, cornerRadius: prefs.smallRadius)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name)
+                                    Text(WritingDirection.bidi(item.name, override: item.titleDir))
                                         .font(.subheadline.weight(.semibold))
                                         .lineLimit(1)
-                                        .contentDirection(item.name)
+                                        .contentDirection(item.name, override: item.titleDir)
                                     if item.trashedAt > 0 {
                                         Text(Date(timeIntervalSince1970: item.trashedAt / 1000), style: .relative)
                                             .font(.caption2)

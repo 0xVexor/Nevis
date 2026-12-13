@@ -5,7 +5,7 @@ import {
   appendDocTask,
   DAILY_NOTE_ICON,
   dailyNoteTemplate,
-  extractDocPreview,
+  extractDocPreviewInfo,
   insertBlock,
   removeDocTask,
   setDocTaskChecked,
@@ -21,8 +21,8 @@ export async function writeDocWithPreview(rt: SyncRuntime, id: string, docJson: 
   try {
     if (docJson?.content?.length) writeBody(ydoc, docJson)
     await rt.client.writeYUpdate(id, Y.encodeStateAsUpdate(ydoc))
-    const preview = extractDocPreview(docJson)
-    await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview })))
+    const info = extractDocPreviewInfo(docJson)
+    await rt.store.run(tx => tx.setMeta('recent:' + id, JSON.stringify({ modified: Date.now(), preview: info.text, ...(info.dir ? { previewDir: info.dir } : {}) })))
   } finally {
     ydoc.destroy()
   }

@@ -3,6 +3,8 @@ import SwiftUI
 struct TreeNode: Codable, Identifiable {
     let id, parent, title, kind, type, preview: String
     let icon: String?
+    let titleDir: String?
+    let previewDir: String?
     let isFolder: Bool?
     let children: Int
     let modified: Double

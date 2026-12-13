@@ -5,6 +5,7 @@ import {
   appendDocTask,
   collectDocTasks,
   extractDocPreview,
+  extractDocPreviewInfo,
   removeDocTask,
   setDocTaskChecked,
 } from '../src'
@@ -41,5 +42,28 @@ describe('shared Yjs document task & preview operations (docTasks)', () => {
       { blockId: 'task-2', text: 'تست واحد', checked: true },
     ])
     doc.destroy()
+  })
+
+  it('extracts explicit task and preview directions while keeping auto tasks clean', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { dir: 'rtl' }, content: [{ type: 'text', text: 'API راهنمای' }] },
+        {
+          type: 'taskList',
+          content: [
+            { type: 'taskItem', attrs: { blockId: 't1', dir: 'rtl', checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'React نکته' }] }] },
+            { type: 'taskItem', attrs: { blockId: 't2', dir: 'auto', checked: true }, content: [{ type: 'paragraph', attrs: { dir: 'ltr' }, content: [{ type: 'text', text: 'مرور کد' }] }] },
+            { type: 'taskItem', attrs: { blockId: 't3', dir: 'auto', checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'بدون جهت' }] }] },
+          ],
+        },
+      ],
+    }
+    expect(collectDocTasks(doc)).toEqual([
+      { blockId: 't1', text: 'React نکته', checked: false, dir: 'rtl' },
+      { blockId: 't2', text: 'مرور کد', checked: true, dir: 'ltr' },
+      { blockId: 't3', text: 'بدون جهت', checked: false },
+    ])
+    expect(extractDocPreviewInfo(doc)).toEqual({ text: 'API راهنمای React نکته مرور کد بدون جهت', dir: 'rtl' })
   })
 })

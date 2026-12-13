@@ -98,19 +98,19 @@ struct HomePagesTab: View {
             HStack(spacing: 12) {
                 PageIconView(icon: prefs.showIcons ? page.icon : nil, fallback: "doc.text", boxSize: 36, cornerRadius: prefs.smallRadius)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(page.name)
+                    Text(WritingDirection.bidi(page.name, override: page.titleDir))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentDirection(page.name)
+                        .contentDirection(page.name, override: page.titleDir)
                     if !page.preview.isEmpty {
-                        Text(page.preview)
+                        Text(WritingDirection.bidi(page.preview, override: page.previewDir))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentDirection(page.preview)
+                            .contentDirection(page.preview, override: page.previewDir)
                     } else {
                         Text(Date(timeIntervalSince1970: page.modified / 1000), style: .relative)
                             .font(.caption)

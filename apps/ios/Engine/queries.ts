@@ -38,8 +38,16 @@ export async function queryPagesList(
   const rows = await rt.store.run(tx =>
     Promise.all(
       nonFolderPages.map(async p => {
-        const recent = JSON.parse((await tx.getMeta('recent:' + p.id)) || '{}') as { modified?: number; preview?: string }
-        return { id: p.id, title: p.title, icon: p.icon || '', modified: recent.modified ?? p.createdAt, preview: recent.preview ?? '' }
+        const recent = JSON.parse((await tx.getMeta('recent:' + p.id)) || '{}') as { modified?: number; preview?: string; previewDir?: string }
+        return {
+          id: p.id,
+          title: p.title,
+          icon: p.icon || '',
+          modified: recent.modified ?? p.createdAt,
+          preview: recent.preview ?? '',
+          titleDir: p.titleDir || '',
+          previewDir: recent.previewDir || '',
+        }
       }),
     ),
   )
@@ -54,7 +62,7 @@ export async function queryTree(rt: SyncRuntime): Promise<TreeRow[]> {
   return rt.store.run(tx =>
     Promise.all(
       all.map(async ({ page: p, children }) => {
-        const recent = JSON.parse((await tx.getMeta('recent:' + p.id)) || '{}') as { modified?: number; preview?: string }
+        const recent = JSON.parse((await tx.getMeta('recent:' + p.id)) || '{}') as { modified?: number; preview?: string; previewDir?: string }
         const isFolder = await readFolderFlag(tx, rt.ws, p.id)
         return {
           id: p.id,
@@ -67,6 +75,8 @@ export async function queryTree(rt: SyncRuntime): Promise<TreeRow[]> {
           children,
           modified: recent.modified ?? p.createdAt,
           preview: recent.preview ?? '',
+          titleDir: p.titleDir || '',
+          previewDir: recent.previewDir || '',
         }
       }),
     ),
@@ -82,10 +92,12 @@ export async function queryTasks(rt: SyncRuntime) {
       id: string
       pageId: string
       pageTitle: string
+      pageTitleDir: string
       pageIcon: string
       blockId: string
       ordinal: number
       text: string
+      dir: string
       checked: boolean
       isInbox: boolean
       isList: boolean
@@ -105,10 +117,12 @@ export async function queryTasks(rt: SyncRuntime) {
             id: p.id + ':' + (task.blockId || ordinal),
             pageId: p.id,
             pageTitle: p.title,
+            pageTitleDir: p.titleDir || '',
             pageIcon: p.icon || '',
             blockId: task.blockId,
             ordinal,
             text: task.text,
+            dir: task.dir || '',
             checked: task.checked,
             isInbox: p.id === inboxId,
             isList: rawList,
@@ -135,9 +149,13 @@ export async function queryFlashcards(rt: SyncRuntime) {
       id: string
       pageId: string
       pageTitle: string
+      pageTitleDir: string
       pageIcon: string
       question: string
+      questionDir: string
       answer: string
+      answerDir: string
+      answerDirs: (string | null)[]
       due: boolean
       dueAt: number
       learned: boolean
@@ -152,9 +170,13 @@ export async function queryFlashcards(rt: SyncRuntime) {
             id: c.id,
             pageId: p.id,
             pageTitle: p.title,
+            pageTitleDir: p.titleDir || '',
             pageIcon: p.icon || '',
             question: c.question,
+            questionDir: c.questionDir || '',
             answer: c.answer,
+            answerDir: c.answerDir || '',
+            answerDirs: c.answerDirs ?? [],
             due: isDue(rec, now),
             dueAt: rec?.due ?? 0,
             learned: Boolean(rec && !isDue(rec, now)),
@@ -174,13 +196,13 @@ export async function queryGraph(rt: SyncRuntime, currentPage: OpenPageState | n
   const inbox = await rt.store.run(tx => readInboxId(tx, rt.ws))
   const docs = Array.from(built.byId.values(), n => n.page).filter(p => p.type === 'page' && p.kind === 'doc' && p.id !== inbox)
   const idSet = new Set(docs.map(d => d.id))
-  const nodes: { id: string; title: string; icon: string; isFolder: boolean }[] = []
+  const nodes: { id: string; title: string; titleDir: string; icon: string; isFolder: boolean }[] = []
   const edges: [string, string][] = []
   const edgeKeys = new Set<string>()
   await rt.store.run(async tx => {
     for (const p of docs) {
       const isFolder = await readFolderFlag(tx, rt.ws, p.id)
-      nodes.push({ id: p.id, title: p.title, icon: p.icon || '', isFolder })
+      nodes.push({ id: p.id, title: p.title, titleDir: p.titleDir || '', icon: p.icon || '', isFolder })
       const walk = (n: PMJson | null | undefined) => {
         if (!n) return
         if (n.type === 'pageLink' && typeof n.attrs?.dstId === 'string') {
@@ -216,5 +238,5 @@ export async function queryTrashed(rt: SyncRuntime) {
   return all
     .filter(p => p.trashed && p.type === 'page' && p.kind === 'doc' && p.id !== inbox)
     .sort((a, b) => (b.trashedAt || 0) - (a.trashedAt || 0))
-    .map(p => ({ id: p.id, title: p.title, icon: p.icon || '', trashedAt: p.trashedAt || 0 }))
+    .map(p => ({ id: p.id, title: p.title, titleDir: p.titleDir || '', icon: p.icon || '', trashedAt: p.trashedAt || 0 }))
 }

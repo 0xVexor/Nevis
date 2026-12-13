@@ -43,7 +43,9 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const [state, setState] = useState<'loading' | 'ready' | 'needs-update'>('loading')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [name, setName] = useState(title)
+  const [titleFocused, setTitleFocused] = useState(false)
   const titleInput = useRef<HTMLTextAreaElement | null>(null)
+  const titleWord = useRef<{ ctrl: 'L' | 'R' | null; shift: 'L' | 'R' | null; armed: boolean }>({ ctrl: null, shift: null, armed: false })
   useEffect(() => {
     // Preserve typing in progress; a rename from the tree or another device updates an unfocused title.
     if (document.activeElement !== titleInput.current) setName(title)
@@ -82,6 +84,8 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const locked = isPageCurrentlyLocked(ws, id)
   const tagInput = useRef<HTMLInputElement>(null)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
+  const setTitleDir = (dir: 'auto' | 'rtl' | 'ltr') => void ws.setMeta(id, { titleDir: dir === 'auto' ? '' : dir })
+  const titleTarget = { active: titleFocused, dir: (meta?.titleDir ?? 'auto') as 'auto' | 'rtl' | 'ltr', setDir: setTitleDir }
   const q = tagDraft.trim().replace(/^#+/, '').toLowerCase()
   const suggestions = q ? ws.data.tags.map(x => x.name).filter(n => n.toLowerCase().includes(q) && !(meta?.tags ?? []).includes(n)).slice(0, 6) : []
   const { reader, save } = useContext(PageChrome)
@@ -166,14 +170,33 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
           )}
           {picker && <Popover anchor={picker} onClose={() => setPicker(null)}><PageIconPicker current={meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} /></Popover>}
           {coverMenu && <Popover anchor={coverMenu} onClose={() => setCoverMenu(null)}><CoverPicker page={meta!} onPick={setCover} onClose={() => setCoverMenu(null)} /></Popover>}
-          <div className="pg-title-row" dir={dirOf(name)}>
+          <div className="pg-title-row" dir={meta?.titleDir ?? dirOf(name)}>
             {meta?.icon && <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}><span className="pg-icon-glyph" style={isGlyph(meta.icon) ? { color: parseIcon(meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(meta.icon, 40)}</span></button>}
-            <h1 className="pg-print-title" dir={name.trim() ? 'auto' : undefined}>{name.trim() || t('Untitled')}</h1>
+            <h1 className="pg-print-title" dir={meta?.titleDir ?? (name.trim() ? 'auto' : undefined)}>{name.trim() || t('Untitled')}</h1>
             <textarea
-              className="pg-title" data-testid="title" readOnly={mobile && !mobileEditing} rows={1} dir={name.trim() ? 'auto' : undefined} aria-label={t('Page title')} placeholder={t('Untitled')} value={name}
+              className="pg-title" data-testid="title" readOnly={mobile && !mobileEditing} rows={1} dir={meta?.titleDir ?? (name.trim() ? 'auto' : undefined)} aria-label={t('Page title')} placeholder={t('Untitled')} value={name}
               ref={el => { titleInput.current = el; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' } }}
+              onFocus={() => setTitleFocused(true)}
+              onBlur={() => { setTitleFocused(false); titleWord.current = { ctrl: null, shift: null, armed: false } }}
               onChange={e => { const v = e.target.value.replace(/\n/g, ' '); setName(v); ws.setTitle(id, v) }}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start') } }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start'); return }
+                if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                  e.preventDefault(); titleWord.current.armed = false; setTitleDir(e.key === 'ArrowLeft' ? 'rtl' : 'ltr'); return
+                }
+                const s = titleWord.current
+                if (e.code === 'ControlLeft' || e.code === 'ControlRight') s.ctrl = e.code.endsWith('Left') ? 'L' : 'R'
+                else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') s.shift = e.code.endsWith('Left') ? 'L' : 'R'
+                else { s.armed = false; return }
+                if (s.ctrl && s.shift && s.ctrl === s.shift) s.armed = true
+              }}
+              onKeyUp={e => {
+                const s = titleWord.current
+                if (/^(Control|Shift)(Left|Right)$/.test(e.code) && s.armed) { s.armed = false; setTitleDir(s.ctrl === 'L' ? 'ltr' : 'rtl') }
+                if (e.code.startsWith('Control')) s.ctrl = null
+                if (e.code.startsWith('Shift')) s.shift = null
+                if (!s.ctrl && !s.shift) s.armed = false
+              }}
             />
           </div>
         </header>
@@ -225,7 +248,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
             ))}
           </div>
         )}
-        {editor && !mobile && !reader && !diverged && <Toolbar editor={editor} />}
+        {editor && !mobile && !reader && !diverged && <Toolbar editor={editor} titleTarget={titleTarget} />}
         {editor && !reader && !diverged && voiceOpen && <VoiceRecorder editor={editor} onDone={() => setVoiceOpen(false)} onError={msg => ws.notify(msg)} />}
         {editor && !mobile && !reader && !diverged && <LayoutControls editor={editor} />}
         {editor && <EditorMenus editor={editor} ws={ws} id={id} />}
@@ -233,7 +256,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
         {editor && !reader && !diverged && <><TableBubble editor={editor} /><ImageBubble editor={editor} /></>}
         <Backlinks ws={ws} id={id} />
       </div>
-      {mobile && mobileEditing && editor && !diverged && <MobileBlockBar editor={editor} />}
+      {mobile && mobileEditing && editor && !diverged && <MobileBlockBar editor={editor} titleTarget={titleTarget} />}
     </div>
   )
 }

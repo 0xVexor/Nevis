@@ -26,7 +26,9 @@ function apply(editor: Editor, kind: Kind) {
     case 'Checklist': return chain.toggleTaskList().run()
   }
 }
-export function MobileBlockBar({ editor }: { editor: Editor }) {
+import type { TitleDirectionTarget } from '../shell/Toolbar'
+
+export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
   const [menu, setMenu] = useState<'convert' | 'insert' | null>(null)
   const [kind, setKind] = useState<Kind>(() => active(editor))
   const [, refresh] = useState(0)
@@ -86,6 +88,20 @@ export function MobileBlockBar({ editor }: { editor: Editor }) {
       <button type="button" aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}><span className="mobile-block-type">Aa</span></button>
       <button type="button" aria-label={t('Bold')} aria-pressed={editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}><Icon name="bold" size={19} /></button>
       <button type="button" aria-label={t('Italic')} aria-pressed={editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}><Icon name="italic" size={19} /></button>
+      {(() => {
+        const curDir = titleTarget?.active ? titleTarget.dir : (editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir ?? 'auto')
+        const setNext = (next: 'rtl' | 'ltr') => {
+          const target = curDir === next ? 'auto' : next
+          if (titleTarget?.active) titleTarget.setDir(target)
+          else editor.chain().focus().setDirection(target).run()
+        }
+        return (
+          <>
+            <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setNext('rtl')}><Icon name="arrow-left" size={19} /></button>
+            <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setNext('ltr')}><Icon name="arrow-right" size={19} /></button>
+          </>
+        )
+      })()}
       <button type="button" aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}><Icon name="mic" size={19} /></button>
       <button type="button" aria-label={t('Undo')} disabled={!editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}><Icon name="undo" size={20} /></button>
       <button type="button" aria-label={t('Redo')} disabled={!editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}><Icon name="redo" size={20} /></button>

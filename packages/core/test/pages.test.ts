@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { uuidv7, SV } from '@nevis/protocol'
-import { Client, MemoryStore, buildTree, createPage, isInside, movePage, readPages, renamePage, restorePage, sortKeyBetween, trashPage, type PageRow } from '../src'
+import { Client, MemoryStore, buildTree, createPage, isInside, movePage, readPages, renamePage, restorePage, setPageMeta, sortKeyBetween, trashPage, type PageRow } from '../src'
 
 const row = (id: string, parent: string, sortKey: string, parentHlc = '', trashed = false): PageRow => ({ id, title: id, parent, sortKey, trashed, kind: 'doc', createdAt: 0, parentHlc })
 const client = () => new Client({ store: new MemoryStore(), ws: uuidv7(), device: uuidv7(), sv: SV })
@@ -23,6 +23,15 @@ describe('pages on the store', () => {
     const t = buildTree(pages)
     expect(t.roots.map(n => n.page.title)).toEqual(['الف ۲'])
     expect(t.roots[0]!.children.map(n => n.page.title)).toEqual(['ب'])
+  })
+
+  it('persists explicit page title direction and clears it back to auto', async () => {
+    const c = client()
+    const id = await createPage(c, { title: 'API راهنمای' })
+    await setPageMeta(c, id, { titleDir: 'rtl' })
+    expect((await readPages(c.store))[0]!.titleDir).toBe('rtl')
+    await setPageMeta(c, id, { titleDir: '' })
+    expect((await readPages(c.store))[0]!.titleDir).toBeUndefined()
   })
 
   it('a record that is not a page is not listed', async () => {

@@ -79,6 +79,8 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 #page-icon {border:0;background:var(--ds-sunk);color:var(--ds-accent);min-width:44px;height:44px;border-radius:var(--ds-r,10px);font-size:24px;display:grid;place-items:center;flex-shrink:0;padding:0}
 #page-icon[hidden] {display:none}
 #title {background:transparent;color:var(--ds-text);border:0;flex:1;min-width:0;font:700 30px/1.35 var(--ds-font-ui,-apple-system,BlinkMacSystemFont,sans-serif);outline:0;margin:0;letter-spacing:-0.02em;min-height:42px}
+#title[dir='rtl'] {direction:rtl;unicode-bidi:isolate}
+#title[dir='ltr'] {direction:ltr;unicode-bidi:isolate}
 #title:empty::before {content:attr(data-placeholder);color:var(--ds-text-3);pointer-events:none}
 #status {color:var(--ds-text-2);font-size:13px;margin:0 0 10px}
 .dock button {border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}

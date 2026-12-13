@@ -156,7 +156,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
                 <td>
                   <button type="button" className="pt-title" onClick={(e) => (e.stopPropagation(), open(p.id))}>
                     <span className="pt-ic">{iconNode(p.icon, 16, <Icon name="file-text" size={16} />)}</span>
-                    <span dir="auto">{p.title || t('Untitled')}</span>
+                    <span dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>
                   </button>
                 </td>
                 <td className="pt-path pt-col-path" dir="auto" title={path || undefined}>

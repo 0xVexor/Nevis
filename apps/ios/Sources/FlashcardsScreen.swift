@@ -8,6 +8,7 @@ struct FlashcardsScreen: View {
 
     private struct DeckSummary: Identifiable {
         let id, title, icon: String
+        let titleDir: String?
         let total, learned, due: Int
         var mastery: Double { total > 0 ? Double(learned) / Double(total) : 0 }
     }
@@ -15,6 +16,7 @@ struct FlashcardsScreen: View {
     private struct ActiveSession: Identifiable {
         let id = UUID()
         let title: String
+        let titleDir: String?
         let cards: [FlashcardItem]
     }
 
@@ -37,7 +39,7 @@ struct FlashcardsScreen: View {
             guard let items = grouped[pageId], let first = items.first else { return nil }
             let due = items.filter(\.due).count
             let learned = items.filter(\.learned).count
-            return DeckSummary(id: pageId, title: first.deckTitle, icon: first.pageIcon, total: items.count, learned: learned, due: due)
+            return DeckSummary(id: pageId, title: first.deckTitle, icon: first.pageIcon, titleDir: first.pageTitleDir, total: items.count, learned: learned, due: due)
         }
     }
 
@@ -121,6 +123,7 @@ struct FlashcardsScreen: View {
         .fullScreenCover(item: $session) { current in
             FlashcardReviewModal(
                 title: current.title,
+                titleDir: current.titleDir,
                 initialCards: current.cards,
                 onOpenSource: { pageId in
                     session = nil
@@ -139,9 +142,9 @@ struct FlashcardsScreen: View {
         reminders.requestedCardId = nil
         if let target = library.flashcards.first(where: { $0.id == targetId }) {
             let rest = dueCards.filter { $0.id != target.id }
-            session = ActiveSession(title: target.deckTitle, cards: [target] + rest)
+            session = ActiveSession(title: target.deckTitle, titleDir: target.pageTitleDir, cards: [target] + rest)
         } else if !dueCards.isEmpty {
-            session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), cards: dueCards)
+            session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), titleDir: nil, cards: dueCards)
         }
     }
 
@@ -206,11 +209,11 @@ struct FlashcardsScreen: View {
                     .font(.title2.bold())
 
                     if let first = dueCards.first {
-                        Text(first.question)
+                        Text(WritingDirection.bidi(first.question, override: first.questionDir))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
-                            .contentDirection(first.question)
+                            .contentDirection(first.question, override: first.questionDir)
                     } else {
                         Text(phrase("Take a break or review any deck directly below.", "آفرین! از فهرست پایین هم می‌توانید هر دسته را مرور کنید."))
                             .font(.subheadline)
@@ -221,7 +224,7 @@ struct FlashcardsScreen: View {
                 if count > 0 {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), cards: dueCards)
+                        session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), titleDir: nil, cards: dueCards)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "play.fill")
@@ -340,10 +343,10 @@ struct FlashcardsScreen: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                Text(deck.title)
+                                Text(WritingDirection.bidi(deck.title, override: deck.titleDir))
                                     .font(.subheadline.weight(.semibold))
                                     .lineLimit(1)
-                                    .contentDirection(deck.title)
+                                    .contentDirection(deck.title, override: deck.titleDir)
                                 Spacer(minLength: 4)
                                 Text(deck.due > 0 ? phrase("\(deck.due) due", "\(deck.due) آماده") : phrase("Up to date", "به‌روز"))
                                     .font(.caption2.weight(.semibold))
@@ -368,7 +371,7 @@ struct FlashcardsScreen: View {
                         Button {
                             let allForDeck = library.flashcards.filter { $0.pageId == deck.id }
                             let queue = (deck.due > 0 ? allForDeck.filter(\.due) : allForDeck).sorted { $0.dueAt < $1.dueAt }
-                            session = ActiveSession(title: deck.title, cards: queue)
+                            session = ActiveSession(title: deck.title, titleDir: deck.titleDir, cards: queue)
                         } label: {
                             Text(deck.due > 0 ? phrase("Review", "مرور") : phrase("Practice", "تمرین"))
                                 .font(.caption.weight(.semibold))
@@ -399,6 +402,7 @@ struct FlashcardReviewModal: View {
     @Environment(\.dismiss) private var dismiss
 
     let title: String
+    let titleDir: String?
     @State private var queue: [FlashcardItem]
     @State private var pos = 0
     @State private var done = 0
@@ -407,8 +411,9 @@ struct FlashcardReviewModal: View {
     @State private var cardStart = Date()
     let onOpenSource: (String) -> Void
 
-    init(title: String, initialCards: [FlashcardItem], onOpenSource: @escaping (String) -> Void) {
+    init(title: String, titleDir: String? = nil, initialCards: [FlashcardItem], onOpenSource: @escaping (String) -> Void) {
         self.title = title
+        self.titleDir = titleDir
         _queue = State(initialValue: initialCards)
         self.onOpenSource = onOpenSource
     }
@@ -449,10 +454,10 @@ struct FlashcardReviewModal: View {
 
                 Spacer()
 
-                Text(title)
+                Text(WritingDirection.bidi(title, override: titleDir))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                    .contentDirection(title)
+                    .contentDirection(title, override: titleDir)
 
                 Spacer()
 
@@ -486,10 +491,11 @@ struct FlashcardReviewModal: View {
                         } label: {
                             HStack(spacing: 6) {
                                 PageIconView(icon: prefs.showIcons ? card.pageIcon : nil, fallback: "doc.text", boxSize: 22, cornerRadius: max(4, prefs.smallRadius * 0.6))
-                                Text(card.deckTitle)
+                                Text(WritingDirection.bidi(card.deckTitle, override: card.pageTitleDir))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
+                                    .contentDirection(card.deckTitle, override: card.pageTitleDir)
                                 Image(systemName: "arrow.up.forward")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
@@ -497,19 +503,26 @@ struct FlashcardReviewModal: View {
                         }
                         .buttonStyle(.plain)
 
-                        Text(card.question)
+                        Text(WritingDirection.bidi(card.question, override: card.questionDir))
                             .font(.title2.bold())
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentDirection(card.question)
+                            .contentDirection(card.question, override: card.questionDir)
 
                         if shown {
                             Divider()
-                            Text(card.answer)
-                                .font(.body)
-                                .lineSpacing(5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentDirection(card.answer)
-                                .transition(prefs.reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                            let lines = card.answer.components(separatedBy: "\n")
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                                    let lineDir = (card.answerDirs?.indices.contains(index) == true ? card.answerDirs?[index] : nil) ?? card.answerDir
+                                    Text(WritingDirection.bidi(line, override: lineDir))
+                                        .font(.body)
+                                        .lineSpacing(5)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentDirection(line, override: lineDir)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .transition(prefs.reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
                         } else {
                             Spacer(minLength: 48)
                             HStack {

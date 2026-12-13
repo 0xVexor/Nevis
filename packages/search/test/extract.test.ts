@@ -30,4 +30,16 @@ describe('extractPage', () => {
     const doc = { type: 'doc', content: [{ type: 'drawing', attrs: { blockId: 'b1', scene: '{}' } }, { type: 'drawing', attrs: { blockId: 'b2', scene: '' } }] }
     expect(extractPage(doc).drawings).toEqual([{ blockId: 'b1', filled: true }, { blockId: 'b2', filled: false }])
   })
+  it('preserves explicit block and task direction', () => {
+    const doc: PMNode = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { dir: 'rtl' }, content: [t('API مقدمه')] },
+        { type: 'taskList', content: [{ type: 'taskItem', attrs: { blockId: 't1', dir: 'ltr', checked: false }, content: [p(t('وظیفه'))] }] },
+      ],
+    }
+    const r = extractPage(doc)
+    expect(r.excerptDir).toBe('rtl')
+    expect(r.tasks).toEqual([{ blockId: 't1', text: 'وظیفه', checked: false, due: '', dir: 'ltr' }])
+  })
 })

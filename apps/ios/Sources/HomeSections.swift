@@ -401,22 +401,22 @@ struct HomeContinueCard: View {
                         if prefs.showIcons, let icon = latest?.icon, !icon.isEmpty {
                             PageIconView(icon: icon, fallback: "doc.text.fill", boxSize: 34, cornerRadius: prefs.smallRadius)
                         }
-                        Text(title)
+                        Text(WritingDirection.bidi(title, override: latest?.titleDir))
                             .font(.title2.bold())
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentDirection(title)
+                            .contentDirection(title, override: latest?.titleDir)
                     }
 
                     if let preview = latest?.preview, !preview.isEmpty {
-                        Text(preview)
+                        Text(WritingDirection.bidi(preview, override: latest?.previewDir))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
                             .lineSpacing(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentDirection(preview)
+                            .contentDirection(preview, override: latest?.previewDir)
                     } else {
                         Text(phrase("Your calm desk for notes, ideas, and structured thinking.", "میز آرام یادداشت‌ها، ایده‌ها و نوشته‌های شما."))
                             .font(.subheadline)
@@ -503,20 +503,20 @@ struct HomeRecentPagesCard: View {
                             PageIconView(icon: prefs.showIcons ? page.icon : nil, fallback: "doc.text.fill", boxSize: 38, cornerRadius: prefs.smallRadius)
 
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(page.name)
+                                Text(WritingDirection.bidi(page.name, override: page.titleDir))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentDirection(page.name)
+                                    .contentDirection(page.name, override: page.titleDir)
 
                                 if !page.preview.isEmpty {
-                                    Text(page.preview)
+                                    Text(WritingDirection.bidi(page.preview, override: page.previewDir))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .contentDirection(page.preview)
+                                        .contentDirection(page.preview, override: page.previewDir)
                                 }
                             }
 

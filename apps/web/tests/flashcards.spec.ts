@@ -108,3 +108,41 @@ test('review errors keep the current card and rapid grades record one review', a
   await expect(page.getByTestId('fc-question')).toHaveText('پرسش دوم')
   expect(await page.evaluate(() => (window as any).__rateCalls)).toBe(1)
 })
+
+test('flashcards and page titles preserve explicit rtl/ltr directions across screens', async ({ page }) => {
+  await start(page)
+  await createNew(page, 'new-page')
+  await expect(body(page)).toBeVisible()
+
+  const title = page.getByTestId('title')
+  await title.fill('API راهنمای')
+  await title.focus()
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await expect(title).toHaveAttribute('dir', 'rtl')
+
+  await page.evaluate(() => {
+    ;(window as any).__editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'toggle',
+          content: [
+            { type: 'paragraph', attrs: { dir: 'rtl' }, content: [{ type: 'text', text: 'API چیست؟' }] },
+            { type: 'paragraph', attrs: { dir: 'rtl' }, content: [{ type: 'text', text: 'REST interface' }] },
+            { type: 'paragraph', attrs: { dir: 'ltr' }, content: [{ type: 'text', text: 'مثال دوم' }] },
+          ],
+        },
+      ],
+    })
+  })
+  await expect.poll(() => page.evaluate(() => (window as any).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
+
+  await page.getByTestId('nav-cards').click()
+  await expect(page.locator('.fc-deck .ds-list-main b')).toHaveAttribute('dir', 'rtl')
+  await page.getByTestId('fc-start').click()
+  await expect(page.locator('.fc-source')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByTestId('fc-question')).toHaveAttribute('dir', 'rtl')
+  await page.getByTestId('fc-show').click()
+  await expect(page.getByTestId('fc-answer').locator('p').nth(0)).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByTestId('fc-answer').locator('p').nth(1)).toHaveAttribute('dir', 'ltr')
+})

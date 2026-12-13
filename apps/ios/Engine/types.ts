@@ -28,6 +28,8 @@ export interface PageSummaryRow {
   icon: string
   modified: number
   preview: string
+  titleDir: string
+  previewDir: string
 }
 
 export interface TreeRow {
@@ -41,6 +43,8 @@ export interface TreeRow {
   children: number
   modified: number
   preview: string
+  titleDir: string
+  previewDir: string
 }
 
 export interface LegacyDraftBlock {

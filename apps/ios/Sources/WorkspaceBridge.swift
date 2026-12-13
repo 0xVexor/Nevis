@@ -148,6 +148,8 @@ final class Workspace: NSObject, WKNavigationDelegate {
 
 struct TaskItem: Codable, Identifiable {
     let id, pageId, pageTitle, pageIcon, blockId, text: String
+    let pageTitleDir: String?
+    let dir: String?
     let ordinal: Int
     var checked: Bool
     let isInbox: Bool
@@ -163,6 +165,10 @@ struct TasksPayload: Decodable {
 
 struct FlashcardItem: Codable, Identifiable {
     let id, pageId, pageTitle, pageIcon, question, answer: String
+    let pageTitleDir: String?
+    let questionDir: String?
+    let answerDir: String?
+    let answerDirs: [String?]?
     let due, learned: Bool
     let dueAt: Double
     let intervals: [String]
@@ -176,12 +182,14 @@ struct FlashcardsPayload: Decodable {
 
 struct GraphNode: Codable, Identifiable {
     let id, title, icon: String
+    let titleDir: String?
     let isFolder: Bool
     var name: String { title.isEmpty ? phrase("Untitled", "بدون عنوان") : title }
 }
 
 struct TrashedItem: Codable, Identifiable {
     let id, title, icon: String
+    let titleDir: String?
     let trashedAt: Double
     var name: String { title.isEmpty ? phrase("Untitled", "بدون عنوان") : title }
 }

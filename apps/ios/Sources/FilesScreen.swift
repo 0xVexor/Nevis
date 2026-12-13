@@ -234,10 +234,10 @@ struct FilesScreen: View {
                         HStack(spacing: 10) {
                             PageIconView(icon: prefs.showIcons ? drop.source.icon : nil, fallback: drop.source.folder ? "folder.fill" : "doc.text", boxSize: 38, cornerRadius: prefs.smallRadius)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(drop.source.name)
+                                Text(WritingDirection.bidi(drop.source.name, override: drop.source.titleDir))
                                     .font(.subheadline.weight(.bold))
                                     .lineLimit(1)
-                                    .contentDirection(drop.source.name)
+                                    .contentDirection(drop.source.name, override: drop.source.titleDir)
                                 Text(phrase("To “\(drop.destinationName)”", "به پوشهٔ «\(drop.destinationName)»"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -314,10 +314,10 @@ struct FilesScreen: View {
                         .font(.title3.weight(.semibold))
                 }
                 .frame(minWidth: 32, minHeight: 36)
-                Text(parent.name)
+                Text(WritingDirection.bidi(parent.name, override: parent.titleDir))
                     .font(.title.bold())
                     .lineLimit(1)
-                    .contentDirection(parent.name)
+                    .contentDirection(parent.name, override: parent.titleDir)
             } else {
                 Text(phrase("Files", "فایل‌ها"))
                     .font(.largeTitle.bold())
@@ -469,11 +469,11 @@ struct FilesScreen: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(folder.name)
+                    Text(WritingDirection.bidi(folder.name, override: folder.titleDir))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .contentDirection(folder.name)
+                        .contentDirection(folder.name, override: folder.titleDir)
                     Text(folder.children == 0
                          ? phrase("Empty", "خالی")
                          : phrase("\(folder.children) items", "\(folder.children) مورد"))
@@ -529,18 +529,18 @@ struct FilesScreen: View {
                                 cornerRadius: prefs.smallRadius
                             )
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(node.name)
+                                Text(WritingDirection.bidi(node.name, override: node.titleDir))
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentDirection(node.name)
+                                    .contentDirection(node.name, override: node.titleDir)
                                 if !node.preview.isEmpty {
-                                    Text(node.preview)
+                                    Text(WritingDirection.bidi(node.preview, override: node.previewDir))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
-                                        .contentDirection(node.preview)
+                                        .contentDirection(node.preview, override: node.previewDir)
                                 }
                             }
                         }

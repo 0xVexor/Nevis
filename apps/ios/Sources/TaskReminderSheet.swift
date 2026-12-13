@@ -37,11 +37,11 @@ struct TaskReminderSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(phrase("Task reminder", "یادآور کار"))
                             .font(.headline)
-                        Text(task.text)
+                        Text(WritingDirection.bidi(task.text, override: task.dir))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .contentDirection(task.text)
+                            .contentDirection(task.text, override: task.dir)
                     }
 
                     Spacer()

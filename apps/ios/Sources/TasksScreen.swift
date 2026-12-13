@@ -482,12 +482,12 @@ struct TasksScreen: View {
             .disabled(!library.writable)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.text)
+                Text(WritingDirection.bidi(item.text, override: item.dir))
                     .font(.subheadline.weight(item.checked ? .regular : .medium))
                     .foregroundStyle(item.checked ? .secondary : .primary)
                     .strikethrough(item.checked, color: .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentDirection(item.text)
+                    .contentDirection(item.text, override: item.dir)
 
                 if source == .all {
                     Button {
@@ -496,9 +496,10 @@ struct TasksScreen: View {
                         HStack(spacing: 4) {
                             Image(systemName: item.isInbox ? "tray" : "doc.text")
                                 .font(.system(size: 10))
-                            Text(item.sourceLabel)
+                            Text(WritingDirection.bidi(item.sourceLabel, override: item.isInbox ? nil : item.pageTitleDir))
                                 .font(.caption2.weight(.medium))
                                 .lineLimit(1)
+                                .contentDirection(item.sourceLabel, override: item.isInbox ? nil : item.pageTitleDir)
                         }
                         .foregroundStyle(prefs.accentColor)
                         .padding(.horizontal, 7)

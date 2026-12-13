@@ -50,4 +50,47 @@ describe('extractCards', () => {
     expect(cardId('p', 'پایتخت ایران؟')).toBe(cardId('p', 'پایتخت ايران؟'))
     expect(cardId('p', 'a')).not.toBe(cardId('q', 'a'))
   })
+
+  it('preserves explicit question/answer RTL and LTR directions including inherited container direction', () => {
+    const directedDoc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'toggle',
+          content: [
+            { type: 'paragraph', attrs: { dir: 'rtl' }, content: [{ type: 'text', text: 'API چیست؟' }] },
+            { type: 'paragraph', attrs: { dir: 'rtl' }, content: [{ type: 'text', text: 'REST interface' }] },
+            { type: 'paragraph', attrs: { dir: 'ltr' }, content: [{ type: 'text', text: 'مثال سوم' }] },
+          ],
+        },
+        {
+          type: 'layoutGroup',
+          attrs: { dir: 'rtl' },
+          content: [
+            {
+              type: 'layoutColumn',
+              content: [
+                {
+                  type: 'toggle',
+                  content: [
+                    { type: 'paragraph', content: [{ type: 'text', text: 'Inherited Q' }] },
+                    { type: 'paragraph', content: [{ type: 'text', text: 'Inherited A' }] },
+                    { type: 'paragraph', attrs: { dir: 'ltr' }, content: [{ type: 'text', text: 'Explicit LTR override' }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const cards = extractCards('p', directedDoc)
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.questionDir).toBe('rtl')
+    expect(cards[0]!.answerDir).toBe('rtl')
+    expect(cards[0]!.answerDirs).toEqual(['rtl', 'ltr'])
+    expect(cards[1]!.questionDir).toBe('rtl')
+    expect(cards[1]!.answerDir).toBe('rtl')
+    expect(cards[1]!.answerDirs).toEqual(['rtl', 'ltr'])
+  })
 })

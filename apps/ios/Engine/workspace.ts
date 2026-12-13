@@ -1,6 +1,6 @@
 import './editor.css'
-import { buildTree, createPage, DocHandle, isInside, loadDoc, movePage, readPages, renamePage, restorePage, setSetting, trashPage } from '@nevis/core'
-import { extractDocPreview, isEmptyDocJson } from '@nevis/editor'
+import { buildTree, createPage, DocHandle, isInside, loadDoc, movePage, readPages, renamePage, restorePage, setPageMeta, setSetting, trashPage } from '@nevis/core'
+import { extractDocPreviewInfo, isEmptyDocJson } from '@nevis/editor'
 import { uuidv7 } from '@nevis/protocol'
 import { project } from '@nevis/schema'
 import { IdbBlobStore, IdbStore } from '@nevis/store-idb'
@@ -95,8 +95,8 @@ async function start(scope: ConnectScope | null): Promise<void> {
             const doc = await loadDoc(tx, id)
             try {
               const old = JSON.parse((await tx.getMeta('recent:' + id)) || '{}') as { modified?: number }
-              const preview = extractDocPreview(project(doc))
-              await tx.setMeta('recent:' + id, JSON.stringify({ modified: old.modified ?? row.createdAt, preview }))
+              const info = extractDocPreviewInfo(project(doc))
+              await tx.setMeta('recent:' + id, JSON.stringify({ modified: old.modified ?? row.createdAt, preview: info.text, ...(info.dir ? { previewDir: info.dir } : {}) }))
             } finally {
               doc.destroy()
             }
@@ -114,7 +114,9 @@ async function start(scope: ConnectScope | null): Promise<void> {
               publishAccess()
             }
             if (!current.titleDirty && document.activeElement !== titleEl() && byId(current.id)) {
-              titleEl().textContent = byId(current.id)!.title
+              const latest = byId(current.id)!
+              titleEl().textContent = latest.title
+              titleEl().dir = latest.titleDir || 'auto'
             }
             renderPageMeta()
           }
@@ -134,8 +136,30 @@ async function start(scope: ConnectScope | null): Promise<void> {
 
 async function cachePreview(current: OpenPageState): Promise<void> {
   if (!rt) return
-  const preview = current.editor?.getText({ blockSeparator: ' ' }).trim().slice(0, 180) ?? ''
-  await rt.store.run(tx => tx.setMeta('recent:' + current.id, JSON.stringify({ modified: Date.now(), preview })))
+  const info = extractDocPreviewInfo(current.editor?.getJSON())
+  await rt.store.run(tx => tx.setMeta('recent:' + current.id, JSON.stringify({ modified: Date.now(), preview: info.text, ...(info.dir ? { previewDir: info.dir } : {}) })))
+}
+
+const titleDirectionController = {
+  isActive: () => document.activeElement === titleEl(),
+  getDir: (): 'auto' | 'rtl' | 'ltr' => {
+    const d = titleEl().dir
+    return d === 'rtl' || d === 'ltr' ? d : 'auto'
+  },
+  setDir: (dir: 'auto' | 'rtl' | 'ltr') => {
+    const current = page
+    if (!current || !current.editing || locked() || !rt) return
+    const runtime = rt
+    titleEl().dir = dir
+    const row = byId(current.id)
+    const stored = dir === 'auto' ? undefined : dir
+    if (row) row.titleDir = stored
+    current.writes = current.writes.catch(() => {}).then(async () => {
+      if (locked()) return
+      await setPageMeta(runtime.client, current.id, { titleDir: dir === 'auto' ? '' : dir })
+      runtime.written({ ents: [current.id] })
+    })
+  },
 }
 
 async function flushTitle(current: OpenPageState): Promise<void> {
@@ -258,7 +282,7 @@ function bindHostInteractions(host: HTMLElement): void {
     page.editing = true
     page.editor?.setEditable(true)
     titleEl().contentEditable = 'plaintext-only'
-    if (page.editor) toolbar.attach(page.editor, true)
+    if (page.editor) toolbar.attach(page.editor, true, titleDirectionController)
     renderPageMeta()
     page.editor?.commands.focus()
     publishAccess()
@@ -296,7 +320,7 @@ function mount(editing: boolean): void {
   current.editor.setEditable(editing)
   current.editor.view.dom.setAttribute('aria-label', t('Page content'))
   titleEl().contentEditable = editing ? 'plaintext-only' : 'false'
-  toolbar.attach(current.editor, editing)
+  toolbar.attach(current.editor, editing, titleDirectionController)
   current.editing = editing
   renderPageMeta()
 }
@@ -322,6 +346,7 @@ async function open({ id, editing, lang }: { id: string; editing: boolean; lang:
   page = { id, handle, changed: false, writes: Promise.resolve() }
   const title = titleEl()
   title.textContent = target.title
+  title.dir = target.titleDir || 'auto'
   title.dataset.placeholder = t('Untitled')
   title.setAttribute('aria-label', t('Page title'))
   title.oninput = () => {
@@ -342,6 +367,11 @@ async function open({ id, editing, lang }: { id: string; editing: boolean; lang:
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault()
       page?.editor?.commands.focus('start')
+      return
+    }
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault()
+      titleDirectionController.setDir(event.key === 'ArrowLeft' ? 'rtl' : 'ltr')
     }
   }
   status(
@@ -388,6 +418,7 @@ async function close(): Promise<void> {
   const title = titleEl()
   title.textContent = ''
   title.innerHTML = ''
+  title.dir = 'auto'
   status('')
   document.getElementById('body')?.replaceChildren()
 }
@@ -551,7 +582,7 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       page.editing = true
       page.editor.setEditable(true)
       titleEl().contentEditable = 'plaintext-only'
-      toolbar.attach(page.editor, true)
+      toolbar.attach(page.editor, true, titleDirectionController)
       renderPageMeta()
       page.editor.commands.focus('end')
       publishAccess()
