@@ -202,6 +202,27 @@ window.addEventListener('nevis:done-editing', () => {
   void execute('done', null)
 })
 
+function ensureTrailingLine(current: OpenPageState | null): void {
+  if (!current?.editor || locked()) return
+  const { doc, schema } = current.editor.state
+  const last = doc.lastChild
+  const para = schema.nodes.paragraph
+  if (!para || (last && last.type === para && last.content.size === 0)) return
+  current.editor.view.dispatch(current.editor.state.tr.insert(doc.content.size, para.create()))
+  current.autoTrailing = true
+}
+
+function trimAutoTrailing(current: OpenPageState | null): void {
+  if (!current?.autoTrailing || !current.editor || locked()) { if (current) current.autoTrailing = false; return }
+  current.autoTrailing = false
+  const { doc, schema } = current.editor.state
+  const last = doc.lastChild
+  if (doc.childCount > 1 && last && last.type === schema.nodes.paragraph && last.content.size === 0) {
+    const from = doc.content.size - last.nodeSize
+    current.editor.view.dispatch(current.editor.state.tr.delete(from, doc.content.size))
+  }
+}
+
 function bindHostInteractions(host: HTMLElement): void {
   const mainHost = (document.querySelector('main') as HTMLElement | null) ?? host
   if (mainHost.dataset.linkBound) return
@@ -259,6 +280,7 @@ function bindHostInteractions(host: HTMLElement): void {
     page.editing = true
     page.editor.setEditable(true)
     titleEl().contentEditable = 'plaintext-only'
+    ensureTrailingLine(page)
     renderPageMeta()
     const actionsAfter = actionsEl && !actionsEl.hidden ? actionsEl.offsetHeight : 0
     const anchorScroll = savedScroll + Math.max(0, actionsAfter - actionsBefore)
@@ -273,15 +295,6 @@ function bindHostInteractions(host: HTMLElement): void {
     }
 
     if (tappedBelowLast) {
-      const { doc, schema } = page.editor.state
-      const last = doc.lastChild
-      if (!last || last.type.name !== 'paragraph' || last.content.size > 0) {
-        const para = schema.nodes.paragraph
-        if (para) {
-          const endPos = doc.content.size
-          view.dispatch(page.editor.state.tr.insert(endPos, para.create()))
-        }
-      }
       page.editor.commands.setTextSelection(Math.max(1, page.editor.state.doc.content.size - 1))
     } else if (coords && typeof coords.pos === 'number') {
       page.editor.commands.setTextSelection(coords.pos)
@@ -301,7 +314,9 @@ function bindHostInteractions(host: HTMLElement): void {
   }
 
   mainHost.addEventListener('mousedown', e => {
-    if (isInteractiveControl(e.target)) e.preventDefault()
+    if (isInteractiveControl(e.target) || (page?.editing && !locked() && (e.target === mainHost || e.target === host))) {
+      e.preventDefault()
+    }
   }, true)
 
   mainHost.addEventListener('click', e => {
@@ -312,6 +327,17 @@ function bindHostInteractions(host: HTMLElement): void {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       window.webkit?.messageHandlers?.openUrl?.postMessage(href)
       return
+    }
+    if (page?.editing && !locked() && page.editor && e.target instanceof Element) {
+      if (!e.target.closest('.dock, .picker, #pg-actions, #cover, #status, #title, .ds-modal-layer') && !isInteractiveControl(e.target)) {
+        const lastBlockEl = page.editor.view.dom.lastElementChild
+        if (e.target === mainHost || e.target === host || (lastBlockEl && e.clientY > lastBlockEl.getBoundingClientRect().bottom + 4)) {
+          ensureTrailingLine(page)
+          const endPos = Math.max(1, page.editor.state.doc.content.size - 1)
+          page.editor.chain().focus().setTextSelection(endPos).run()
+          return
+        }
+      }
     }
     if (!page?.editing && e.target instanceof Element) {
       const label = e.target.closest('ul[data-type="taskList"] li > label')
@@ -435,6 +461,7 @@ function mount(editing: boolean): void {
   current.editor.setEditable(editing)
   current.editor.view.dom.setAttribute('aria-label', t('Page content'))
   titleEl().contentEditable = editing ? 'plaintext-only' : 'false'
+  if (editing && !locked()) ensureTrailingLine(current)
   toolbar.attach(current.editor, editing, titleDirectionController)
   current.editing = editing
   renderPageMeta()
@@ -524,6 +551,7 @@ async function finishEditing(): Promise<void> {
 async function close(): Promise<void> {
   if (!page) return
   closeMetaSheet()
+  trimAutoTrailing(page)
   await finishEditing()
   toolbar.hide()
   page.editor?.destroy()
@@ -700,18 +728,31 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
     }
     case 'open':
       return open(data as { id: string; editing: boolean; lang: string })
-    case 'edit':
+    case 'edit': {
       if (!page || locked() || !page.editor) throw Error(t('Read-only page'))
+      const mainEl = document.querySelector('main')
+      const savedScroll = mainEl ? mainEl.scrollTop : 0
+      const rect = mainEl?.getBoundingClientRect()
+      const hit = rect
+        ? page.editor.view.posAtCoords({ left: rect.left + rect.width / 2, top: rect.top + Math.min(180, rect.height * 0.35) })
+        : null
       page.editing = true
       page.editor.setEditable(true)
       titleEl().contentEditable = 'plaintext-only'
+      ensureTrailingLine(page)
       toolbar.attach(page.editor, true, titleDirectionController)
       renderPageMeta()
-      page.editor.commands.focus('end')
+      const fallbackPos = Math.max(1, page.editor.state.doc.content.size - 1)
+      page.editor.commands.setTextSelection(hit?.pos ?? fallbackPos)
+      ;(page.editor.view.dom as HTMLElement).focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+      if (mainEl) mainEl.scrollTop = savedScroll
       publishAccess()
       return true
+    }
     case 'done':
       closeMetaSheet()
+      trimAutoTrailing(page)
       await finishEditing()
       if (page) {
         page.editing = false

@@ -52,6 +52,7 @@ body.editing-kb {height:var(--vv-h,100%)}
 main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:14px 20px calc(84px + env(safe-area-inset-bottom,0px));overscroll-behavior-y:contain;max-width:740px;width:100%;margin:0 auto}
 #body {min-width:0;max-width:100%}
 .tiptap.ProseMirror {font-family:var(--font,var(--ds-font-ui,'Instrument Sans','Vazirmatn',sans-serif))!important;font-size:var(--editor-size,16px)!important;line-height:1.8;min-height:42vh;max-width:100%}
+.tiptap.ProseMirror[contenteditable='true'] {padding-bottom:140px}
 .tiptap h2 {padding-inline-start:12px}
 .tiptap h2::before {inset-inline-start:0!important}
 .tiptap img {max-width:100%;height:auto;border-radius:var(--ds-r,12px)}

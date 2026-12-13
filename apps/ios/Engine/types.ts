@@ -15,6 +15,7 @@ export interface OpenPageState {
   handle: DocHandle
   editor?: WorkspaceEditor
   editing?: boolean
+  autoTrailing?: boolean
   changed: boolean
   titleDirty?: boolean
   pendingTitle?: string

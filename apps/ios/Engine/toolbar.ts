@@ -169,25 +169,48 @@ function sheetRow(label: string, action: () => void): HTMLButtonElement {
 
 function moveLine(ed: WorkspaceEditor, dir: -1 | 1): void {
   const { $from, head } = ed.state.selection
-  if (dir > 0 && ed.isActive('codeBlock') && !ed.state.doc.textBetween(head, $from.end()).includes('\n')) {
-    const after = $from.depth ? $from.after(1) : ed.state.doc.content.size
-    if (after >= ed.state.doc.content.size) {
-      ed.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
-      return
-    }
-    ed.chain().focus().setTextSelection(Math.min(ed.state.doc.content.size, after + 1)).run()
-    return
-  }
-  try {
-    const cur = ed.view.coordsAtPos(head)
-    for (let step = 22; step <= 88; step += 22) {
-      const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top + dir * step })
-      if (hit && hit.pos !== head) {
-        ed.chain().focus().setTextSelection(hit.pos).run()
+  if (dir > 0) {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top + step })
+        if (hit && hit.pos > head) {
+          ed.chain().focus().setTextSelection(hit.pos).run()
+          return
+        }
+      }
+    } catch {}
+    for (let d = $from.depth; d >= 1; d--) {
+      const name = $from.node(d).type.name
+      if (name === 'toggle' || name === 'callout' || name === 'codeBlock' || name === 'blockquote') {
+        const after = $from.after(d)
+        if (after >= ed.state.doc.content.size) {
+          ed.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
+          return
+        }
+        const nextNode = ed.state.doc.nodeAt(after)
+        const target = nextNode?.isTextblock ? after + 1 : after
+        ed.chain().focus().setTextSelection(Math.min(ed.state.doc.content.size, target)).run()
         return
       }
     }
-  } catch {}
+    if ($from.end() >= ed.state.doc.content.size - 2 && ($from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0)) {
+      const end = ed.state.doc.content.size
+      ed.chain().focus().insertContentAt(end, { type: 'paragraph' }).setTextSelection(end + 1).run()
+      return
+    }
+  } else {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top - step })
+        if (hit && hit.pos < head) {
+          ed.chain().focus().setTextSelection(hit.pos).run()
+          return
+        }
+      }
+    } catch {}
+  }
   const nextPos = Math.max(1, Math.min(ed.state.doc.content.size, head + dir * 2))
   ed.chain().focus().setTextSelection(nextPos).run()
 }
@@ -532,22 +555,8 @@ export const toolbar = {
     mainHost.append(tablePill)
     const titleEl = document.getElementById('title')
     let blurTimer: ReturnType<typeof setTimeout> | undefined
-    let kbDismissTimer: ReturnType<typeof setTimeout> | undefined
-    let kbWasOpen = false
-    let interacted = false
-    const holdEditOpen = () => Boolean((window as { __nevisHoldEdit?: boolean }).__nevisHoldEdit)
-    const finishFromToolbar = () => {
-      if (ed.isDestroyed || panel || document.getElementById('quick-dialog') || holdEditOpen()) return
-      ed.commands.blur()
-      titleEl?.blur()
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      hideDock()
-      window.dispatchEvent(new CustomEvent('nevis:done-editing'))
-    }
     const showDock = () => {
-      interacted = true
       clearTimeout(blurTimer)
-      clearTimeout(kbDismissTimer)
       if (!container || ed.isDestroyed || !ed.isEditable) return
       container.hidden = false
       document.body.classList.add('editing-kb')
@@ -555,7 +564,6 @@ export const toolbar = {
     }
     const hideDock = () => {
       clearTimeout(blurTimer)
-      clearTimeout(kbDismissTimer)
       closePanel()
       if (container) container.hidden = true
       tablePill.hidden = true
@@ -569,9 +577,6 @@ export const toolbar = {
         const active = document.activeElement
         if (ed.isFocused || active === titleEl || container.contains(active) || panel || document.getElementById('quick-dialog')) return
         hideDock()
-        if (interacted && ed.isEditable && !holdEditOpen()) {
-          window.dispatchEvent(new CustomEvent('nevis:done-editing'))
-        }
       }, 110)
     }
 
@@ -582,7 +587,6 @@ export const toolbar = {
       titleEl?.blur()
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       hideDock()
-      window.dispatchEvent(new CustomEvent('nevis:done-editing'))
     }, true)
     hide.className = 'hide-kb'
     bar.append(strip, hide)
@@ -667,31 +671,11 @@ export const toolbar = {
       closePanel()
     }
 
-    const onViewportResize = () => {
-      const vv = window.visualViewport
-      if (vv) {
-        const diff = window.innerHeight - vv.height
-        if (diff > 120) {
-          kbWasOpen = true
-          clearTimeout(kbDismissTimer)
-        } else if (kbWasOpen && diff < 60) {
-          kbWasOpen = false
-          clearTimeout(kbDismissTimer)
-          kbDismissTimer = setTimeout(() => {
-            const diffNow = window.visualViewport ? window.innerHeight - window.visualViewport.height : 0
-            if (diffNow < 60 && ed.isEditable && !panel && !document.getElementById('quick-dialog') && !holdEditOpen()) {
-              finishFromToolbar()
-            }
-          }, 140)
-        }
-      }
-      revealCaret()
-    }
     ed.on('selectionUpdate', revealCaret)
     ed.on('focus', positionTablePill)
     ed.on('blur', onBlur)
     ed.on('transaction', update)
-    window.visualViewport?.addEventListener('resize', onViewportResize)
+    window.visualViewport?.addEventListener('resize', revealCaret)
     window.visualViewport?.addEventListener('scroll', syncViewport)
     ed.view.dom.addEventListener('pointerdown', onCodeLangTap, true)
     ed.view.dom.addEventListener('mousedown', onCodeLangTap, true)
@@ -721,9 +705,8 @@ export const toolbar = {
     detachViewport = () => {
       slashObserver.disconnect()
       clearTimeout(blurTimer)
-      clearTimeout(kbDismissTimer)
       cancelAnimationFrame(frame)
-      window.visualViewport?.removeEventListener('resize', onViewportResize)
+      window.visualViewport?.removeEventListener('resize', revealCaret)
       window.visualViewport?.removeEventListener('scroll', syncViewport)
       ed.off('selectionUpdate', revealCaret)
       ed.off('focus', positionTablePill)

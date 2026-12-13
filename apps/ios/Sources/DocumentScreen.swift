@@ -34,7 +34,66 @@ struct DocumentScreen: View {
                 let corner: CGFloat = drag != 0 ? 44 : 0
                 VStack(spacing: 0) {
                     if !library.isPageLocked(id) || library.isPageUnlockedInSession(id) {
-                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) })
+                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) }) {
+                            if !busy && editable {
+                                if editing {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        Task {
+                                            do { _ = try await action("done") }
+                                            catch { self.error = error.localizedDescription }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.bold))
+                                            Text(phrase("Done", "پایان"))
+                                                .font(.subheadline.weight(.semibold))
+                                        }
+                                        .foregroundStyle(prefs.accentColor)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 36)
+                                        .background(
+                                            prefs.accentColor.opacity(0.14),
+                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                .strokeBorder(prefs.accentColor.opacity(0.32), lineWidth: 0.7)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        Task {
+                                            do { _ = try await action("edit") }
+                                            catch { self.error = error.localizedDescription }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "pencil")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(prefs.accentColor)
+                                            Text(phrase("Edit", "ویرایش"))
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 36)
+                                        .background(
+                                            Paper.card.opacity(0.92),
+                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                .strokeBorder(Paper.border, lineWidth: 0.7)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                     }
 
                     ZStack(alignment: .bottom) {
@@ -116,15 +175,11 @@ struct DocumentScreen: View {
         }
         .tint(prefs.accentColor)
         .onDisappear {
-            library.workspace.web.evaluateJavaScript("window.__nevisHoldEdit = false", completionHandler: nil)
             library.workspace.events.accessChanged = nil
             library.workspace.events.pickImageRequested = nil
             library.workspace.events.recordVoiceRequested = nil
             library.workspace.events.sheetColorChanged = nil
             library.workspace.events.terminated = nil
-        }
-        .onChange(of: showPhotoPicker || showVoiceRecorder) { hold in
-            library.workspace.web.evaluateJavaScript("window.__nevisHoldEdit = \(hold ? "true" : "false")", completionHandler: nil)
         }
         .task {
             library.workspace.events.accessChanged = { mayEdit, isEditing in editable = mayEdit; editing = isEditing }
