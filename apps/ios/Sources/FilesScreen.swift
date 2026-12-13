@@ -309,11 +309,7 @@ struct FilesScreen: View {
     private var header: some View {
         HStack(spacing: 10) {
             if let parent = stack.last, !showAll {
-                Button { stack.removeLast() } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.title3.weight(.semibold))
-                }
-                .frame(minWidth: 32, minHeight: 36)
+                DSBackButton { stack.removeLast() }
                 Text(WritingDirection.bidi(parent.name, override: parent.titleDir))
                     .font(.title.bold())
                     .lineLimit(1)

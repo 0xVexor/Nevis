@@ -58,7 +58,19 @@ struct MoveDestinationSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(phrase("“\(item.name)”", "«\(item.name)»"))
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer()
+                DSCloseButton { dismiss() }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
             ScrollView {
                 VStack(spacing: 12) {
                     DesignSegmentedTabs(
@@ -76,17 +88,11 @@ struct MoveDestinationSheet: View {
                         }
                     }
                 }
-                .padding(18)
-            }
-            .background(Paper.backdrop.ignoresSafeArea())
-            .navigationTitle(phrase("“\(item.name)”", "«\(item.name)»"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(phrase("Cancel", "انصراف")) { dismiss() }
-                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 22)
             }
         }
+        .background(Paper.backdrop.ignoresSafeArea())
     }
 
     private func destinationRow(id: String, title: String, icon: String, isFolder: Bool) -> some View {

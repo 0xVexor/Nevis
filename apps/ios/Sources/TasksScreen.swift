@@ -3,6 +3,7 @@ import SwiftUI
 struct TasksScreen: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
     let onOpen: (String, Bool) -> Void
 
     enum StatusFilter: String, CaseIterable {
@@ -105,22 +106,25 @@ struct TasksScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                header
-                if scopedTotal > 0 { progressCard }
-                if library.writable { quickAddBar }
-                sourceChips
-                statusPills
-                taskList
+        VStack(spacing: 0) {
+            DSNavigationBar(onBack: { dismiss() })
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    header
+                    if scopedTotal > 0 { progressCard }
+                    if library.writable { quickAddBar }
+                    sourceChips
+                    statusPills
+                    taskList
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 28)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(Paper.backdrop.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        .nevisNavigationContainer()
         .sheet(item: $reminderTarget) { task in
             TaskReminderSheet(task: task, reminderManager: reminderManager, sheetDetent: $reminderDetent)
                 .tint(prefs.accentColor)

@@ -33,90 +33,102 @@ struct DocumentScreen: View {
                     .allowsHitTesting(false)
 
                 let corner: CGFloat = drag != 0 ? 44 : 0
-                ZStack(alignment: .bottom) {
-                    EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
-                        .ignoresSafeArea(.container, edges: .bottom)
+                VStack(spacing: 0) {
+                    if !library.isPageLocked(id) || library.isPageUnlockedInSession(id) {
+                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) }) {
+                            if !busy {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        Task { await exportPDF() }
+                                    } label: {
+                                        Group {
+                                            if exportingPDF {
+                                                ProgressView()
+                                                    .controlSize(.small)
+                                            } else {
+                                                Image(systemName: "arrow.down.doc")
+                                                    .font(.subheadline.weight(.medium))
+                                                    .foregroundStyle(.primary)
+                                            }
+                                        }
+                                        .frame(width: 36, height: 36)
+                                        .background(
+                                            Paper.card.opacity(0.92),
+                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                .strokeBorder(Paper.border, lineWidth: 0.7)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(exportingPDF)
+                                    .accessibilityLabel(phrase("Export PDF", "خروجی PDF"))
 
-                    if editable && !editing && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
-                        VStack {
-                            Spacer()
-                            HStack(spacing: 10) {
-                                Spacer()
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    Task { await exportPDF() }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        if exportingPDF {
-                                            ProgressView()
-                                                .controlSize(.small)
+                                    if editable {
+                                        if editing {
+                                            Button {
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                Task {
+                                                    do {
+                                                        _ = try await action("done")
+                                                    } catch {
+                                                        self.error = error.localizedDescription
+                                                    }
+                                                }
+                                            } label: {
+                                                HStack(spacing: 5) {
+                                                    Image(systemName: "checkmark")
+                                                        .font(.caption.weight(.bold))
+                                                    Text(phrase("Done", "ذخیره"))
+                                                        .font(.subheadline.weight(.semibold))
+                                                }
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 12)
+                                                .frame(height: 36)
+                                                .background(
+                                                    prefs.accentColor,
+                                                    in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
                                         } else {
-                                            Image(systemName: "arrow.down.doc")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(prefs.accentColor)
-                                        }
-                                        Text(phrase("PDF", "PDF"))
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                    }
-                                    .padding(.horizontal, 13)
-                                    .frame(height: 40)
-                                    .background(
-                                        Paper.card,
-                                        in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                            .strokeBorder(Paper.border, lineWidth: 0.8)
-                                    )
-                                    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(exportingPDF)
-
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    Task {
-                                        do {
-                                            _ = try await action("edit")
-                                        } catch {
-                                            self.error = error.localizedDescription
+                                            Button {
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                Task {
+                                                    do {
+                                                        _ = try await action("edit")
+                                                    } catch {
+                                                        self.error = error.localizedDescription
+                                                    }
+                                                }
+                                            } label: {
+                                                Image(systemName: "pencil")
+                                                    .font(.subheadline.weight(.medium))
+                                                    .foregroundStyle(prefs.accentColor)
+                                                    .frame(width: 36, height: 36)
+                                                    .background(
+                                                        Paper.card.opacity(0.92),
+                                                        in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                    )
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                            .strokeBorder(Paper.border, lineWidth: 0.7)
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(phrase("Edit", "ویرایش"))
                                         }
                                     }
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "pencil")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(prefs.accentColor)
-                                            .frame(width: 26, height: 26)
-                                            .background(
-                                                prefs.accentColor.opacity(0.12),
-                                                in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                            )
-                                        Text(phrase("Edit", "ویرایش"))
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
-                                    }
-                                    .padding(.leading, 7)
-                                    .padding(.trailing, 13)
-                                    .frame(height: 40)
-                                    .background(
-                                        Paper.card,
-                                        in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                            .strokeBorder(Paper.border, lineWidth: 0.8)
-                                    )
-                                    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
                                 }
-                                .buttonStyle(.plain)
-                                Spacer()
                             }
-                            .padding(.horizontal, 18)
-                            .padding(.bottom, 16)
                         }
                     }
+
+                    ZStack(alignment: .bottom) {
+                        EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
+                            .ignoresSafeArea(.container, edges: .bottom)
 
                     if library.isPageLocked(id) && !library.isPageUnlockedInSession(id) {
                         VStack(spacing: 14) {
@@ -180,6 +192,7 @@ struct DocumentScreen: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .allowsHitTesting(false)
                     }
+                    }
                 }
                 .background {
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -192,11 +205,15 @@ struct DocumentScreen: View {
         }
         .tint(prefs.accentColor)
         .onDisappear {
+            library.workspace.web.evaluateJavaScript("window.__nevisHoldEdit = false", completionHandler: nil)
             library.workspace.events.accessChanged = nil
             library.workspace.events.pickImageRequested = nil
             library.workspace.events.recordVoiceRequested = nil
             library.workspace.events.sheetColorChanged = nil
             library.workspace.events.terminated = nil
+        }
+        .onChange(of: showPhotoPicker || showVoiceRecorder) { hold in
+            library.workspace.web.evaluateJavaScript("window.__nevisHoldEdit = \(hold ? "true" : "false")", completionHandler: nil)
         }
         .task {
             library.workspace.events.accessChanged = { mayEdit, isEditing in editable = mayEdit; editing = isEditing }

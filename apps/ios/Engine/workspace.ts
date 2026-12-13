@@ -203,8 +203,9 @@ window.addEventListener('nevis:done-editing', () => {
 })
 
 function bindHostInteractions(host: HTMLElement): void {
-  if (host.dataset.linkBound) return
-  host.dataset.linkBound = '1'
+  const mainHost = (document.querySelector('main') as HTMLElement | null) ?? host
+  if (mainHost.dataset.linkBound) return
+  mainHost.dataset.linkBound = '1'
   const externalHref = (target: EventTarget | null) => {
     const a = target instanceof Element ? target.closest('a[href]') : null
     const href = a?.getAttribute('href')?.trim() ?? ''
@@ -212,13 +213,62 @@ function bindHostInteractions(host: HTMLElement): void {
   }
   const isInteractiveControl = (target: EventTarget | null) =>
     target instanceof Element &&
-    target.closest('a[href], .toggle-btn, ul[data-type="taskList"] label, ul[data-type="taskList"] input[type="checkbox"], .file-audio-card, .file-card, .file-remove, button') !== null
+    target.closest(
+      'a[href], .page-link, [role="link"], .toggle-btn, ul[data-type="taskList"] label, ul[data-type="taskList"] input[type="checkbox"], .file-audio-card, .file-card, .file-remove, .drawing-block, .code-lang-btn, .code-lang, button, summary, input, select, textarea',
+    ) !== null
+  const isToggleTrigger = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false
+    const toggle = target.closest('.toggle')
+    return !!toggle && (target.closest('.toggle-btn') !== null || target.closest('.toggle-body > :first-child') !== null)
+  }
 
-  host.addEventListener('mousedown', e => {
+  const placeCaretInTitle = (title: HTMLElement, x: number, y: number) => {
+    title.focus()
+    try {
+      const range = document.caretRangeFromPoint?.(x, y)
+      const sel = window.getSelection()
+      if (range && title.contains(range.startContainer) && sel) {
+        sel.removeAllRanges()
+        sel.addRange(range)
+        return
+      }
+      if (sel) {
+        const end = document.createRange()
+        end.selectNodeContents(title)
+        end.collapse(false)
+        sel.removeAllRanges()
+        sel.addRange(end)
+      }
+    } catch {}
+  }
+
+  const enterEditAtPoint = (target: EventTarget | null, clientX: number, clientY: number) => {
+    if (!page || page.editing || !writable() || locked() || !page.editor) return
+    if (isInteractiveControl(target) || isToggleTrigger(target)) return
+    if (target instanceof Element && target.closest('.dock, .picker, #pg-actions, #cover, #status, .ds-modal-layer')) return
+    page.editing = true
+    page.editor.setEditable(true)
+    titleEl().contentEditable = 'plaintext-only'
+    toolbar.attach(page.editor, true, titleDirectionController)
+    renderPageMeta()
+    publishAccess()
+    if (target instanceof Element && target.closest('#title')) {
+      placeCaretInTitle(titleEl(), clientX, clientY)
+      return
+    }
+    const coords = page.editor.view.posAtCoords({ left: clientX, top: clientY })
+    if (coords && typeof coords.pos === 'number') {
+      page.editor.chain().focus().setTextSelection(coords.pos).run()
+    } else {
+      page.editor.commands.focus('end')
+    }
+  }
+
+  mainHost.addEventListener('mousedown', e => {
     if (isInteractiveControl(e.target)) e.preventDefault()
   }, true)
 
-  host.addEventListener('click', e => {
+  mainHost.addEventListener('click', e => {
     const href = externalHref(e.target)
     if (href) {
       e.preventDefault()
@@ -278,15 +328,43 @@ function bindHostInteractions(host: HTMLElement): void {
     }
   }, true)
 
-  host.addEventListener('dblclick', e => {
-    if (!page || page.editing || !writable() || locked() || isInteractiveControl(e.target)) return
-    page.editing = true
-    page.editor?.setEditable(true)
-    titleEl().contentEditable = 'plaintext-only'
-    if (page.editor) toolbar.attach(page.editor, true, titleDirectionController)
-    renderPageMeta()
-    page.editor?.commands.focus()
-    publishAccess()
+  let touchStart: { x: number; y: number } | null = null
+  let lastTap: { x: number; y: number; time: number } | null = null
+  let lastDblAt = 0
+
+  mainHost.addEventListener('touchstart', e => {
+    const touch = e.touches.length === 1 ? e.touches[0] : undefined
+    if (!touch) { touchStart = null; return }
+    touchStart = { x: touch.clientX, y: touch.clientY }
+  }, { passive: true, capture: true })
+
+  mainHost.addEventListener('touchend', e => {
+    const start = touchStart
+    touchStart = null
+    if (!page || page.editing || !writable() || locked()) { lastTap = null; return }
+    const touch = e.changedTouches.length === 1 ? e.changedTouches[0] : undefined
+    if (!touch) { lastTap = null; return }
+    const x = touch.clientX
+    const y = touch.clientY
+    if (start && Math.hypot(x - start.x, y - start.y) > 14) { lastTap = null; return }
+    if (isInteractiveControl(e.target) || isToggleTrigger(e.target)) {
+      lastTap = null
+      return
+    }
+    const now = Date.now()
+    if (lastTap && now - lastTap.time <= 320 && Math.hypot(x - lastTap.x, y - lastTap.y) <= 32) {
+      lastTap = null
+      lastDblAt = now
+      e.preventDefault()
+      enterEditAtPoint(e.target, x, y)
+    } else {
+      lastTap = { x, y, time: now }
+    }
+  }, { passive: false, capture: true })
+
+  mainHost.addEventListener('dblclick', e => {
+    if (Date.now() - lastDblAt < 400) return
+    enterEditAtPoint(e.target, e.clientX, e.clientY)
   })
 }
 
@@ -312,7 +390,7 @@ function mount(editing: boolean): void {
         return id
       },
       onOpenPage: id => {
-        if (byId(id)) void open({ id, editing: writable() && !runtime.upgradeRequired, lang: document.documentElement.lang }).catch(() => status(t('Page unavailable')))
+        if (byId(id)) void open({ id, editing: !!page?.editing && writable() && !runtime.upgradeRequired, lang: document.documentElement.lang }).catch(() => status(t('Page unavailable')))
       },
     },
     current.handle.ydoc,

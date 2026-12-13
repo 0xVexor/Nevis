@@ -3,6 +3,7 @@ import SwiftUI
 struct FlashcardsScreen: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
     let onOpen: (String, Bool) -> Void
     @ObservedObject private var reminders = CardReminderScheduler.shared
 
@@ -85,31 +86,34 @@ struct FlashcardsScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(phrase("Flashcards", "فلش‌کارت‌ها"))
-                        .font(.largeTitle.bold())
-                    Text(phrase("Every toggle block becomes a card: its title asks, its body answers.", "هر بلوک بازشو (Toggle) یک کارت است: تیتر می‌پرسد و متن داخل پاسخ می‌دهد."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        VStack(spacing: 0) {
+            DSNavigationBar(onBack: { dismiss() })
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(phrase("Flashcards", "فلش‌کارت‌ها"))
+                            .font(.largeTitle.bold())
+                        Text(phrase("Every toggle block becomes a card: its title asks, its body answers.", "هر بلوک بازشو (Toggle) یک کارت است: تیتر می‌پرسد و متن داخل پاسخ می‌دهد."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
-                if library.flashcards.isEmpty {
-                    emptyState
-                } else {
-                    todayHero
-                    statsGrid
-                    activityCard
-                    decksSection
+                    if library.flashcards.isEmpty {
+                        emptyState
+                    } else {
+                        todayHero
+                        statsGrid
+                        activityCard
+                        decksSection
+                    }
                 }
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 28)
         }
         .background(Paper.backdrop.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        .nevisNavigationContainer()
         .task {
             if prefs.cardReminders {
                 _ = await CardReminderScheduler.shared.requestPermissionIfNeeded(force: false)

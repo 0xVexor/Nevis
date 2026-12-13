@@ -3,6 +3,7 @@ import SwiftUI
 struct GraphScreen: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
     let onOpen: (String, Bool) -> Void
 
     @State private var selectedId: String?
@@ -61,6 +62,7 @@ struct GraphScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            DSNavigationBar(title: phrase("Graph", "گراف دانش"), onBack: { dismiss() })
             controlsBar
 
             GeometryReader { geo in
@@ -275,8 +277,7 @@ struct GraphScreen: View {
             }
         }
         .background(Paper.backdrop.ignoresSafeArea())
-        .navigationTitle(phrase("Graph", "گراف دانش"))
-        .navigationBarTitleDisplayMode(.inline)
+        .nevisNavigationContainer()
         .task {
             await library.loadGraph()
             recomputeLayout()
