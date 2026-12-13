@@ -97,3 +97,11 @@
   .fc-grade .ds-kbd { display: none; }
 }
 @media (hover: none) { .fc-keys, .fc-show .ds-kbd { display: none; } }
+.fc-deck-tools { display: flex; gap: var(--ds-s3); align-items: center; margin-block-end: var(--ds-s3); }
+.fc-deck-search { flex: 1; min-inline-size: 0; }
+.fc-deck-sort { flex: none; }
+.fc-deck-tags { display: flex; flex-wrap: wrap; gap: var(--ds-s2); margin-block-end: var(--ds-s3); }
+.fc-deck-tags .ds-chip-btn[data-active] { border-color: var(--ds-accent); color: var(--ds-accent); }
+.fc-group-toggle { cursor: pointer; background: none; }
+.fc-group-toggle:hover { background: var(--ds-hover); color: var(--ds-text); }
+.fc-deck[data-kind="group"] .ds-list-main b { font-weight: 650; }

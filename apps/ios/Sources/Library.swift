@@ -213,6 +213,16 @@ final class Library: ObservableObject {
         }
     }
 
+    /// The deck list as a tree, filtered by tag and title, in the chosen order. Closed groups hide their children.
+    func deckRows(tagId: String, query: String, sort: String, closed: [String]) async throws -> DeckRowsPayload {
+        try await workspace.call("deckRows", ["tagId": tagId, "query": query, "sort": sort, "closed": closed] as [String: Any], as: DeckRowsPayload.self)
+    }
+
+    /// Card ids to review: a deck's own due cards, the due cards of every deck in a group, or (empty scope) of all decks the tag shows.
+    func deckQueue(scope: String, group: Bool, tagId: String) async throws -> [String] {
+        try await workspace.call("deckQueue", ["scope": scope, "group": group, "tagId": tagId] as [String: Any], as: [String].self)
+    }
+
     func loadGraph() async {
         if let g = try? await workspace.call("graph", "", as: GraphData.self) {
             graph = g

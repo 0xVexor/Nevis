@@ -1,7 +1,7 @@
 import './polyfills'
 import * as Y from 'yjs'
 import { b64urlEncode, encodeEvt, encodeRec } from '../../../packages/protocol/src/index'
-import { REVIEW_KIND, cardId as computeCardId, foldSchedules, isDue as isCardDue, type Grade } from '../../../packages/core/src/cards'
+import { REVIEW_KIND, type Grade } from '../../../packages/core/src/cards'
 import {
   BODY_FRAGMENT,
   type OpInput,
@@ -26,6 +26,7 @@ import {
   resolveDatabaseCells,
   resolvePropertyId,
 } from './databases'
+import { type CardFilter, collectCards, encodeAppendFlashcards, encodeDeleteFlashcards, encodeMoveFlashcards, encodeUpdateFlashcard, filterCards, listDecks } from './flashcards'
 import {
   encodeCreateBlock,
   encodeCreatePageLink,
@@ -173,64 +174,28 @@ const api = {
   },
 
   listFlashcards(opsJson: string, wsId: string, nowMs: number, dueOnly: boolean): string {
-    const ops = JSON.parse(opsJson) as OpInput[]
-    const { fields, events } = applyAllOps(ops)
-    const { inboxId } = getWorkspaceSettings(fields, wsId)
-    const pages = readPages(ops, wsId).filter(p => !p.trashed && p.id !== inboxId)
-    const recs = foldSchedules(events as any)
-    const cards: { cardId: string; pageId: string; pageTitle: string; question: string; answer: string; isDue: boolean; due: number; reps: number; intervalDays: number; ease: number }[] = []
-    const seenIds = new Set<string>()
-    for (const p of pages) {
-      const ydoc = new Y.Doc()
-      try {
-        for (const u of p.updates) Y.applyUpdate(ydoc, u)
-        const frag = ydoc.getXmlFragment(BODY_FRAGMENT)
-        const walkCards = (node: Y.XmlElement | Y.XmlFragment) => {
-          for (let i = 0; i < node.length; i++) {
-            const c = node.get(i)
-            if (!(c instanceof Y.XmlElement)) continue
-            if (c.nodeName === 'toggle') {
-              const first = c.get(0)
-              const q = first instanceof Y.XmlElement ? renderFragment({ length: 1, get: () => first } as unknown as Y.XmlFragment).text.trim() : ''
-              const restNodes: Y.XmlElement[] = []
-              for (let j = 1; j < c.length; j++) {
-                const rc = c.get(j)
-                if (rc instanceof Y.XmlElement) restNodes.push(rc)
-              }
-              const ans = renderFragment({ length: restNodes.length, get: (idx: number) => restNodes[idx]! } as unknown as Y.XmlFragment).markdown.trim()
-              if (q && ans) {
-                const cid = computeCardId(p.id, q)
-                if (!seenIds.has(cid)) {
-                  seenIds.add(cid)
-                  const rec = recs.get(cid)
-                  const due = isCardDue(rec, nowMs)
-                  if (!dueOnly || due) {
-                    cards.push({
-                      cardId: cid,
-                      pageId: p.id,
-                      pageTitle: p.title || 'Untitled',
-                      question: q,
-                      answer: ans,
-                      isDue: due,
-                      due: rec?.due ?? 0,
-                      reps: rec?.reps ?? 0,
-                      intervalDays: rec?.interval ?? 0,
-                      ease: rec?.ease ?? 2.5,
-                    })
-                  }
-                }
-              }
-            }
-            walkCards(c)
-          }
-        }
-        walkCards(frag)
-      } finally {
-        ydoc.destroy()
-      }
-    }
-    return JSON.stringify(cards)
+    const all = collectCards(JSON.parse(opsJson) as OpInput[], wsId, nowMs)
+    return JSON.stringify(filterCards(all, { dueOnly }).cards)
   },
+
+  /** Cards with filters and paging: {total, offset, cards}. */
+  queryFlashcards(opsJson: string, wsId: string, nowMs: number, filterJson: string): string {
+    const f = JSON.parse(filterJson) as CardFilter
+    const all = collectCards(JSON.parse(opsJson) as OpInput[], wsId, nowMs)
+    const r = filterCards(all, f)
+    return JSON.stringify({ total: r.total, offset: Math.max(0, Math.floor(f.offset ?? 0)), cards: r.cards })
+  },
+
+  listFlashcardDecks(opsJson: string, wsId: string, nowMs: number, folderId: string): string {
+    return JSON.stringify(listDecks(collectCards(JSON.parse(opsJson) as OpInput[], wsId, nowMs), folderId))
+  },
+
+  encodeAppendFlashcards,
+  encodeUpdateFlashcard(updatesJson: string, pageId: string, cardId: string, question: string, hasQuestion: boolean, answer: string, hasAnswer: boolean): string {
+    return encodeUpdateFlashcard(updatesJson, pageId, cardId, hasQuestion ? question : null, hasAnswer ? answer : null)
+  },
+  encodeDeleteFlashcards,
+  encodeMoveFlashcards,
 
   encodeReviewEvt(id: string, hlc: string, cardId: string, rating: number, reviewedAt: number, durationMs: number): string {
     const payload = encodeEvt({

@@ -175,6 +175,29 @@ struct FlashcardItem: Codable, Identifiable {
     var deckTitle: String { pageTitle.isEmpty ? phrase("Untitled", "بدون عنوان") : pageTitle }
 }
 
+/// One row of the deck list: a deck (a page with cards) or a group (a page above decks), already in tree order (Engine deckRows).
+struct DeckRow: Codable, Identifiable {
+    let kind, id, title, icon: String
+    let titleDir: String?
+    let depth, total, due, learned: Int
+    let open: Bool
+    var isGroup: Bool { kind == "group" }
+    var rowId: String { kind + ":" + id }
+    var name: String { title.isEmpty ? phrase("Untitled", "بدون عنوان") : title }
+    var mastery: Double { total > 0 ? Double(learned) / Double(total) : 0 }
+}
+
+struct DeckTag: Codable, Identifiable {
+    let id, name: String
+}
+
+struct DeckRowsPayload: Codable {
+    let rows: [DeckRow]
+    let tags: [DeckTag]
+    let tagId: String
+    let dueCount: Int
+}
+
 struct FlashcardsPayload: Decodable {
     let cards: [FlashcardItem]
     let times: [Double]

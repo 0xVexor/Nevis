@@ -263,4 +263,11 @@ export const FA_NEW: Record<string, string> = {
   "I have an invite code": "کد دعوت دارم",
   "No invite code? Join the waitlist": "کد دعوت ندارید؟ به فهرست انتظار بپیوندید",
   "Enter your invite code. If you have none, join the waitlist.": "کد دعوت خود را وارد کنید. اگر کد ندارید، به فهرست انتظار بپیوندید.",
+  "Find a deck": "یافتن دسته",
+  "Sort decks": "ترتیب دسته‌ها",
+  "By title": "بر اساس عنوان",
+  "Most due first": "بیشترین کارت آماده اول",
+  "Last reviewed first": "آخرین مرور اول",
+  "Filter decks by tag": "پالایش دسته‌ها با برچسب",
+  "No deck matches": "دسته‌ای پیدا نشد",
 }

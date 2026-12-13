@@ -8,6 +8,7 @@ import { apply as applyDeviceSettings, getSettings, updateSettings, type Setting
 import { createWorkspaceEditor } from '../../web/src/editor/createWorkspaceEditor'
 import { installTranslator, t } from '../../web/src/i18n'
 import { SyncRuntime } from '../../web/src/runtime'
+import { queryDeckQueue, queryDeckRows, setCardCache, type DeckQueueRequest, type DeckRowsRequest } from './decks'
 import { closeMetaSheet, createMetaSheetController } from './metaSheet'
 import {
   cloneTreeSubtree,
@@ -65,6 +66,7 @@ async function list(): Promise<PageSummaryRow[]> {
 }
 
 async function start(scope: ConnectScope | null): Promise<void> {
+  setCardCache(null)
   const name = scope ? 'nevis-native-' + scope.account + '-' + scope.ws : 'nevis-native-local-v1'
   const store = new IdbStore({ name })
   const ws = scope?.ws ?? await store.run(async tx => {
@@ -628,6 +630,8 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       assertWritable(runtime)
       await mutateCardRate(runtime, data as { cardId: string; grade: number; durationMs?: number })
       return queryFlashcards(runtime)
+    case 'deckRows': return queryDeckRows(runtime, (data || {}) as DeckRowsRequest)
+    case 'deckQueue': return queryDeckQueue(runtime, (data || {}) as DeckQueueRequest)
     case 'graph': return queryGraph(runtime, page)
     case 'insertImage': {
       if (!page?.editing || locked() || !page.editor) throw Error(t('Read-only page'))

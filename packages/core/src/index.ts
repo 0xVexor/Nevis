@@ -24,5 +24,6 @@ export { DEFAULT_VIEW_CONFIG, VIEW_CONFIG_VERSION, boardColumns, patchViewConfig
 export { MemoryBlobStore, hashesIn, hexNamesIn, sha256Hex, type BlobMeta, type BlobStore } from './blobs'
 export { BlobSync, collectReferences, type BlobNet, type BlobStatus, type BlobSyncOptions } from './blobSync'
 export { AGAIN_MS, FRESH, REVIEW_KIND, SCHEDULER_VERSION, cardId, explicitDir, extractCards, foldSchedules, intervalLabel, isDue, reviewCard, reviewTimes, schedule, type Grade, type RawCard, type Rec, type ReviewBody, type TextDir } from './cards'
+export { deckTagIds, deckTree, flatRows, reviewQueue, visibleDeckIds, type DeckCounts, type DeckInput, type DeckNode, type DeckSort, type DeckView, type GroupNode, type TreeNode } from './decks'
 export { AUTO_AFTER_MS, MAX_VERSION_CHARS, VERSION_KIND, addVersion, readVersions, thinVersions, type Version } from './versions'
 export { Snapshotter, type SnapshotterOptions } from './snapshots'

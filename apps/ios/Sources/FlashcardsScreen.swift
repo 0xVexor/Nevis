@@ -7,13 +7,6 @@ struct FlashcardsScreen: View {
     let onOpen: (String, Bool) -> Void
     @ObservedObject private var reminders = CardReminderScheduler.shared
 
-    private struct DeckSummary: Identifiable {
-        let id, title, icon: String
-        let titleDir: String?
-        let total, learned, due: Int
-        var mastery: Double { total > 0 ? Double(learned) / Double(total) : 0 }
-    }
-
     private struct ActiveSession: Identifiable {
         let id = UUID()
         let title: String
@@ -22,26 +15,51 @@ struct FlashcardsScreen: View {
     }
 
     @State private var session: ActiveSession?
+    @State private var deckData: DeckRowsPayload?
+    @State private var tagId = ""
+    @State private var query = ""
+    @AppStorage("nevis.flashcards.sort") private var sort = "title"
+    @AppStorage("nevis.flashcards.closed") private var closedRaw = ""
+
+    private var closedIds: [String] { closedRaw.split(separator: ",").map(String.init).filter { !$0.isEmpty } }
+
+    /// Changes when the cards, their schedule, or a deck-list choice changes: the deck rows are loaded again.
+    private var deckKey: String {
+        var h = Hasher()
+        for c in library.flashcards { h.combine(c.id); h.combine(c.pageId); h.combine(c.due); h.combine(c.learned) }
+        h.combine(library.pages.count)
+        return "\(h.finalize())|\(tagId)|\(query)|\(sort)|\(closedRaw)"
+    }
+
+    private func loadDecks() async {
+        deckData = try? await library.deckRows(tagId: tagId, query: query, sort: sort, closed: closedIds)
+    }
+
+    private func toggleGroup(_ id: String) {
+        var ids = closedIds
+        if let i = ids.firstIndex(of: id) { ids.remove(at: i) } else { ids.append(id) }
+        closedRaw = ids.joined(separator: ",")
+    }
+
+    /// Starts a session: a deck's own due cards (or all its cards to practice), a group's due cards, or (empty scope) all shown decks.
+    private func startReview(scope: String, group: Bool, title: String, titleDir: String? = nil, practice: Bool = false) {
+        Task {
+            let byId = Dictionary(library.flashcards.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            var cards: [FlashcardItem]
+            if practice {
+                cards = library.flashcards.filter { $0.pageId == scope }.sorted { $0.dueAt < $1.dueAt }
+            } else {
+                let ids = (try? await library.deckQueue(scope: scope, group: group, tagId: deckData?.tagId ?? "")) ?? []
+                cards = ids.compactMap { byId[$0] }
+            }
+            if !cards.isEmpty { session = ActiveSession(title: title, titleDir: titleDir, cards: cards) }
+        }
+    }
 
     private var dueCards: [FlashcardItem] {
         library.flashcards
             .filter(\.due)
             .sorted { $0.dueAt < $1.dueAt }
-    }
-
-    private var decks: [DeckSummary] {
-        var order: [String] = []
-        var grouped: [String: [FlashcardItem]] = [:]
-        for card in library.flashcards {
-            if grouped[card.pageId] == nil { order.append(card.pageId) }
-            grouped[card.pageId, default: []].append(card)
-        }
-        return order.compactMap { pageId in
-            guard let items = grouped[pageId], let first = items.first else { return nil }
-            let due = items.filter(\.due).count
-            let learned = items.filter(\.learned).count
-            return DeckSummary(id: pageId, title: first.deckTitle, icon: first.pageIcon, titleDir: first.pageTitleDir, total: items.count, learned: learned, due: due)
-        }
     }
 
     private var todayCount: Int {
@@ -121,6 +139,7 @@ struct FlashcardsScreen: View {
             }
             launchRequestedCardIfNeeded()
         }
+        .task(id: deckKey) { await loadDecks() }
         .onChange(of: reminders.requestedCardId) { _ in
             launchRequestedCardIfNeeded()
         }
@@ -178,7 +197,7 @@ struct FlashcardsScreen: View {
     }
 
     private var todayHero: some View {
-        let count = dueCards.count
+        let count = deckData.map { $0.tagId.isEmpty ? dueCards.count : $0.dueCount } ?? dueCards.count
         let minutes = max(1, Int((Double(count) * 8.0 / 60.0).rounded()))
         return ZStack(alignment: .bottomTrailing) {
             VStack(alignment: .leading, spacing: 14) {
@@ -228,7 +247,11 @@ struct FlashcardsScreen: View {
                 if count > 0 {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), titleDir: nil, cards: dueCards)
+                        if deckData?.tagId.isEmpty ?? true {
+                            session = ActiveSession(title: phrase("All decks", "همهٔ دسته‌ها"), titleDir: nil, cards: dueCards)
+                        } else {
+                            startReview(scope: "", group: true, title: phrase("All decks", "همهٔ دسته‌ها"))
+                        }
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "play.fill")
@@ -331,66 +354,67 @@ struct FlashcardsScreen: View {
     }
 
     private var decksSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(phrase("Decks", "دسته‌ها"))
-                .font(.headline)
+        let rows = deckData?.rows ?? []
+        let tags = deckData?.tags ?? []
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(phrase("Decks", "دسته‌ها"))
+                    .font(.headline)
+                Spacer()
+                Menu {
+                    Picker(phrase("Sort decks", "ترتیب دسته‌ها"), selection: $sort) {
+                        Text(phrase("By title", "بر اساس عنوان")).tag("title")
+                        Text(phrase("Most due first", "بیشترین کارت آماده اول")).tag("due")
+                        Text(phrase("Last reviewed first", "آخرین مرور اول")).tag("recent")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel(phrase("Sort decks", "ترتیب دسته‌ها"))
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(phrase("Find a deck", "یافتن دسته"), text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(phrase("Clear", "پاک کردن"))
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.tileRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: prefs.tileRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+
+            if !tags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        tagChip(id: "", label: phrase("All decks", "همهٔ دسته‌ها"))
+                        ForEach(tags) { tag in tagChip(id: tag.id, label: "#" + tag.name) }
+                    }
+                }
+            }
 
             VStack(spacing: 0) {
-                ForEach(Array(decks.enumerated()), id: \.element.id) { index, deck in
-                    HStack(spacing: 12) {
-                        Button {
-                            onOpen(deck.id, false)
-                        } label: {
-                            PageIconView(icon: prefs.showIcons ? deck.icon : nil, fallback: "rectangle.on.rectangle", boxSize: 36, cornerRadius: prefs.smallRadius)
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(WritingDirection.bidi(deck.title, override: deck.titleDir))
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(1)
-                                    .contentDirection(deck.title, override: deck.titleDir)
-                                Spacer(minLength: 4)
-                                Text(deck.due > 0 ? phrase("\(deck.due) due", "\(deck.due) آماده") : phrase("Up to date", "به‌روز"))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(deck.due > 0 ? prefs.accentColor : .secondary)
-                            }
-                            HStack(spacing: 8) {
-                                Text(phrase("\(deck.total) cards • \(deck.learned) learned", "\(deck.total) کارت • \(deck.learned) مسلط"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                GeometryReader { g in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(prefs.accentColor.opacity(0.14))
-                                        Capsule().fill(prefs.accentColor).frame(width: g.size.width * deck.mastery)
-                                    }
-                                }
-                                .frame(width: 48, height: 5)
-                            }
-                        }
-
-                        Button {
-                            let allForDeck = library.flashcards.filter { $0.pageId == deck.id }
-                            let queue = (deck.due > 0 ? allForDeck.filter(\.due) : allForDeck).sorted { $0.dueAt < $1.dueAt }
-                            session = ActiveSession(title: deck.title, titleDir: deck.titleDir, cards: queue)
-                        } label: {
-                            Text(deck.due > 0 ? phrase("Review", "مرور") : phrase("Practice", "تمرین"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(deck.due > 0 ? .white : prefs.accentColor)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(deck.due > 0 ? prefs.accentColor : prefs.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-
-                    if index < decks.count - 1 {
-                        Divider().padding(.leading, 62)
+                if rows.isEmpty {
+                    Text(phrase("No deck matches", "دسته‌ای پیدا نشد"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.rowId) { index, deck in
+                    deckRow(deck)
+                        .padding(.leading, 14 + CGFloat(deck.depth) * 18)
+                        .padding(.trailing, 14)
+                        .padding(.vertical, 12)
+                    if index < rows.count - 1 {
+                        Divider().padding(.leading, 62 + CGFloat(deck.depth) * 18)
                     }
                 }
             }
@@ -398,6 +422,93 @@ struct FlashcardsScreen: View {
             .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
         }
     }
+
+    private func tagChip(id: String, label: String) -> some View {
+        let active = (deckData?.tagId ?? tagId) == id
+        return Button {
+            tagId = active && !id.isEmpty ? "" : id
+        } label: {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(active ? .white : prefs.accentColor)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(active ? prefs.accentColor : prefs.accentColor.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func deckRow(_ deck: DeckRow) -> some View {
+        HStack(spacing: 12) {
+            if deck.isGroup {
+                Button {
+                    toggleGroup(deck.id)
+                } label: {
+                    Image(systemName: deck.open ? "folder.fill" : "folder")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(prefs.accentColor)
+                        .frame(width: 36, height: 36)
+                        .background(prefs.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(deck.open ? phrase("Close", "بستن") : phrase("Open", "باز کردن"))
+            } else {
+                Button {
+                    onOpen(deck.id, false)
+                } label: {
+                    PageIconView(icon: prefs.showIcons ? deck.icon : nil, fallback: "rectangle.on.rectangle", boxSize: 36, cornerRadius: prefs.smallRadius)
+                }
+                .buttonStyle(.plain)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(WritingDirection.bidi(deck.name, override: deck.titleDir))
+                        .font(deck.isGroup ? .subheadline.weight(.bold) : .subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .contentDirection(deck.name, override: deck.titleDir)
+                    Spacer(minLength: 4)
+                    Text(deck.due > 0 ? phrase("\(deck.due) due", "\(deck.due) آماده") : phrase("Up to date", "به‌روز"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(deck.due > 0 ? prefs.accentColor : .secondary)
+                }
+                HStack(spacing: 8) {
+                    Text(phrase("\(deck.total) cards • \(deck.learned) learned", "\(deck.total) کارت • \(deck.learned) مسلط"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(prefs.accentColor.opacity(0.14))
+                            Capsule().fill(prefs.accentColor).frame(width: g.size.width * deck.mastery)
+                        }
+                    }
+                    .frame(width: 48, height: 5)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if deck.isGroup { toggleGroup(deck.id) } }
+
+            if deck.due > 0 || !deck.isGroup {
+                Button {
+                    startReview(scope: deck.id, group: deck.isGroup, title: deck.name, titleDir: deck.titleDir, practice: deck.due == 0)
+                } label: {
+                    Text(deck.due > 0 ? phrase("Review", "مرور") : phrase("Practice", "تمرین"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(deck.due > 0 ? .white : prefs.accentColor)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(deck.due > 0 ? prefs.accentColor : prefs.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
 }
 
 struct FlashcardReviewModal: View {

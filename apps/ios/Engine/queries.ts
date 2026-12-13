@@ -1,7 +1,8 @@
-import { buildTree, extractCards, foldSchedules, intervalLabel, isDue, loadDoc, readPages, reviewTimes, type Grade, type Tx } from '@nevis/core'
+import { buildTree, extractCards, foldSchedules, intervalLabel, isDue, loadDoc, readPages, reviewTimes, type Grade, type RawCard, type Tx } from '@nevis/core'
 import { project, type PMJson } from '@nevis/schema'
 import { collectDocTasks } from '@nevis/editor'
 import type { SyncRuntime } from '../../web/src/runtime'
+import { setCardCache } from './decks'
 import type { OpenPageState, PageEntity, PageSummaryRow, TreeRow } from './types'
 
 export async function readInboxId(tx: Tx, ws: string): Promise<string> {
@@ -161,11 +162,13 @@ export async function queryFlashcards(rt: SyncRuntime) {
       learned: boolean
       intervals: string[]
     }[] = []
+    const raw: RawCard[] = []
     for (const p of docs) {
       const doc = await loadDoc(tx, p.id)
       try {
         for (const c of extractCards(p.id, project(doc))) {
           const rec = recs.get(c.id)
+          raw.push(c)
           cards.push({
             id: c.id,
             pageId: p.id,
@@ -187,6 +190,7 @@ export async function queryFlashcards(rt: SyncRuntime) {
         doc.destroy()
       }
     }
+    setCardCache({ cards: raw, recs })
     return { cards, times }
   })
 }

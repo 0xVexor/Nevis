@@ -48,10 +48,12 @@ type WorkspaceSettingsInfo struct {
 
 type FlashcardSummary struct {
 	CardID       string  `json:"cardId"`
+	BlockID      string  `json:"blockId,omitempty"`
 	PageID       string  `json:"pageId"`
 	PageTitle    string  `json:"pageTitle"`
 	Question     string  `json:"question"`
 	Answer       string  `json:"answer"`
+	IsNew        bool    `json:"isNew"`
 	IsDue        bool    `json:"isDue"`
 	Due          int64   `json:"due"`
 	Reps         int     `json:"reps"`
