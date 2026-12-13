@@ -168,6 +168,7 @@ export function Templates({ ws }: { ws: Workspace }) {
   )
   return (
     <Screen width="wide" fill title={t('Templates')} description={t('Pick a starting point. The preview shows what the new page will contain.')}>
+      {menu}
       <div className="tpl" data-testid="templates">
         <div ref={list} className="tpl-choices" role="listbox" aria-label={t('Templates')} onKeyDown={move}>
           <div role="group" aria-labelledby="tpl-empty"><h2 id="tpl-empty" className="tpl-group">{t('Start empty')}</h2>{empty.map(option)}</div>
@@ -193,7 +194,6 @@ export function Templates({ ws }: { ws: Workspace }) {
           </div>
         </section>
       </div>
-      {menu}
     </Screen>
   )
 }

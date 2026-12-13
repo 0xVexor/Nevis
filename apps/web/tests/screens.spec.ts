@@ -386,9 +386,26 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
 test('templates hide all-blocks sample, board saves thumbnail on quick exit, dark-mode print stays readable, and public share renders blocks', async ({ page }) => {
   await signUpAndOpen(page)
 
-  // 1. Templates gallery: no all-blocks sample, starter previews render board/db sketches.
+  // 1. Templates gallery: no all-blocks sample, starter previews render board/db sketches, preview box keeps spacing & non-shrunk blocks.
   await page.getByTestId('nav-templates').click()
   await expect(page.getByTestId('template-all-blocks')).toHaveCount(0)
+  await page.getByTestId('template-lecture').click()
+  const tplBox = await page.evaluate(() => {
+    const grid = document.querySelector('.tpl')
+    const paper = document.querySelector('.tpl-paper')
+    const icon = document.querySelector('.tpl-paper-icon')?.getBoundingClientRect()
+    const code = document.querySelector('.tpl-code-box')?.getBoundingClientRect()
+    return {
+      gap: grid ? parseFloat(getComputedStyle(grid).gap) : 0,
+      paddingTop: paper ? parseFloat(getComputedStyle(paper).paddingTop) : 0,
+      iconHeight: icon?.height ?? 0,
+      codeHeight: code?.height ?? 0,
+    }
+  })
+  expect(tplBox.gap).toBeGreaterThanOrEqual(24)
+  expect(tplBox.paddingTop).toBeGreaterThanOrEqual(24)
+  expect(tplBox.iconHeight).toBeGreaterThanOrEqual(36)
+  expect(tplBox.codeHeight).toBeGreaterThanOrEqual(40)
   await page.getByTestId('template-drawing').click()
   await expect(page.locator('.tpl-board')).toBeVisible()
   await page.getByTestId('template-database').click()
