@@ -1,7 +1,9 @@
 import { desktopFetch, invoke, isDesktop } from './desktop'
 
 // Browser side of M4 sign-in: a cookie session (the server sets an HttpOnly cookie; scripts never see the token).
-export interface Me { account: { id: string; username: string }; usedBytes: number; quotaBytes: number }
+export interface Me { account: { id: string; username: string; email?: string; emailVerified?: boolean }; usedBytes: number; quotaBytes: number }
+/** What the server tells before sign-in: how new accounts are made, and whether it can send e-mail. */
+export interface ServerInfo { registration: 'open' | 'invite' | 'waitlist' | 'closed'; email: boolean }
 export interface WorkspaceInfo { id: string; name: string; role: string; head: number }
 export class AuthError extends Error {
   readonly status: number
@@ -55,16 +57,38 @@ export const serverVersion = async (): Promise<string | undefined> => {
 }
 export const writeAccountAppearance = (accountId: string, values: AppearanceValues, initialize = false): Promise<AppearanceResponse> =>
   call('PATCH', '/v1/me/appearance', { accountId, values, initialize })
-export async function signUp(username: string, password: string, deviceName: string, invite: string): Promise<{ recoveryKey?: string }> {
+/** A solved sign-up challenge, for every route that a robot must not flood. */
+async function proof(): Promise<{ challenge: string; counter: number }> {
   const ch = await call('GET', '/v1/auth/challenge')
-  const counter = ch.bits ? await solve(ch.challenge, ch.bits) : 0
-  if (isDesktop) return deviceAuth('auth_signup', { username, password, deviceName, invite: invite || null, challenge: ch.challenge, counter })
-  return call('POST', '/v1/auth/signup', { username, password, client: 'web', deviceName, invite: invite || undefined, challenge: ch.challenge, counter })
+  return { challenge: ch.challenge, counter: ch.bits ? await solve(ch.challenge, ch.bits) : 0 }
+}
+/** `invite` is an invite code, or (on a waitlist server) the invitation from the e-mail. `email` is optional; the desktop app does not send it yet. */
+export async function signUp(username: string, password: string, deviceName: string, invite: string, email = ''): Promise<{ recoveryKey?: string }> {
+  const { challenge, counter } = await proof()
+  if (isDesktop) return deviceAuth('auth_signup', { username, password, deviceName, invite: invite || null, challenge, counter })
+  return call('POST', '/v1/auth/signup', { username, password, client: 'web', deviceName, invite: invite || undefined, email: email || undefined, challenge, counter })
+}
+export const serverInfo = async (): Promise<ServerInfo> => {
+  const h = await call('GET', '/v1/health')
+  return { registration: h.registration ?? 'closed', email: h.email === true }
+}
+export const joinWaitlist = async (email: string): Promise<void> => { await call('POST', '/v1/waitlist', { email, ...(await proof()) }) }
+export const forgotPassword = async (email: string): Promise<void> => { await call('POST', '/v1/auth/password/forgot', { email, ...(await proof()) }) }
+export const resetPassword = async (token: string, newPassword: string): Promise<void> => { await call('POST', '/v1/auth/password/reset', { token, newPassword }) }
+export const verifyEmail = async (token: string): Promise<void> => { await call('POST', '/v1/auth/email/verify', { token }) }
+export const setEmail = (email: string): Promise<{ ok: boolean; email: string; emailVerified: boolean }> => call('PUT', '/v1/me/email', { email })
+
+/** A one-time link from an e-mail: `/#invite=…`, `/#verify=…` or `/#reset=…`. The token is in the fragment, so no server log sees it. */
+export type EmailLink = { kind: 'invite' | 'verify' | 'reset'; token: string }
+export function takeEmailLink(): EmailLink | undefined {
+  const m = /^#(invite|verify|reset)=([A-Za-z0-9_-]{20,})$/.exec(location.hash)
+  if (!m) return undefined
+  history.replaceState(null, '', location.pathname + location.search) // out of the address bar and the history
+  return { kind: m[1] as EmailLink['kind'], token: m[2]! }
 }
 export async function recoverAccount(username: string, recoveryKey: string, newPassword: string, deviceName: string): Promise<{ recoveryKey: string }> {
-  const ch = await call('GET', '/v1/auth/challenge')
-  const counter = ch.bits ? await solve(ch.challenge, ch.bits) : 0
-  const args = { username, recoveryKey: recoveryKey.trim(), newPassword, deviceName, challenge: ch.challenge, counter }
+  const { challenge, counter } = await proof()
+  const args = { username, recoveryKey: recoveryKey.trim(), newPassword, deviceName, challenge, counter }
   return isDesktop ? deviceAuth('auth_recover', args) : call('POST', '/v1/auth/recover', { ...args, client: 'web' })
 }
 export const deviceLabel = (): string => (isDesktop ? 'Nevis Desktop' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'Safari')
