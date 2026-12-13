@@ -1,6 +1,6 @@
 import './editor.css'
 import { buildTree, Client, createPage, DocHandle, extractCards, foldSchedules, intervalLabel, isDue, isInside, loadDoc, movePage, readPages, renamePage, restorePage, reviewCard, reviewTimes, setPageMeta, setSetting, trashPage } from '@nevis/core'
-import { SV } from '@nevis/protocol'
+import { SV, uuidv7 } from '@nevis/protocol'
 import { project, writeBody } from '@nevis/schema'
 import { IdbBlobStore, IdbStore } from '@nevis/store-idb'
 import { SyncRuntime } from '../../web/src/runtime'

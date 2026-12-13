@@ -193,6 +193,10 @@ struct AccountSheet: View {
                         password = ""
                         signedIn = true
                         try await load()
+                        if library.space == nil, spaces.count == 1 {
+                            try await library.select(spaces[0])
+                            dismiss()
+                        }
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -324,6 +328,20 @@ struct AccountSheet: View {
                 }
                 .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+            }
+
+            sectionCard(phrase("Device", "دستگاه")) {
+                workspaceRow(
+                    id: "__local__",
+                    icon: "iphone",
+                    monogram: nil,
+                    title: phrase("On my iPhone", "روی آیفون من"),
+                    subtitle: phrase("Offline workspace on this device", "فضای آفلاین روی این دستگاه"),
+                    selected: library.space == nil
+                ) {
+                    switchingId = "__local__"
+                    perform { try await library.select(nil); dismiss() }
+                }
             }
 
             Button(role: .destructive) {

@@ -80,10 +80,23 @@ struct Home: View {
                                     Image(systemName: "exclamationmark.icloud")
                                         .font(.largeTitle)
                                         .foregroundStyle(.secondary)
-                                    Button(phrase("Reload workspace", "بازکردن دوبارهٔ فضای کاری")) {
-                                        Task { await library.start() }
+                                    if let msg = library.problem, !msg.isEmpty {
+                                        Text(msg)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .padding(.horizontal, 28)
                                     }
-                                    .buttonStyle(.borderedProminent)
+                                    HStack(spacing: 10) {
+                                        Button(phrase("Reload workspace", "بازکردن دوبارهٔ فضای کاری")) {
+                                            Task { await library.start() }
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        Button(phrase("Sign in", "ورود به حساب")) {
+                                            account = true
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
@@ -273,9 +286,13 @@ struct Home: View {
                     showLaunchSplash = false
                 }
             }
+            maybePromptFirstSignIn()
             guard ready, let url = pendingURL else { return }
             pendingURL = nil
             handleDeepLink(url)
+        }
+        .onChange(of: showLaunchSplash) { shown in
+            if !shown { maybePromptFirstSignIn() }
         }
         .onAppear {
             if prefs.reduceMotion {
@@ -883,6 +900,20 @@ struct Home: View {
             }
         default:
             break
+        }
+    }
+
+    private func maybePromptFirstSignIn() {
+        guard !showLaunchSplash, library.ready,
+              !ServerClient.shared.hasSession, library.space == nil,
+              library.pages.isEmpty, library.treeNodes.isEmpty,
+              document == nil, pendingURL == nil,
+              !UserDefaults.standard.bool(forKey: "nevis.onboardedSignIn") else { return }
+        UserDefaults.standard.set(true, forKey: "nevis.onboardedSignIn")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if !ServerClient.shared.hasSession && library.space == nil && document == nil {
+                account = true
+            }
         }
     }
 

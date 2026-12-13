@@ -45,7 +45,7 @@ final class Library: ObservableObject {
         let taskData = try await candidate.call("tasks", "", as: TasksPayload.self)
         let cardData = try await candidate.call("flashcards", "", as: FlashcardsPayload.self)
         if space != nil { _ = try? await workspace.call("sync", "", as: Bool.self) }
-        _ = try await workspace.call("stop", "", as: Bool.self)
+        _ = try? await workspace.call("stop", "", as: Bool.self)
         workspace = candidate
         attachSyncEvents(to: candidate)
         space = selected
@@ -57,6 +57,8 @@ final class Library: ObservableObject {
         flashcards = cardData.cards
         reviewTimes = cardData.times
         syncCardReminders()
+        startFailed = false
+        ready = true
         if let lastPrefs { _ = try? await candidate.call("settings", lastPrefs, as: Bool.self) }
         if selected != nil {
             Task { @MainActor in
