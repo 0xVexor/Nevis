@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { appReady, createNew, reopenWorkspace } from './shell-helpers'
+import { appReady, createNew, openRailMore, reopenWorkspace } from './shell-helpers'
 
 // ROADMAP M11 (cards): a toggle is a card; a review is an event; two devices that review at the same time both keep their review.
 const pw = 'correct horse battery'
@@ -27,7 +27,7 @@ test('a toggle is a card; review it; it is no longer due; the review is an event
   await page.evaluate(c => (window as unknown as { __editor: { commands: { setContent: (c: unknown) => void } } }).__editor.commands.setContent({ type: 'doc', content: [c] }), toggle('پایتخت ایران؟', 'تهران'))
   await page.getByTestId('title').fill('جغرافیا')
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ws: { search: { cards: () => unknown[] } } }).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
-  await page.getByTestId('nav-cards').click()
+  await openRailMore(page, 'nav-cards')
   await expect(page.getByTestId('fc-due')).toContainText('۱ کارت')
   // Real users do not blur nav-cards manually: Enter right after clicking nav-cards must start review.
   await page.keyboard.press('Enter')
@@ -36,7 +36,7 @@ test('a toggle is a card; review it; it is no longer due; the review is an event
   await expect(page.getByTestId('fc-answer')).toContainText('تهران')
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '۳', code: 'Digit3', bubbles: true })))
   await expect(page.getByTestId('fc-done')).toBeVisible()
-  await page.getByRole('button', { name: 'بازگشت به دسته‌ها' }).click().catch(() => page.getByTestId('nav-cards').click())
+  await page.getByRole('button', { name: 'بازگشت به دسته‌ها' }).click().catch(() => openRailMore(page, 'nav-cards'))
   await expect(page.getByTestId('fc-due')).toContainText('همه را مرور کرده‌اید') // "You are up to date"
 })
 
@@ -60,7 +60,7 @@ test('the same card reviewed on two devices while apart: both reviews are kept a
     await expect.poll(() => b.evaluate(() => (window as unknown as { __ws: { search: { cards: () => unknown[] } } }).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
     await ca.setOffline(true); await cb.setOffline(true)
     for (const [p, grade] of [[a, 2], [b, 3]] as const) {
-      await p.getByTestId('nav-cards').click()
+      await openRailMore(p, 'nav-cards')
       await p.getByTestId('fc-start').click()
       await p.getByTestId('fc-show').click()
       await p.getByTestId(`fc-grade-${grade}`).click()
@@ -83,7 +83,7 @@ test('review errors keep the current card and rapid grades record one review', a
     ;(window as any).__editor.commands.setContent({ type: 'doc', content: cards })
   }, [toggle('پرسش اول', 'پاسخ اول'), toggle('پرسش دوم', 'پاسخ دوم')])
   await expect.poll(() => page.evaluate(() => (window as any).__ws.search.cards().length), { timeout: 30000 }).toBe(2)
-  await page.getByTestId('nav-cards').click()
+  await openRailMore(page, 'nav-cards')
   await page.getByTestId('fc-start').click()
   await expect(page.getByTestId('fc-question')).toHaveText('پرسش اول')
   await page.getByTestId('fc-show').click()
@@ -137,7 +137,7 @@ test('flashcards and page titles preserve explicit rtl/ltr directions across scr
   })
   await expect.poll(() => page.evaluate(() => (window as any).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
 
-  await page.getByTestId('nav-cards').click()
+  await openRailMore(page, 'nav-cards')
   await expect(page.locator('.fc-deck .ds-list-main b')).toHaveAttribute('dir', 'rtl')
   await page.getByTestId('fc-start').click()
   await expect(page.locator('.fc-source')).toHaveAttribute('dir', 'rtl')

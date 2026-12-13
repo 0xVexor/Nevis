@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Editor } from '@tiptap/core'
 import type { Workspace } from '../src/workspace'
-import { createNew, reopenWorkspace } from './shell-helpers'
+import { createNew, openRailMore, reopenWorkspace } from './shell-helpers'
 
 type W = { __editor: Editor; __ws: Workspace }
 const body = (page: Page) => page.getByTestId('editor').locator('.ProseMirror')
@@ -263,7 +263,7 @@ test('sidebar keeps each panel visibility independently and closes an expanded i
   await expect(aside).toBeVisible()
   await page.getByTestId('panel-toggle').click()
   await expect(aside).toBeHidden()
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await expect(aside).toBeVisible()
   await page.getByTestId('nav-home').click()
   await expect(aside).toBeHidden()

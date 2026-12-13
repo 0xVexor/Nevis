@@ -77,6 +77,12 @@ export async function createNew(page: Page, kind: 'new-page' | 'new-database' | 
 }
 export const appReady = (page: Page) => expect(page.getByTestId('new-menu')).toBeVisible()
 
+/** Opens one of the secondary sections tucked under the rail's `...` More menu. */
+export async function openRailMore(page: Page, testid: 'nav-tasks' | 'nav-cards' | 'nav-databases' | 'nav-drawings') {
+  await page.getByTestId('nav-more').click()
+  await page.getByTestId(testid).click()
+}
+
 /** The remembered workspace opens automatically. Fresh browser profiles still choose one. */
 export async function reopenWorkspace(page: Page) {
   const choose = page.getByTestId('ws-list').getByRole('listitem').first().getByRole('button').last()

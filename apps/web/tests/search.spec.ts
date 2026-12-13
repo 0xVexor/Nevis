@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, openRailMore, reopenWorkspace } from './shell-helpers'
 
 // ROADMAP M10 in the real app: the index in a Worker, the three ways to write «می‌خواهم», two digit systems, ي/ی, backlinks that follow a
 // rename, the graph, the task list, and a rebuild when the stored index was made under another NORM_VERSION.
@@ -100,7 +100,7 @@ test('search finds every spelling, both digit systems and ي/ی; links, backlink
   // the map is drawn on a canvas (as in the old app): its counters say what is drawn — two linked pages, one link
   await expect(page.getByTestId('graph')).toContainText(/صفحه\s*۲/)
   await expect(page.getByTestId('graph')).toContainText(/پیوند\s*۱/)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await expect(page.getByTestId('task-row')).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByTestId('task-row')).toContainText('خرید نان')
 
