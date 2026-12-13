@@ -41,7 +41,7 @@ func (s *Server) mcpSearch(ctx context.Context, p *store.Principal, args map[str
 			results = append(results, searchResult{
 				ID:      ws.ID + ":" + hit.ID,
 				Title:   hit.Title,
-				URL:     "https://nevis.manaz.pro/?ws=" + ws.ID + "&page=" + hit.ID,
+				URL:     mcpPublicPageURL(ws.ID, hit.ID),
 				Snippet: hit.Snippet,
 			})
 		}
@@ -89,7 +89,7 @@ func (s *Server) mcpFetch(ctx context.Context, p *store.Principal, args map[stri
 		"id":    targetWsID + ":" + detail.ID,
 		"title": detail.Title,
 		"text":  detail.Markdown,
-		"url":   "https://nevis.manaz.pro/?ws=" + targetWsID + "&page=" + detail.ID,
+		"url":   mcpPublicPageURL(targetWsID, detail.ID),
 		"metadata": map[string]any{
 			"workspaceId": targetWsID,
 			"tasks":       detail.Tasks,

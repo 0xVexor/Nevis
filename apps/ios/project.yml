@@ -41,6 +41,7 @@ targets:
     info:
       path: Info-App.plist
       properties:
+        NevisServerURL: https://nevis.manaz.pro
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               - nevis

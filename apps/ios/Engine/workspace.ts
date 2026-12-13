@@ -1,0 +1,581 @@
+import './editor.css'
+import { buildTree, createPage, DocHandle, isInside, loadDoc, movePage, readPages, renamePage, restorePage, setSetting, trashPage } from '@nevis/core'
+import { extractDocPreview, isEmptyDocJson } from '@nevis/editor'
+import { uuidv7 } from '@nevis/protocol'
+import { project } from '@nevis/schema'
+import { IdbBlobStore, IdbStore } from '@nevis/store-idb'
+import { apply as applyDeviceSettings, getSettings, updateSettings, type Settings } from '../../web/src/deviceSettings'
+import { createWorkspaceEditor } from '../../web/src/editor/createWorkspaceEditor'
+import { installTranslator, t } from '../../web/src/i18n'
+import { SyncRuntime } from '../../web/src/runtime'
+import { closeMetaSheet, createMetaSheetController } from './metaSheet'
+import {
+  cloneTreeSubtree,
+  hydrateDailyNoteDoc,
+  importLegacyDraft,
+  insertDataUrlMedia,
+  mutateCardRate,
+  mutateTaskAdd,
+  mutateTaskDelete,
+  mutateTaskToggle,
+} from './mutations'
+import { queryFlashcards, queryGraph, queryPagesList, queryTasks, queryTrashed, queryTree } from './queries'
+import { toolbar } from './toolbar'
+import { nativeFetch } from './transport'
+import type { ConnectScope, LegacyDraft, OpenPageState, PageEntity, PageSummaryRow } from './types'
+
+let rt: SyncRuntime | undefined
+let remote: ConnectScope | null = null
+let page: OpenPageState | null = null
+let pages: PageEntity[] = []
+let allPages: PageEntity[] = []
+let refresh: Promise<void> = Promise.resolve()
+
+const byId = (id: string | undefined): PageEntity | undefined => (id ? allPages.find(p => p.id === id) : undefined)
+const status = (message: string): void => {
+  const el = document.getElementById('status')
+  if (el) el.textContent = message
+}
+const titleEl = (): HTMLElement => document.getElementById('title')!
+const writable = (): boolean => !remote || remote.writable
+const locked = (): boolean => !writable() || !!rt?.upgradeRequired || !!page?.handle.needsUpdate || !!page?.handle.diverged || !byId(page?.id)
+
+function publishAccess(): { editable: boolean; editing: boolean } {
+  const access = { editable: !locked(), editing: !!page?.editing }
+  window.webkit?.messageHandlers?.editorAccess?.postMessage(access)
+  return access
+}
+
+const { renderPageMeta, openMetaSheet } = createMetaSheetController({
+  getPage: () => page,
+  getById: byId,
+  getPages: () => pages,
+  isLocked: locked,
+  getRuntime: () => rt!,
+  refreshList: list,
+})
+
+async function list(): Promise<PageSummaryRow[]> {
+  if (!rt) return []
+  const res = await queryPagesList(rt)
+  allPages = res.allPages
+  pages = res.nonFolderPages
+  return res.rows
+}
+
+async function start(scope: ConnectScope | null): Promise<void> {
+  const name = scope ? 'nevis-native-' + scope.account + '-' + scope.ws : 'nevis-native-local-v1'
+  const store = new IdbStore({ name })
+  const ws = scope?.ws ?? await store.run(async tx => {
+    const existing = await tx.getMeta('workspace')
+    if (existing) return existing
+    const id = uuidv7()
+    await tx.setMeta('workspace', id)
+    return id
+  })
+  remote = scope
+  const runtime = new SyncRuntime({
+    ws,
+    token: null,
+    platform: {
+      store,
+      blobs: new IdbBlobStore({ name: name + '-blobs' }),
+      localOnly: !scope,
+      readOnly: !writable(),
+      device: scope?.device,
+      fetch: nativeFetch,
+    },
+    onApplied: stats => {
+      refresh = refresh.then(async () => {
+        await list()
+        for (const id of (stats.docs ?? []).slice(0, 12)) {
+          const row = byId(id)
+          if (!row) continue
+          await store.run(async tx => {
+            const doc = await loadDoc(tx, id)
+            try {
+              const old = JSON.parse((await tx.getMeta('recent:' + id)) || '{}') as { modified?: number }
+              const preview = extractDocPreview(project(doc))
+              await tx.setMeta('recent:' + id, JSON.stringify({ modified: old.modified ?? row.createdAt, preview }))
+            } finally {
+              doc.destroy()
+            }
+          })
+        }
+        const current = page
+        if (current) {
+          await current.handle.refresh()
+          if (page === current) {
+            if (locked()) {
+              current.editor?.setEditable(false)
+              titleEl().contentEditable = 'false'
+              toolbar.hide()
+              current.editing = false
+              publishAccess()
+            }
+            if (!current.titleDirty && document.activeElement !== titleEl() && byId(current.id)) {
+              titleEl().textContent = byId(current.id)!.title
+            }
+            renderPageMeta()
+          }
+        }
+        window.webkit?.messageHandlers?.syncApplied?.postMessage(true)
+      }).catch(() => status(t('Could not refresh page')))
+    },
+    onChange: () => {
+      if (page && rt?.lastError) status(rt.lastError)
+    },
+  })
+  rt = runtime
+  await runtime.start()
+  installTranslator()
+  applyDeviceSettings()
+}
+
+async function cachePreview(current: OpenPageState): Promise<void> {
+  if (!rt) return
+  const preview = current.editor?.getText({ blockSeparator: ' ' }).trim().slice(0, 180) ?? ''
+  await rt.store.run(tx => tx.setMeta('recent:' + current.id, JSON.stringify({ modified: Date.now(), preview })))
+}
+
+async function flushTitle(current: OpenPageState): Promise<void> {
+  if (!rt) return
+  const runtime = rt
+  if (current.timer) clearTimeout(current.timer)
+  current.timer = null
+  current.writes = current.writes.catch(() => {}).then(async () => {
+    while (current.titleDirty) {
+      if (locked()) throw Error(t('Read-only page'))
+      const value = current.pendingTitle ?? ''
+      await renamePage(runtime.client, current.id, value)
+      current.titleDirty = value !== current.pendingTitle
+      runtime.written({ ents: [current.id] })
+    }
+  })
+  await current.writes
+}
+
+async function flush(): Promise<void> {
+  const current = page
+  if (!current) return
+  await flushTitle(current)
+  await current.handle.flush()
+  if (current.handle.diverged || current.handle.unsaved) throw Error(t('Could not save your changes'))
+  if (current.changed) {
+    await cachePreview(current)
+    current.changed = false
+  }
+}
+
+window.addEventListener('pick-page-link', (e: Event) => {
+  const detail = (e as CustomEvent<{ from: number; to: number } | undefined>).detail
+  if (detail && typeof detail.from === 'number') openMetaSheet('link', detail)
+})
+
+window.addEventListener('nevis:done-editing', () => {
+  if (!page?.editing) return
+  void execute('done', null)
+})
+
+function bindHostInteractions(host: HTMLElement): void {
+  if (host.dataset.linkBound) return
+  host.dataset.linkBound = '1'
+  const externalHref = (target: EventTarget | null) => {
+    const a = target instanceof Element ? target.closest('a[href]') : null
+    const href = a?.getAttribute('href')?.trim() ?? ''
+    return /^(https?:|mailto:|tel:)/i.test(href) ? href : ''
+  }
+  const isInteractiveControl = (target: EventTarget | null) =>
+    target instanceof Element &&
+    target.closest('a[href], .toggle-btn, ul[data-type="taskList"] label, ul[data-type="taskList"] input[type="checkbox"], .file-audio-card, .file-card, .file-remove, button') !== null
+
+  host.addEventListener('mousedown', e => {
+    if (isInteractiveControl(e.target)) e.preventDefault()
+  }, true)
+
+  host.addEventListener('click', e => {
+    const href = externalHref(e.target)
+    if (href) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      window.webkit?.messageHandlers?.openUrl?.postMessage(href)
+      return
+    }
+    if (!page?.editing && e.target instanceof Element) {
+      const label = e.target.closest('ul[data-type="taskList"] li > label')
+      const li = label?.closest('li')
+      if (label && li && page?.editor) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (writable() && !locked()) {
+          try {
+            const view = page.editor.view
+            const contentEl = li.querySelector(':scope > div') ?? li
+            const pos = view.posAtDOM(contentEl, 0)
+            const resolved = view.state.doc.resolve(pos)
+            let nodePos = -1
+            let targetNode = resolved.nodeAfter
+            if (targetNode?.type.name === 'taskItem') {
+              nodePos = pos
+            } else {
+              targetNode = null
+              for (let d = resolved.depth; d >= 0; d--) {
+                const n = resolved.node(d)
+                if (n.type.name === 'taskItem') {
+                  nodePos = resolved.before(d)
+                  targetNode = n
+                  break
+                }
+              }
+            }
+            if (nodePos >= 0 && targetNode) {
+              const nextChecked = !targetNode.attrs.checked
+              view.dispatch(view.state.tr.setNodeMarkup(nodePos, undefined, { ...targetNode.attrs, checked: nextChecked }))
+              const syncBox = () => {
+                const box = li.querySelector('input[type="checkbox"]') as HTMLInputElement | null
+                if (box) box.checked = nextChecked
+              }
+              syncBox()
+              queueMicrotask(syncBox)
+              requestAnimationFrame(syncBox)
+            }
+          } catch {}
+        }
+        return
+      }
+      const toggle = e.target.closest('.toggle')
+      if (toggle && (e.target.closest('.toggle-btn') || e.target.closest('.toggle-body > :first-child'))) {
+        e.preventDefault()
+        e.stopPropagation()
+        toggle.classList.toggle('open')
+      }
+    }
+  }, true)
+
+  host.addEventListener('dblclick', e => {
+    if (!page || page.editing || !writable() || locked() || isInteractiveControl(e.target)) return
+    page.editing = true
+    page.editor?.setEditable(true)
+    titleEl().contentEditable = 'plaintext-only'
+    if (page.editor) toolbar.attach(page.editor, true)
+    renderPageMeta()
+    page.editor?.commands.focus()
+    publishAccess()
+  })
+}
+
+function mount(editing: boolean): void {
+  const current = page
+  if (!current || !rt) return
+  const runtime = rt
+  current.editor?.destroy()
+  const host = document.getElementById('body')!
+  host.replaceChildren()
+  bindHostInteractions(host)
+
+  current.editor = createWorkspaceEditor(
+    {
+      rt: runtime,
+      pageList: () => pages,
+      notify: status,
+      newPage: async (parent, name) => {
+        if (locked()) throw Error(t('Read-only page'))
+        const id = await createPage(runtime.client, { parent, title: name })
+        runtime.written({ ents: [id] })
+        await list()
+        return id
+      },
+      onOpenPage: id => {
+        if (byId(id)) void open({ id, editing: writable() && !runtime.upgradeRequired, lang: document.documentElement.lang }).catch(() => status(t('Page unavailable')))
+      },
+    },
+    current.handle.ydoc,
+    host,
+  )
+  current.editor.setEditable(editing)
+  current.editor.view.dom.setAttribute('aria-label', t('Page content'))
+  titleEl().contentEditable = editing ? 'plaintext-only' : 'false'
+  toolbar.attach(current.editor, editing)
+  current.editing = editing
+  renderPageMeta()
+}
+
+async function open({ id, editing, lang }: { id: string; editing: boolean; lang: string }) {
+  if (!rt) throw Error('Workspace not ready')
+  if (page) await close()
+  document.documentElement.lang = lang
+  document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'
+  if (getSettings().lang !== lang) updateSettings({ lang: lang === 'fa' ? 'fa' : 'en' })
+  await list()
+  const target = byId(id)
+  if (!target) throw Error(t('Page unavailable'))
+  const handle = await DocHandle.open({
+    client: rt.client,
+    doc: id,
+    onLocalWrite: () => {
+      if (page?.id === id) page.changed = true
+      rt?.written({ docs: [id] })
+    },
+    onError: () => status(t('Could not save your changes')),
+  })
+  page = { id, handle, changed: false, writes: Promise.resolve() }
+  const title = titleEl()
+  title.textContent = target.title
+  title.dataset.placeholder = t('Untitled')
+  title.setAttribute('aria-label', t('Page title'))
+  title.oninput = () => {
+    if (!page?.editing || locked()) return
+    const raw = (title.textContent ?? '').replace(/\r?\n/g, ' ')
+    if (!raw && title.innerHTML) title.innerHTML = ''
+    page.pendingTitle = raw
+    page.titleDirty = page.changed = true
+    if (!page.timer) {
+      page.timer = setTimeout(() => {
+        if (!page) return
+        page.timer = null
+        void flushTitle(page).catch(() => status(t('Could not save your changes')))
+      }, 250)
+    }
+  }
+  title.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault()
+      page?.editor?.commands.focus('start')
+    }
+  }
+  status(
+    handle.needsUpdate || rt.upgradeRequired
+      ? t('This page was made with a newer version of the app; an update is needed.')
+      : !writable()
+        ? (lang === 'fa' ? 'دسترسی شما به این فضای کاری فقط برای خواندن است.' : 'You have viewer access to this workspace.')
+        : '',
+  )
+  mount(editing && !locked())
+  const main = document.querySelector('main')
+  if (main) main.scrollTop = 0
+  if (remote && page.editor?.isEmpty) void rt.synchronize().catch(() => {})
+  return publishAccess()
+}
+
+async function finishEditing(): Promise<void> {
+  if (!page) return
+  const editing = !!page.editing
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  page.editor?.setEditable(false)
+  titleEl().contentEditable = 'false'
+  await new Promise(resolve => setTimeout(resolve, 0))
+  try {
+    await flush()
+  } catch (error) {
+    if (editing && !locked()) {
+      page.editor?.setEditable(true)
+      titleEl().contentEditable = 'plaintext-only'
+    }
+    throw error
+  }
+}
+
+async function close(): Promise<void> {
+  if (!page) return
+  closeMetaSheet()
+  await finishEditing()
+  toolbar.hide()
+  page.editor?.destroy()
+  await page.handle.close()
+  page = null
+  renderPageMeta()
+  const title = titleEl()
+  title.textContent = ''
+  title.innerHTML = ''
+  status('')
+  document.getElementById('body')?.replaceChildren()
+}
+
+function assertWritable(runtime: SyncRuntime): void {
+  if (!writable() || runtime.upgradeRequired) throw Error(t('Read-only page'))
+}
+
+export async function execute(command: string, data: unknown): Promise<unknown> {
+  if (!rt) await start(command === 'connect' ? (data as ConnectScope) : null)
+  const runtime = rt!
+  switch (command) {
+    case 'connect': {
+      const scope = data as ConnectScope
+      if (remote?.ws !== scope.ws || remote?.account !== scope.account) throw Error('Workspace changed')
+      return true
+    }
+    case 'stop':
+      await close()
+      runtime.stop()
+      return true
+    case 'sync':
+      if (remote) {
+        await runtime.synchronize()
+        await refresh
+      }
+      return true
+    case 'import':
+      if (remote) throw Error('Local import only')
+      for (const draft of data as LegacyDraft[]) await importLegacyDraft(runtime, draft)
+      return true
+    case 'list': return list()
+    case 'tree': return queryTree(runtime)
+    case 'tasks': return queryTasks(runtime)
+    case 'toggleTask':
+      assertWritable(runtime)
+      return mutateTaskToggle(runtime, data as { pageId: string; blockId: string; checked: boolean; ordinal: number })
+    case 'addTask':
+      assertWritable(runtime)
+      return mutateTaskAdd(runtime, data as { text: string; pageId?: string })
+    case 'deleteTask':
+      assertWritable(runtime)
+      return mutateTaskDelete(runtime, data as { pageId: string; blockId: string; ordinal: number })
+    case 'flashcards': return queryFlashcards(runtime)
+    case 'rateCard':
+      assertWritable(runtime)
+      await mutateCardRate(runtime, data as { cardId: string; grade: number; durationMs?: number })
+      return queryFlashcards(runtime)
+    case 'graph': return queryGraph(runtime, page)
+    case 'insertImage': {
+      if (!page?.editing || locked() || !page.editor) throw Error(t('Read-only page'))
+      return insertDataUrlMedia(runtime, page.editor, 'image', String((data as { dataUrl?: string })?.dataUrl ?? ''))
+    }
+    case 'insertAudio': {
+      if (!page?.editing || locked() || !page.editor) throw Error(t('Read-only page'))
+      const d = (data || {}) as { dataUrl?: string; name?: string }
+      return insertDataUrlMedia(runtime, page.editor, 'audio', String(d.dataUrl ?? ''), d.name)
+    }
+    case 'settings':
+      updateSettings((data || {}) as Partial<Settings>)
+      applyDeviceSettings()
+      return true
+    case 'create': {
+      assertWritable(runtime)
+      const d = (typeof data === 'object' && data ? data : {}) as { parent?: string; title?: string }
+      const id = await createPage(runtime.client, { parent: d.parent ? String(d.parent) : '', title: d.title ? String(d.title) : '' })
+      runtime.written({ ents: [id] })
+      await list()
+      return id
+    }
+    case 'createDailyNote': {
+      assertWritable(runtime)
+      const d = (typeof data === 'object' && data ? data : {}) as { parent?: string; title?: string }
+      const titleText = d.title ? String(d.title) : ''
+      const id = await createPage(runtime.client, { parent: d.parent ? String(d.parent) : '', title: titleText })
+      await hydrateDailyNoteDoc(runtime, id, titleText, list)
+      return id
+    }
+    case 'ensureDailyTemplate': {
+      if (!writable() || runtime.upgradeRequired) return false
+      const d = (data || {}) as { id?: string; title?: string }
+      const id = String(d.id ?? '')
+      if (!id) return false
+      const projected = await runtime.store.run(async tx => {
+        const doc = await loadDoc(tx, id)
+        try { return project(doc) } finally { doc.destroy() }
+      })
+      if (!isEmptyDocJson(projected)) return false
+      await hydrateDailyNoteDoc(runtime, id, String(d.title ?? ''), list)
+      return true
+    }
+    case 'createFolder': {
+      assertWritable(runtime)
+      const d = (typeof data === 'object' && data ? data : {}) as { parent?: string; title?: string }
+      const id = await createPage(runtime.client, { parent: d.parent ? String(d.parent) : '', title: d.title ? String(d.title) : '' })
+      await setSetting(runtime.client, 'folder:' + id, true)
+      runtime.written({ ents: [runtime.ws, id] })
+      await list()
+      return id
+    }
+    case 'rename': {
+      assertWritable(runtime)
+      const d = (data || {}) as { id?: string; title?: string }
+      const id = String(d.id ?? '')
+      await renamePage(runtime.client, id, String(d.title ?? ''))
+      runtime.written({ ents: [id] })
+      await list()
+      return true
+    }
+    case 'move': {
+      assertWritable(runtime)
+      const d = (data || {}) as { id?: string; parent?: string }
+      const id = String(d.id ?? '')
+      const parent = String(d.parent ?? '')
+      const built = buildTree(await readPages(runtime.store))
+      if (parent === id || (parent && isInside(built, id, parent))) return false
+      const sibs = (parent ? built.byId.get(parent)?.children : built.roots) ?? []
+      const filtered = sibs.filter(n => n.page.id !== id)
+      const before = filtered.at(-1)?.page.sortKey ?? null
+      await movePage(runtime.client, id, parent, before, null)
+      runtime.written({ ents: [id] })
+      await list()
+      return true
+    }
+    case 'trash': {
+      assertWritable(runtime)
+      const id = String((data as { id?: string })?.id ?? '')
+      if (page?.id === id) await close()
+      await trashPage(runtime.client, id)
+      runtime.written({ ents: [id] })
+      await list()
+      return true
+    }
+    case 'trashed': return queryTrashed(runtime)
+    case 'restore': {
+      assertWritable(runtime)
+      const id = String((data as { id?: string })?.id ?? '')
+      await restorePage(runtime.client, id)
+      runtime.written({ ents: [id] })
+      await list()
+      return true
+    }
+    case 'purge': {
+      assertWritable(runtime)
+      const id = String((data as { id?: string })?.id ?? '')
+      if (page?.id === id) await close()
+      await runtime.client.purge(id)
+      runtime.written({ ents: [id] })
+      await list()
+      return true
+    }
+    case 'copy': {
+      assertWritable(runtime)
+      const d = (data || {}) as { id?: string; parent?: string }
+      return cloneTreeSubtree(runtime, String(d.id ?? ''), String(d.parent ?? ''), list)
+    }
+    case 'open':
+      return open(data as { id: string; editing: boolean; lang: string })
+    case 'edit':
+      if (!page || locked() || !page.editor) throw Error(t('Read-only page'))
+      page.editing = true
+      page.editor.setEditable(true)
+      titleEl().contentEditable = 'plaintext-only'
+      toolbar.attach(page.editor, true)
+      renderPageMeta()
+      page.editor.commands.focus('end')
+      publishAccess()
+      return true
+    case 'done':
+      closeMetaSheet()
+      await finishEditing()
+      if (page) {
+        page.editing = false
+        page.editor?.setEditable(false)
+        titleEl().contentEditable = 'false'
+        toolbar.hide()
+        renderPageMeta()
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        publishAccess()
+      }
+      return true
+    case 'flush':
+      await flush()
+      return true
+    case 'close':
+      await close()
+      return true
+    default:
+      throw Error('Unknown workspace command')
+  }
+}

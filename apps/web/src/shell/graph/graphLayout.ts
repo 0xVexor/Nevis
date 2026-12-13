@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import { layoutGraph, type Layout } from './graphForce'
 // the picture of a layout is cached on this device (the old app kept it in its vault's key-value file)
 const kvGet = async <T,>(k: string): Promise<T | null> => { try { return JSON.parse(localStorage.getItem('nevis.' + k) ?? 'null') as T | null } catch { return null } }
@@ -20,7 +19,7 @@ interface Saved {
 /** The picture depends only on the number of pages and on the links between them (the layout is deterministic). */
 function keyOf(n: number, edges: Int32Array): string {
   let h = 2166136261 ^ ALGORITHM
-  for (let i = 0; i < edges.length; i++) h = Math.imul(h ^ edges[i], 16777619)
+  for (let i = 0; i < edges.length; i++) h = Math.imul(h ^ edges[i]!, 16777619)
   return `${n}:${edges.length}:${(h >>> 0).toString(36)}`
 }
 

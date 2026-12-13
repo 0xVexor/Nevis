@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import { useContext, useMemo, useState } from 'react'
 import type { Page } from './model'
 import { PageContextMenu } from './pageContextMenu'
@@ -32,6 +31,7 @@ export function Databases({ pages, preview, onOpen, onNew, onDelete }: { pages: 
     if (!shown.length) return
     const i = Math.max(0, shown.findIndex((p) => p.id === current?.id))
     const next = shown[Math.max(0, Math.min(shown.length - 1, i + d))]
+    if (!next) return
     setPicked(next.id)
     document.querySelector<HTMLElement>(`[data-db-row="${next.id}"]`)?.focus()
   }

@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Button, Icon, IconButton, Screen, SearchField, dirOf, useMenu, type MenuItem } from '../ds'
 import { ago } from './ago'
@@ -55,7 +54,7 @@ export function Drawings({ all, onOpen, onNew, onDelete }: { all: DrawingInfo[];
       [t('This week'), []],
       [t('Earlier'), []],
     ]
-    for (const d of rest) buckets[d.updatedAt >= today ? 0 : d.updatedAt >= today - 6 * DAY ? 1 : 2][1].push(d)
+    for (const d of rest) buckets[d.updatedAt >= today ? 0 : d.updatedAt >= today - 6 * DAY ? 1 : 2]![1].push(d)
     return buckets.filter(([, list]) => list.length)
   })()
 

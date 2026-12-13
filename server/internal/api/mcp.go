@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 
@@ -256,6 +257,14 @@ func mcpMarshalJSON(v any, indent bool) string {
 	}
 	_ = enc.Encode(v)
 	return strings.TrimRight(buf.String(), "\n")
+}
+
+func mcpPublicPageURL(wsID, pageID string) string {
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("NEVIS_PUBLIC_URL")), "/")
+	if base == "" {
+		base = "https://nevis.manaz.pro"
+	}
+	return base + "/?ws=" + wsID + "&page=" + pageID
 }
 
 func strArg(args map[string]any, key string) string {

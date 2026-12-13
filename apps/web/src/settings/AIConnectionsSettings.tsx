@@ -4,7 +4,8 @@ import { installMCPClient, isDesktop } from '../desktop'
 import { Button, Icon, PreferenceGroup, PreferenceRow } from '../ds'
 import { t } from '../i18n'
 
-const PRODUCTION_MCP_URL = 'https://nevis.manaz.pro/mcp'
+const DEFAULT_PUBLIC_ORIGIN = (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.replace(/\/+$/, '') || 'https://nevis.manaz.pro'
+const PRODUCTION_MCP_URL = `${DEFAULT_PUBLIC_ORIGIN}/mcp`
 
 export function AIConnectionsSettings() {
   const mcpUrl = isDesktop ? PRODUCTION_MCP_URL : `${window.location.origin}/mcp`

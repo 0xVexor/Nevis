@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import type { ChainedCommands } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -166,7 +165,7 @@ export function Toolbar({ editor, diagram }: { editor: Editor; diagram?: { from:
       act('Align table left', 'align-left', (c) => c.setTableAlign('left')),
       act('Center table', 'align-center', (c) => c.setTableAlign('center')),
       act('Align table right', 'align-right', (c) => c.setTableAlign('right')),
-      act('Full-width table', 'maximize', (c) => c.setTableAlign(null).setTableWidth(100)),
+      act('Full-width table', 'maximize', (c) => c.setTableAlign('').setTableWidth(100)),
       { kind: 'sep' },
       act('Delete table', 'trash', (c) => c.deleteTable(), { danger: true }),
     ]
