@@ -57,7 +57,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     let dead = false
     setState('loading'); setEditor(null)
     void ws.openDoc(id).then(h => {
-      if (dead) return
+      if (dead) { void ws.closeDoc(id); return }
       handle = h
       if (h.needsUpdate) { setState('needs-update'); return } // ADR-0003 §6: a newer schema is not edited by an older client
       ed = createWorkspaceEditor(ws, h.ydoc, host.current!, true, () => setVoiceOpen(true))

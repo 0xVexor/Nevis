@@ -25,6 +25,7 @@ export class SearchService {
   private pages: PageRow[] = []
   /** the index answers (false while the first build runs: callers fall back to titles) */
   ready = false
+  revision = 0
   /** pages indexed / pages to index during a build */
   progress = { done: 0, total: 0 }
   rebuilt = false
@@ -62,7 +63,7 @@ export class SearchService {
   /** The page list changed (titles, new pages, trash): anything not indexed under its current title is refreshed. */
   setPages(pages: PageRow[]) { this.pages = pages; this.schedule(300) }
   /** Documents whose body changed (a local edit, or ops that arrived). */
-  dirty(ids: string[]) { for (const id of ids) this.dirtyDocs.add(id); this.schedule(1000) }
+  dirty(ids: string[], immediate = false) { for (const id of ids) this.dirtyDocs.add(id); this.schedule(immediate ? 0 : 1000) }
 
   private schedule(ms: number) {
     if (this.timer) clearTimeout(this.timer)
@@ -108,6 +109,7 @@ export class SearchService {
 
   private finish(changed: boolean) {
     this.ready = true
+    if (changed) this.revision++
     this.progress = { done: 0, total: 0 }
     this.onChange()
     if (changed) { if (this.saveTimer) clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => void this.save(), 5000) }

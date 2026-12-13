@@ -195,6 +195,17 @@ struct Home: View {
                     showNewSheet = false
                     open(nil)
                 },
+                onTodoList: {
+                    showNewSheet = false
+                    Task {
+                        do {
+                            let id = try await library.createTodoList(persian: Persian.active)
+                            presentDocument(id: id, editing: true)
+                        } catch {
+                            library.problem = error.localizedDescription
+                        }
+                    }
+                },
                 onDailyNote: {
                     showNewSheet = false
                     Task {
@@ -214,7 +225,7 @@ struct Home: View {
             )
             .tint(prefs.accentColor)
             .preferredColorScheme(prefs.colorScheme)
-            .presentationDetents([.height(250)])
+            .presentationDetents([.height(312)])
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $actionPage) { page in

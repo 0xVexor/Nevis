@@ -59,8 +59,25 @@ export function meetingNotesTemplate(date: string): J {
     ],
   }
 }
-export function taskListTemplate(): J {
-  return { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [t('فهرست کارها')] }, { type: 'taskList', content: ['', '', ''].map(() => ({ type: 'taskItem', content: [p('')] })) }] }
+export interface TaskListLabels {
+  today: string
+  week: string
+  later: string
+}
+export function taskListTemplate(
+  labels: TaskListLabels = { today: 'امروز', week: 'این هفته', later: 'بعداً' },
+): J {
+  return {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2 }, content: [t(labels.today)] },
+      { type: 'taskList', content: [{ type: 'taskItem', content: [p('')] }, { type: 'taskItem', content: [p('')] }] },
+      { type: 'heading', attrs: { level: 2 }, content: [t(labels.week)] },
+      { type: 'taskList', content: [{ type: 'taskItem', content: [p('')] }, { type: 'taskItem', content: [p('')] }] },
+      { type: 'heading', attrs: { level: 2 }, content: [t(labels.later)] },
+      { type: 'taskList', content: [{ type: 'taskItem', content: [p('')] }] },
+    ],
+  }
 }
 export function dailyNoteTemplate(
   date: string,

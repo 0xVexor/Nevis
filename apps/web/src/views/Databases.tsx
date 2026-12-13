@@ -69,11 +69,37 @@ async function sceneOf(ws: Workspace, page: string, blockId: string): Promise<st
 
 export function Drawings({ ws }: { ws: Workspace }) {
   const all = useMemo<DrawingInfo[]>(() => {
-    const titles = new Map(ws.data.pages.map(p => [p.id, p.title]))
-    return ws.search.drawings().map(({ page, drawing }) => ({
-      key: `${page}:${drawing.blockId}`, pageId: page, title: titles.get(page) ?? '', updatedAt: ws.search.touchedAt(page), source: (ws.isBoard(page) ? 'board' : 'inline') as DrawingInfo['source'], preview: '', loadScene: () => sceneOf(ws, page, drawing.blockId),
-    })).sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+    const pagesById = new Map(ws.data.pages.map(p => [p.id, p]))
+    const items: DrawingInfo[] = []
+    const seenBoards = new Set<string>()
+    for (const { page, drawing } of ws.search.drawings()) {
+      const p = pagesById.get(page)
+      const board = ws.isBoard(page)
+      if (board) seenBoards.add(page)
+      items.push({
+        key: `${page}:${drawing.blockId}`,
+        pageId: page,
+        title: p?.title ?? '',
+        updatedAt: ws.search.touchedAt(page) || p?.createdAt || 0,
+        source: board ? 'board' : 'inline',
+        preview: '',
+        loadScene: () => sceneOf(ws, page, drawing.blockId),
+      })
+    }
+    for (const p of ws.data.pages) {
+      if (p.trashed || !ws.isBoard(p.id) || seenBoards.has(p.id)) continue
+      items.push({
+        key: `${p.id}:board`,
+        pageId: p.id,
+        title: p.title,
+        updatedAt: ws.search.touchedAt(p.id) || p.createdAt,
+        source: 'board',
+        preview: '',
+        loadScene: () => sceneOf(ws, p.id, ''),
+      })
+    }
+    return items.sort((a, b) => b.updatedAt - a.updatedAt)
+  }, [ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const open = (id: string) => go({ name: 'page', id })
   return (
     <div data-testid="drawings" style={{ display: 'contents' }}>

@@ -9,6 +9,7 @@ import {
   insertBlock,
   removeDocTask,
   setDocTaskChecked,
+  taskListTemplate,
 } from '@nevis/editor'
 import * as Y from 'yjs'
 import { t } from '../../web/src/i18n'
@@ -43,6 +44,23 @@ export async function hydrateDailyNoteDoc(
   }) as PMJson
   await writeDocWithPreview(rt, id, docJson)
   rt.written({ ents: [id], docs: [id] })
+  await refreshList()
+}
+
+export async function hydrateTodoListDoc(
+  rt: SyncRuntime,
+  id: string,
+  refreshList: () => Promise<unknown>,
+): Promise<void> {
+  await setPageMeta(rt.client, id, { icon: 'i:list' })
+  await setSetting(rt.client, 'list:' + id, true)
+  const docJson = taskListTemplate({
+    today: t('Today'),
+    week: t('This week'),
+    later: t('Later'),
+  }) as PMJson
+  await writeDocWithPreview(rt, id, docJson)
+  rt.written({ ents: [rt.ws, id], docs: [id] })
   await refreshList()
 }
 

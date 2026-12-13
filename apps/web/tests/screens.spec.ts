@@ -36,6 +36,9 @@ test('Tasks: a task typed into the inbox shows at once, can be ticked, and survi
   await page.getByTestId('nav-tasks').click()
   await page.getByTestId('new-list').click()
   await expect(page.getByTestId('title')).toBeVisible()
+  await expect(body(page)).toContainText('امروز')
+  await expect(body(page)).toContainText('این هفته')
+  await expect(body(page)).toContainText('بعداً')
   await page.getByTestId('nav-home').click()
   await expect(page.getByTestId('page-row')).toHaveCount(1)
 })
@@ -378,4 +381,69 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
       expect(await page.locator('.fx-t').evaluate(el => el.clientWidth)).toBeGreaterThan(100)
     }
   }
+})
+
+test('templates hide all-blocks sample, board saves thumbnail on quick exit, dark-mode print stays readable, and public share renders blocks', async ({ page }) => {
+  await signUpAndOpen(page)
+
+  // 1. Templates gallery: no all-blocks sample, starter previews render board/db sketches.
+  await page.getByTestId('nav-templates').click()
+  await expect(page.getByTestId('template-all-blocks')).toHaveCount(0)
+  await page.getByTestId('template-drawing').click()
+  await expect(page.locator('.tpl-board')).toBeVisible()
+  await page.getByTestId('template-database').click()
+  await expect(page.locator('.tpl-db')).toBeVisible()
+
+  // 2. Board drawing saves & previews SVG thumbnail cleanly when leaving immediately.
+  await page.getByTestId('nav-drawings').click()
+  await page.getByRole('button', { name: 'بوم جدید' }).first().click()
+  await expect(page.locator('.excalidraw')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('board-title').fill('تخته تستی')
+  await page.locator('.ds-canvas-tools button', { hasText: '8' }).click()
+  await page.getByTestId('board-back').click()
+  await expect(page.getByTestId('drawings')).toContainText('تخته تستی', { timeout: 30_000 })
+  await expect(page.locator('.dr-pic svg').first()).toBeVisible({ timeout: 30_000 })
+
+  // 3. Dark-mode print CSS keeps readable dark ink and callout icons; public share works end-to-end.
+  await page.evaluate(() => localStorage.setItem('nevis.device', JSON.stringify({ theme: 'dark', lang: 'fa' })))
+  await page.reload()
+  await reopenWorkspace(page)
+  await createNew(page, 'new-all-blocks')
+  await expect(body(page).locator('.callout')).toBeVisible({ timeout: 30_000 })
+
+  await page.emulateMedia({ media: 'print' })
+  const printStyle = await page.evaluate(() => {
+    const tiptap = document.querySelector('.tiptap')!
+    const ic = document.querySelector('.callout-ic')!
+    return {
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      color: getComputedStyle(tiptap).color,
+      iconDisplay: getComputedStyle(ic).display,
+    }
+  })
+  expect(printStyle.scheme).toContain('light')
+  expect(printStyle.color).toBe('rgb(34, 41, 35)')
+  expect(printStyle.iconDisplay).not.toBe('none')
+  await page.emulateMedia({ media: 'screen' })
+
+  await expect.poll(async () => page.evaluate(async () => {
+    const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+    return st.outbox === 0 && st.unsaved === 0
+  }), { timeout: 30_000 }).toBe(true)
+
+  await page.getByRole('button', { name: 'خروجی' }).click()
+  await page.getByTestId('share-public-link').click()
+  await page.locator('.ds-modal input[type="password"]').fill('pass99')
+  await page.getByRole('button', { name: 'انتشار و کپی لینک' }).click()
+  const urlInput = page.locator('.ds-modal input[readonly]')
+  await expect(urlInput).toHaveValue(/#\/share\//, { timeout: 15_000 })
+  const shareUrl = await urlInput.inputValue()
+  await page.goto(shareUrl)
+  await expect(page.locator('.pg-lock-gate input[type="password"]')).toBeVisible({ timeout: 15_000 })
+  await page.locator('.pg-lock-gate input[type="password"]').fill('pass99')
+  await page.locator('.pg-lock-gate button[type="submit"]').click()
+  await expect(page.locator('.public-share-page .pg-title')).toHaveText('همهٔ بلوک‌ها', { timeout: 15_000 })
+  await expect(page.locator('.public-share-page .callout')).toBeVisible()
+  await expect(page.locator('.public-share-page .toggle')).toBeVisible()
+  await expect(page.locator('.public-share-page .katex').first()).toBeVisible()
 })

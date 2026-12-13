@@ -1,33 +1,206 @@
-/* Print the document in normal page flow, independent of the app's scrolling shell. */
-@page { size: A4; margin: 20mm 18mm; }
+/* Print / Export PDF: crisp light-paper typography regardless of active UI theme or platform. */
+@page { size: A4; margin: 18mm 18mm; }
 @media print {
   :root:root:root {
-    color-scheme: light;
-    --ds-bg: #fff; --ds-side: #fff; --ds-raised: #fff; --app-bg-image: none;
-    --pre-bg: #f6f6f6; --code-bg: #eee; --code-text: #80251e;
+    color-scheme: light !important;
+    --ds-bg: #ffffff;
+    --ds-side: #ffffff;
+    --ds-raised: #ffffff;
+    --ds-sunk: #f4f6f4;
+    --ds-text: #222923;
+    --ds-text-2: #525d56;
+    --ds-text-3: #6a756d;
+    --ds-line: #dce1dc;
+    --ds-line-strong: #c4ccc4;
+    --ds-accent: #087f74;
+    --ds-accent-ink: #ffffff;
+    --ds-accent-soft: #eef7f5;
+    --ds-accent-line: #b4dcd6;
+    --ds-warn: #c77d0a;
+    --ds-bad: #cf3b3b;
+    --editor-color: #222923;
+    --appearance-callout: #eef7f5;
+    --appearance-code-ink: #222923;
+    --app-bg-image: none;
+    --pre-bg: #f6f7f5;
+    --code-bg: #eff1ef;
+    --code-text: #9d2365;
+    --hl-kw: #cf222e;
+    --hl-str: #0a3069;
+    --hl-num: #0550ae;
+    --hl-com: #6e7781;
+    --hl-fn: #8250df;
+    --hl-type: #953800;
+    --hl-tag: #116329;
+    --hl-meta: #8250df;
+    --hl-punc: #6e7781;
   }
-  :root:root:root, :root:root:root > body, :root:root:root #root { height: auto; min-height: 0; background: #fff; background-image: none; }
-  :root:root:root :is(.side, .context-panel, .context-backdrop, .ds-window-bar, .topbar, .page-drawer, .ds-toolbar, .slash-menu, .ds-toast, .ds-pop, .ds-scrim, .ds-modal-layer, .cover, .code-bar, .toggle-btn, .callout-ic, .toolbar, .img-bar, .img-handle, .mermaid-bar, .drawing-actions, .lightbox, .ds-grip, .section-drag-surface, .layout-snap-hover-outline, .table-col-guide, .column-resize-handle, .pg-add, .pg-props, .pg-title, .hscroll-rail) { display: none; }
-  :root:root:root :is(.desktop-frame, .desktop-content, .app, .main, .scroller, .page-cols) { display: block; height: auto; min-height: 0; max-height: none; block-size: auto; overflow: visible; position: static; width: auto; max-width: none; margin: 0; padding: 0; box-shadow: none; border: 0; border-radius: 0; background: #fff; animation: none; }
-  :root:root:root .page-cols .page { width: auto; max-width: none; padding: 0; margin: 0; }
-  :root:root:root :is(.pg-head, .page-cols.has-cover .pg-head:has(.pg-icon)) { padding: 0; margin: 0 0 8mm; }
-  :root:root:root .pg-title-row { align-items: baseline; }
-  :root:root:root .pg-print-title { display: block; flex: 1; min-width: 0; margin: 0; color: #222923; font-size: 26pt; line-height: 1.25; overflow-wrap: anywhere; }
-  :root:root:root .page-cols.has-cover .pg-icon { position: static; width: 40px; height: 40px; border: 0; background: none; outline: 0; }
+  :root:root:root, :root:root:root > body, :root:root:root #root, :root:root:root .public-share-shell {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #222923 !important;
+  }
+  :root:root:root :is(.side, .context-panel, .context-backdrop, .ds-window-bar, .topbar, .page-drawer, .ds-toolbar, .slash-menu, .ds-toast, .ds-pop, .ds-scrim, .ds-modal-layer, .cover, .code-bar button, .code-copy, .toggle-btn, .toolbar, .img-bar, .img-handle, .mermaid-bar, .drawing-actions, .lightbox, .ds-grip, .section-drag-surface, .layout-snap-hover-outline, .table-col-guide, .column-resize-handle, .pg-add, .pg-props, .pg-title, .hscroll-rail, .mobile-page-header, .mobile-block-wrap, .voice-bar, .board-head, .pg-find, .share-actions, .pg-lock-gate) {
+    display: none !important;
+  }
+  :root:root:root .public-share-header {
+    display: flex !important;
+    margin-bottom: 10mm !important;
+    padding-bottom: 4mm !important;
+    border-bottom: 1px solid #dce1dc !important;
+  }
+  :root:root:root .public-share-page .pg-title {
+    display: block !important;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: #222923;
+    font-size: 24pt;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  :root:root:root :is(.desktop-frame, .desktop-content, .app, .main, .scroller, .page-cols) {
+    display: block;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    block-size: auto;
+    overflow: visible;
+    position: static;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    animation: none;
+  }
+  :root:root:root :is(.page-cols .page, .public-share-page) {
+    width: auto;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+    color: #222923;
+  }
+  :root:root:root :is(.pg-head, .page-cols.has-cover .pg-head:has(.pg-icon)) {
+    padding: 0;
+    margin: 0 0 8mm;
+  }
+  :root:root:root .pg-title-row { align-items: center; gap: 10px; }
+  :root:root:root .pg-print-title {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: #222923;
+    font-size: 24pt;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  :root:root:root .pg-icon {
+    position: static;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    background: #eef7f5;
+    color: #087f74;
+    outline: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   :root:root:root .tiptap :is(p, h1).is-empty::before { content: none; }
-  :root:root:root .tiptap { min-height: 0; color: #222923; caret-color: transparent; font-size: 11pt; line-height: 1.75; overflow-wrap: anywhere; }
+  :root:root:root .tiptap {
+    min-height: 0;
+    color: #222923;
+    caret-color: transparent;
+    font-size: 11pt;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+  }
+  :root:root:root .tiptap h1 { font-size: 20pt; color: #222923; }
+  :root:root:root .tiptap h2 { font-size: 15.5pt; color: #222923; }
+  :root:root:root .tiptap h3 { font-size: 12.5pt; color: #222923; }
+  :root:root:root .tiptap :is(h1::after, h2::before, mark) {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .tiptap blockquote {
+    border-inline-start: 3px solid #087f74;
+    color: #46514a;
+    padding-block: 4px;
+    background: #f9fbfa;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .callout {
+    background: #eef7f5;
+    border: 1px solid #b4dcd6;
+    color: #222923;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .callout-ic {
+    display: grid !important;
+    color: #087f74;
+  }
+  :root:root:root .toggle {
+    border: 1px solid #dce1dc;
+    background: #ffffff;
+    padding: 6px 12px;
+  }
+  :root:root:root .toggle:not(.open) .toggle-body > :not(:first-child) { display: block; }
   :root:root:root :is(.tiptap .tableWrapper, .mermaid-block, .code-wrap, .hscroll-viewport) { overflow: visible; max-width: 100%; }
   :root:root:root .hscroll-content { inline-size: auto; }
-  :root:root:root .tiptap table { width: 100%; table-layout: fixed; box-shadow: none; }
+  :root:root:root .tiptap .tableWrapper { border: 1px solid #c4ccc4; box-shadow: none; }
+  :root:root:root .tiptap table { width: 100%; table-layout: fixed; box-shadow: none; background: #ffffff; }
+  :root:root:root .tiptap thead { display: table-header-group; }
+  :root:root:root .tiptap th {
+    background: #eef1ee;
+    color: #222923;
+    border-color: #c4ccc4;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .tiptap td { border-color: #dce1dc; color: #222923; }
   :root:root:root .tiptap :is(td, th) { overflow-wrap: anywhere; }
-  :root:root:root .mermaid-view svg { max-width: 100%; height: auto; }
-  :root:root:root :is(.tiptap pre, .tiptap pre code) { white-space: pre-wrap; word-break: break-word; overflow: visible; }
-  :root:root:root :is(.tiptap tr, .callout, .math-block, .tiptap img) { break-inside: avoid; }
+  :root:root:root .tiptap ul[data-type='taskList'] li > label input,
+  :root:root:root .ds-check {
+    border-color: #6a756d;
+    background-color: #ffffff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .tiptap ul[data-type='taskList'] li[data-checked='true'] > label input,
+  :root:root:root .ds-check[data-checked='true'] {
+    background-color: #087f74;
+    border-color: #087f74;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .code-wrap {
+    margin: 8px 0;
+    background: #f6f7f5;
+    border: 1px solid #d5dbd5;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  :root:root:root .code-wrap::before { height: 28px; background: #edf0ed; border-color: #d5dbd5; }
+  :root:root:root .code-bar { display: flex !important; padding: 4px 12px; min-height: 28px; }
+  :root:root:root .code-bar .code-lang { display: inline-block; color: #525d56; font-size: 9pt; font-weight: 600; }
+  :root:root:root .code-wrap pre { padding: 36px 14px 12px; color: #222923; font-size: 9.5pt; }
+  :root:root:root :is(.tiptap pre, .tiptap pre code) { white-space: pre-wrap; word-break: break-word; overflow: visible; color: #222923; }
+  :root:root:root .tiptap code { background: #eff1ef; border-color: #dce1dc; color: #7e2253; }
+  :root:root:root .math-block { border-color: #dce1dc; color: #222923; }
+  :root:root:root :is(.mermaid-view svg, .drawing-view svg, .drawing-svg svg) { max-width: 100%; height: auto; }
+  :root:root:root :is(.tiptap tr, .callout, .math-block, .tiptap img, .code-wrap, .mermaid-block, .drawing-block) { break-inside: avoid; }
   :root:root:root :is(.tiptap h1, .tiptap h2, .tiptap h3) { break-after: avoid; }
-  :root:root:root .toggle:not(.open) .toggle-body > :not(:first-child) { display: block; }
-  :root:root:root .code-wrap { margin: 6px 0; }
-  :root:root:root .code-wrap pre { padding-top: 12px; }
   :root:root:root :is(.layout-columns, .layout-export) { display: block; }
   :root:root:root .layout-column { min-height: 0; }
-  :root:root:root a { color: inherit; }
+  :root:root:root a { color: #087f74; text-decoration: underline; }
 }

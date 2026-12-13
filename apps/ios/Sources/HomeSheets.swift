@@ -178,6 +178,7 @@ struct TrashScreen: View {
 struct NewActionSheet: View {
     @EnvironmentObject private var prefs: AppPreferences
     let onNewPage: () -> Void
+    let onTodoList: () -> Void
     let onDailyNote: () -> Void
     let onVoiceNote: () -> Void
 
@@ -185,6 +186,8 @@ struct NewActionSheet: View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
                 row(phrase("New page", "صفحهٔ جدید"), subtitle: phrase("Blank document", "سند خالی"), icon: "doc.text", action: onNewPage)
+                Divider().padding(.leading, 56)
+                row(phrase("To-do list", "فهرست کارها"), subtitle: phrase("Today · This week · Later", "امروز · این هفته · بعداً"), icon: "checklist", action: onTodoList)
                 Divider().padding(.leading, 56)
                 row(phrase("Today's note", "یادداشت امروز"), subtitle: phrase("Daily journal & plan", "برنامه و یادداشت روزانه"), icon: "calendar", action: onDailyNote)
                 Divider().padding(.leading, 56)

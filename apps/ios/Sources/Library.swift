@@ -456,6 +456,14 @@ final class Library: ObservableObject {
         return pageId
     }
 
+    func createTodoList(persian: Bool) async throws -> String {
+        let title = persian ? "فهرست تازه" : "New list"
+        let pageId = try await workspace.call("createTodoList", ["parent": "", "title": title] as [String: Any], as: String.self)
+        try await refresh()
+        await syncInBackground()
+        return pageId
+    }
+
     // MARK: - Page Lock (Face ID / Touch ID)
     private static let lockedKey = "nevis.lockedPages"
     @Published private(set) var unlockedInSession: Set<String> = []

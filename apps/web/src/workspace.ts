@@ -1,6 +1,6 @@
 // The notes app's state for one workspace in one tab: the page tree, the open documents, and the actions on them.
 // All writes go through the core client (one committed transaction each); this class only decides WHAT to write.
-import { appendDocTask, normalizeFa, removeDocTask, setDocTaskChecked } from '@nevis/editor'
+import { appendDocTask, normalizeFa, removeDocTask, setDocTaskChecked, taskListTemplate } from '@nevis/editor'
 import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
 import { exportBundle, importBundle, mdFileName, toMarkdown, type ImportResult } from '@nevis/bundle'
 import * as Y from 'yjs'
@@ -43,6 +43,7 @@ export class Workspace {
   private readonly handles = new Map<string, DocHandle>()
   private readonly opening = new Map<string, Promise<DocHandle>>()
   private readonly closing = new Map<string, Promise<void>>()
+  private readonly docRefs = new Map<string, number>()
   /** documents whose last edit was too large to save: read-only until reopened from the store (what came after it was never saved) */
   readonly diverged = new Set<string>()
   /** a short message for the person (from the editor: an image placeholder, a drawing that was too large) */
@@ -334,8 +335,11 @@ export class Workspace {
   /** A to-do list: a page the settings mark as a list (one register per list, so two devices never overwrite each other). */
   isTodoList(id: string): boolean { return this.data.settings[`list:${id}`] === true }
   async newTodoList(title: string): Promise<string> {
-    const id = await this.newPage('', title)
+    const content = taskListTemplate({ today: t('Today'), week: t('This week'), later: t('Later') })
+    const id = await this.newTemplatePage(title, content)
+    await setPageMeta(this.rt.client, id, { icon: 'i:list' })
     await this.mutate([this.ws], c => setSetting(c, `list:${id}`, true))
+    await this.wrote(id)
     return id
   }
   /** Adds a checklist item at the end of a page: into its last checklist, or a new one. One Yjs transaction. */
@@ -359,9 +363,8 @@ export class Workspace {
     await this.flushTitle(id)
     const src = this.data.pages.find(p => p.id === id); if (!src) return
     if (src.type === 'database') throw new Error('Database duplication requires its structured data')
-    const alreadyOpen = this.handles.has(id)
     const h = await this.openDoc(id); let json: PMJson
-    try { json = project(h.ydoc) } finally { if (!alreadyOpen) await this.closeDoc(id) }
+    try { json = project(h.ydoc) } finally { await this.closeDoc(id) }
     const siblings = this.children(parent)
     await createPage(this.rt.client, { parent, title: src.title, before: siblings.at(-1)?.page.sortKey ?? null }, newId)
     await this.setMeta(newId, { icon: src.icon ?? '', cover: src.cover || null, status: src.status ?? '' })
@@ -391,6 +394,7 @@ export class Workspace {
 
   // ---- documents ----
   async openDoc(id: string): Promise<DocHandle> {
+    this.docRefs.set(id, (this.docRefs.get(id) ?? 0) + 1)
     // A fast page switch may return while the previous handle is still flushing. Read only after it finishes.
     await this.closing.get(id)
     const have = this.handles.get(id)
@@ -399,6 +403,11 @@ export class Workspace {
     if (!pending) {
       pending = DocHandle.open({ client: this.rt.client, doc: id, onLocalWrite: d => { this.rt.written({ docs: [d] }); this.search.dirty([d]); this.scheduleVersion(d); this.mirror?.touch([d]) }, onError: e => this.fail(e), onTooLarge: () => { this.diverged.add(id); this.emit() } })
         .then(h => { this.handles.set(id, h); return h })
+        .catch(e => {
+          const left = Math.max(0, (this.docRefs.get(id) ?? 1) - 1)
+          if (left > 0) this.docRefs.set(id, left); else this.docRefs.delete(id)
+          throw e
+        })
         .finally(() => this.opening.delete(id))
       this.opening.set(id, pending)
     }
@@ -448,13 +457,22 @@ export class Workspace {
   /** A new count for the editor's `key`, so that it is rebuilt from what the store holds. */
   reopenCount(id: string): number { return this.reopens.get(id) ?? 0 }
   async reopenDoc(id: string) {
-    await this.closeDoc(id)
+    await this.closeDoc(id, true)
     this.diverged.delete(id)
     this.reopens.set(id, this.reopenCount(id) + 1)
     this.rt.lastError = ''
     this.emit()
   }
-  async closeDoc(id: string) {
+  async closeDoc(id: string, force = false) {
+    if (!force) {
+      const next = Math.max(0, (this.docRefs.get(id) ?? 1) - 1)
+      if (next > 0) {
+        this.docRefs.set(id, next)
+        await (this.handles.get(id) ?? (await this.opening.get(id)))?.flush()
+        return
+      }
+    }
+    this.docRefs.delete(id)
     const pending = this.closing.get(id)
     if (pending) return pending
     const closing = (async () => {
@@ -494,6 +512,6 @@ export class Workspace {
     this.search.stop()
     this.mirror?.stop()
     this.rt.stop()
-    for (const id of [...this.handles.keys()]) await this.closeDoc(id)
+    for (const id of [...this.handles.keys()]) await this.closeDoc(id, true)
   }
 }

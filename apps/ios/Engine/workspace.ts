@@ -12,6 +12,7 @@ import { closeMetaSheet, createMetaSheetController } from './metaSheet'
 import {
   cloneTreeSubtree,
   hydrateDailyNoteDoc,
+  hydrateTodoListDoc,
   importLegacyDraft,
   insertDataUrlMedia,
   mutateCardRate,
@@ -495,6 +496,14 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       const titleText = d.title ? String(d.title) : ''
       const id = await createPage(runtime.client, { parent: d.parent ? String(d.parent) : '', title: titleText })
       await hydrateDailyNoteDoc(runtime, id, titleText, list)
+      return id
+    }
+    case 'createTodoList': {
+      assertWritable(runtime)
+      const d = (typeof data === 'object' && data ? data : {}) as { parent?: string; title?: string }
+      const titleText = d.title ? String(d.title) : t('New list')
+      const id = await createPage(runtime.client, { parent: d.parent ? String(d.parent) : '', title: titleText })
+      await hydrateTodoListDoc(runtime, id, list)
       return id
     }
     case 'ensureDailyTemplate': {

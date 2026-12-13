@@ -20,6 +20,7 @@ struct DocumentScreen: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showVoiceRecorder = false
     @State private var sheetBottomColor: Color? = nil
+    @State private var exportingPDF = false
 
     var body: some View {
         GeometryReader { geo in
@@ -39,8 +40,40 @@ struct DocumentScreen: View {
                     if editable && !editing && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
                         VStack {
                             Spacer()
-                            HStack {
+                            HStack(spacing: 10) {
                                 Spacer()
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    Task { await exportPDF() }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        if exportingPDF {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                        } else {
+                                            Image(systemName: "arrow.down.doc")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(prefs.accentColor)
+                                        }
+                                        Text(phrase("PDF", "PDF"))
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                    }
+                                    .padding(.horizontal, 13)
+                                    .frame(height: 40)
+                                    .background(
+                                        Paper.card,
+                                        in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
+                                            .strokeBorder(Paper.border, lineWidth: 0.8)
+                                    )
+                                    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(exportingPDF)
+
                                 Button {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     Task {
@@ -66,7 +99,7 @@ struct DocumentScreen: View {
                                     }
                                     .padding(.leading, 7)
                                     .padding(.trailing, 13)
-                                    .padding(.vertical, 7)
+                                    .frame(height: 40)
                                     .background(
                                         Paper.card,
                                         in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
@@ -213,6 +246,55 @@ struct DocumentScreen: View {
     }
 
     private func action(_ name: String) async throws -> Bool { try await library.workspace.call(name, "", as: Bool.self) }
+
+    @MainActor
+    private func exportPDF() async {
+        guard !exportingPDF else { return }
+        exportingPDF = true
+        defer { exportingPDF = false }
+
+        let titleRaw = (try? await library.workspace.web.evaluateJavaScript("document.getElementById('title')?.textContent?.trim() || ''") as? String) ?? ""
+        let safeTitle = titleRaw
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = (safeTitle.isEmpty ? "nevis-page" : String(safeTitle.prefix(48))) + ".pdf"
+
+        let formatter = library.workspace.web.viewPrintFormatter()
+        let renderer = UIPrintPageRenderer()
+        renderer.addPrintFormatter(formatter, startingAtPageAt: 0)
+        let a4 = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
+        let printable = a4.insetBy(dx: 36, dy: 42)
+        renderer.setValue(NSValue(cgRect: a4), forKey: "paperRect")
+        renderer.setValue(NSValue(cgRect: printable), forKey: "printableRect")
+
+        let data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, a4, nil)
+        renderer.prepare(forDrawingPages: NSRange(location: 0, length: renderer.numberOfPages))
+        for i in 0..<renderer.numberOfPages {
+            UIGraphicsBeginPDFPage()
+            renderer.drawPage(at: i, in: UIGraphicsGetPDFContextBounds())
+        }
+        UIGraphicsEndPDFContext()
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        do {
+            try data.write(to: url, options: .atomic)
+            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+               let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene.windows.first?.rootViewController {
+                var presenter: UIViewController = root
+                while let next = presenter.presentedViewController { presenter = next }
+                let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                if let pop = vc.popoverPresentationController {
+                    pop.sourceView = presenter.view
+                    pop.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 60, width: 1, height: 1)
+                }
+                presenter.present(vc, animated: true)
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
     private func leave(targetX: CGFloat) {
         guard !busy else { return }
         busy = true
