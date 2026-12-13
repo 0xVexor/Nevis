@@ -275,7 +275,9 @@ function bindHostInteractions(host: HTMLElement): void {
     const view = page.editor.view
     const lastBlockEl = view.dom.lastElementChild
     const tappedBelowLast = !onTitle && !!lastBlockEl && clientY > lastBlockEl.getBoundingClientRect().bottom + 4
-    const coords = onTitle || tappedBelowLast ? null : view.posAtCoords({ left: clientX, top: clientY })
+    const viewRect = view.dom.getBoundingClientRect()
+    const clampedX = Math.max(viewRect.left + 8, Math.min(viewRect.right - 8, clientX))
+    const coords = onTitle || tappedBelowLast ? null : view.posAtCoords({ left: clampedX, top: clientY })
 
     page.editing = true
     page.editor.setEditable(true)
@@ -313,8 +315,17 @@ function bindHostInteractions(host: HTMLElement): void {
     })
   }
 
+  const isTappedBelowLast = (clientY: number) => {
+    const lastBlockEl = page?.editor?.view.dom.lastElementChild
+    return !!lastBlockEl && clientY > lastBlockEl.getBoundingClientRect().bottom + 4
+  }
+
   mainHost.addEventListener('mousedown', e => {
-    if (isInteractiveControl(e.target) || (page?.editing && !locked() && (e.target === mainHost || e.target === host))) {
+    if (isInteractiveControl(e.target)) {
+      e.preventDefault()
+      return
+    }
+    if (page?.editing && !locked() && page.editor && (e.target === mainHost || e.target === host) && isTappedBelowLast(e.clientY)) {
       e.preventDefault()
     }
   }, true)
@@ -330,12 +341,23 @@ function bindHostInteractions(host: HTMLElement): void {
     }
     if (page?.editing && !locked() && page.editor && e.target instanceof Element) {
       if (!e.target.closest('.dock, .picker, #pg-actions, #cover, #status, #title, .ds-modal-layer') && !isInteractiveControl(e.target)) {
-        const lastBlockEl = page.editor.view.dom.lastElementChild
-        if (e.target === mainHost || e.target === host || (lastBlockEl && e.clientY > lastBlockEl.getBoundingClientRect().bottom + 4)) {
+        if (isTappedBelowLast(e.clientY)) {
           ensureTrailingLine(page)
           const endPos = Math.max(1, page.editor.state.doc.content.size - 1)
-          page.editor.chain().focus().setTextSelection(endPos).run()
+          page.editor.commands.setTextSelection(endPos)
+          ;(page.editor.view.dom as HTMLElement).focus({ preventScroll: true })
           return
+        }
+        if (e.target === mainHost || e.target === host) {
+          const view = page.editor.view
+          const r = view.dom.getBoundingClientRect()
+          const clampedX = Math.max(r.left + 8, Math.min(r.right - 8, e.clientX))
+          const hit = view.posAtCoords({ left: clampedX, top: e.clientY })
+          if (hit && typeof hit.pos === 'number') {
+            page.editor.commands.setTextSelection(hit.pos)
+            ;(view.dom as HTMLElement).focus({ preventScroll: true })
+            return
+          }
         }
       }
     }
