@@ -1,4 +1,154 @@
 import SwiftUI
+import UIKit
+
+struct HorizontalTabPager: UIViewControllerRepresentable {
+    @Binding var selection: Int
+    let isRTL: Bool
+    let reduceMotion: Bool
+    let pages: [AnyView]
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> PagerController {
+        let vc = PagerController(pages: pages, initialSelection: selection, isRTL: isRTL)
+        vc.scrollView.delegate = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ vc: PagerController, context: Context) {
+        context.coordinator.parent = self
+        vc.update(pages: pages, selection: selection, isRTL: isRTL, animated: !reduceMotion)
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var parent: HorizontalTabPager
+
+        init(parent: HorizontalTabPager) {
+            self.parent = parent
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            syncSelection(from: scrollView)
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate {
+                syncSelection(from: scrollView)
+            }
+        }
+
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+            syncSelection(from: scrollView)
+        }
+
+        private func syncSelection(from scrollView: UIScrollView) {
+            let w = scrollView.bounds.width
+            guard w > 0, !parent.pages.isEmpty else { return }
+            let slot = max(0, min(parent.pages.count - 1, Int(round(scrollView.contentOffset.x / w))))
+            let nextTab = parent.isRTL ? (parent.pages.count - 1 - slot) : slot
+            if parent.selection != nextTab {
+                DispatchQueue.main.async {
+                    self.parent.selection = nextTab
+                }
+            }
+        }
+    }
+
+    final class PagerController: UIViewController {
+        let scrollView = UIScrollView()
+        private var hosts: [UIHostingController<AnyView>] = []
+        private var currentSelection: Int
+        private var currentIsRTL: Bool
+        private var lastSize: CGSize = .zero
+
+        init(pages: [AnyView], initialSelection: Int, isRTL: Bool) {
+            self.currentSelection = initialSelection
+            self.currentIsRTL = isRTL
+            super.init(nibName: nil, bundle: nil)
+            self.hosts = pages.map { view in
+                let hc = UIHostingController(rootView: view)
+                hc.view.backgroundColor = .clear
+                if #available(iOS 16.4, *) {
+                    hc.safeAreaRegions = [.keyboard]
+                }
+                return hc
+            }
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            scrollView.backgroundColor = .clear
+            scrollView.isPagingEnabled = true
+            scrollView.showsHorizontalScrollIndicator = false
+            scrollView.showsVerticalScrollIndicator = false
+            scrollView.bounces = true
+            scrollView.alwaysBounceHorizontal = true
+            scrollView.alwaysBounceVertical = false
+            scrollView.isDirectionalLockEnabled = true
+            scrollView.contentInsetAdjustmentBehavior = .never
+            scrollView.keyboardDismissMode = .interactive
+            scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            scrollView.frame = view.bounds
+            view.addSubview(scrollView)
+
+            for hc in hosts {
+                addChild(hc)
+                scrollView.addSubview(hc.view)
+                hc.didMove(toParent: self)
+            }
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            let size = scrollView.bounds.size
+            guard size.width > 0, size.height > 0, !hosts.isEmpty else { return }
+            let count = hosts.count
+            scrollView.contentSize = CGSize(width: size.width * CGFloat(count), height: size.height)
+            for (index, hc) in hosts.enumerated() {
+                let slot = currentIsRTL ? (count - 1 - index) : index
+                let target = CGRect(x: CGFloat(slot) * size.width, y: 0, width: size.width, height: size.height)
+                if hc.view.frame != target {
+                    hc.view.frame = target
+                }
+            }
+            if size != lastSize {
+                lastSize = size
+                let slot = currentIsRTL ? (count - 1 - currentSelection) : currentSelection
+                let clamped = max(0, min(count - 1, slot))
+                scrollView.setContentOffset(CGPoint(x: CGFloat(clamped) * size.width, y: 0), animated: false)
+            }
+        }
+
+        func update(pages: [AnyView], selection: Int, isRTL: Bool, animated: Bool) {
+            if pages.count == hosts.count {
+                for (hc, view) in zip(hosts, pages) {
+                    hc.rootView = view
+                }
+            }
+            let rtlChanged = currentIsRTL != isRTL
+            currentIsRTL = isRTL
+            currentSelection = selection
+
+            if rtlChanged {
+                view.setNeedsLayout()
+            }
+
+            let w = scrollView.bounds.width
+            guard w > 0, !hosts.isEmpty else { return }
+            let slot = max(0, min(hosts.count - 1, isRTL ? (hosts.count - 1 - selection) : selection))
+            let targetX = CGFloat(slot) * w
+            if !scrollView.isDragging && !scrollView.isTracking && !scrollView.isDecelerating && abs(scrollView.contentOffset.x - targetX) > 1 {
+                scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: animated)
+            }
+        }
+    }
+}
 
 struct WidgetCardSheet: Identifiable {
     let id = UUID()

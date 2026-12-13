@@ -65,8 +65,6 @@ struct Home: View {
 
                 VStack(spacing: 0) {
                     homeTopBar
-                        .background(Paper.backdrop.opacity(0.94).ignoresSafeArea(edges: .top))
-                        .zIndex(2)
                     Group {
                         if !library.ready {
                             if !library.startFailed {
@@ -90,26 +88,34 @@ struct Home: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         } else {
-                            TabView(selection: $tab) {
-                                home.tag(0)
-                                HomePagesTab(
-                                    search: $search,
-                                    showTrash: $showTrash,
-                                    actionPage: $actionPage,
-                                    onOpen: { open($0) }
-                                )
-                                .tag(1)
-                                FilesScreen { id, editing in
-                                    presentDocument(id: id, editing: editing)
-                                }
-                                .tag(2)
-                            }
-                            .tabViewStyle(.page(indexDisplayMode: .never))
-                            .clipped()
+                            HorizontalTabPager(
+                                selection: $tab,
+                                isRTL: Persian.active,
+                                reduceMotion: prefs.reduceMotion,
+                                pages: [
+                                    tabPage(home),
+                                    tabPage(HomePagesTab(
+                                        search: $search,
+                                        showTrash: $showTrash,
+                                        actionPage: $actionPage,
+                                        onOpen: { open($0) }
+                                    )),
+                                    tabPage(FilesScreen { id, editing in
+                                        presentDocument(id: id, editing: editing)
+                                    }),
+                                ]
+                            )
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
+                    .mask(
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 8)
+                            Color.black
+                        }
+                    )
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
             }
@@ -507,7 +513,6 @@ struct Home: View {
                         }
                     }
                 }
-                .padding(.top, 6)
 
                 Button { open(latest) } label: {
                     ZStack(alignment: .topTrailing) {
@@ -727,9 +732,23 @@ struct Home: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .padding(.top, 10)
             .padding(.bottom, 116)
         }
+    }
+
+    private func tabPage<V: View>(_ content: V) -> AnyView {
+        AnyView(
+            content
+                .environmentObject(library)
+                .environmentObject(prefs)
+                .environment(\.layoutDirection, Persian.active ? .rightToLeft : .leftToRight)
+                .environment(\.locale, Persian.active ? Locale(identifier: "fa_IR") : .current)
+                .environment(\.font, prefs.appFont)
+                .scrollIndicators(.hidden)
+                .preferredColorScheme(prefs.colorScheme)
+                .tint(prefs.accentColor)
+        )
     }
 
     private func pageActionItems(_ page: PageSummary) -> [DSActionItem] {
