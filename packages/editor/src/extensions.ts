@@ -12,6 +12,7 @@ import { FileBlock } from './blocks/file'
 import { Image, PageLink } from './blocks/media'
 import { MathBlock, MathInline, Mermaid } from './blocks/rendered'
 import { AttachFiles } from './attach'
+import { CaretPlacementFix } from './caret'
 import { NevisCommands } from './commands'
 import { HeadingDir } from './direction'
 import { FindInPage } from './find'
@@ -28,20 +29,22 @@ const TrailingTapParagraph = Extension.create({
     return [
       new Plugin({
         props: {
-          handleClick(view, _pos, event) {
-            if (!editor.isEditable) return false
-            const lastEl = view.dom.lastElementChild
-            if (!lastEl || event.clientY <= lastEl.getBoundingClientRect().bottom + 4) return false
-            const { doc, schema } = view.state
-            const last = doc.lastChild
-            if (last && last.type.name === 'paragraph' && last.content.size === 0) return false
-            const para = schema.nodes.paragraph
-            if (!para) return false
-            const endPos = doc.content.size
-            const tr = view.state.tr.insert(endPos, para.create())
-            tr.setSelection(TextSelection.create(tr.doc, endPos + 1))
-            view.dispatch(tr)
-            return true
+          handleDOMEvents: {
+            click(view, event) {
+              if (!editor.isEditable) return false
+              const lastEl = view.dom.lastElementChild
+              if (!lastEl || event.clientY <= lastEl.getBoundingClientRect().bottom + 4) return false
+              const { doc, schema } = view.state
+              const last = doc.lastChild
+              if (last && last.type.name === 'paragraph' && last.content.size === 0) return false
+              const para = schema.nodes.paragraph
+              if (!para) return false
+              const endPos = doc.content.size
+              const tr = view.state.tr.insert(endPos, para.create())
+              tr.setSelection(TextSelection.create(tr.doc, endPos + 1))
+              view.dispatch(tr)
+              return true
+            },
           },
         },
       }),
@@ -60,7 +63,7 @@ export function editorExtensions(options: EditorOptions = {}): AnyExtension[] {
     BlockIdentity,
     ...WITH_VIEWS,
     NevisOptions.configure(options),
-    NevisCommands, HeadingDir, AttachFiles, MarkdownPaste, SlashMenu, PageLinkSuggest, FloatingBars, FindInPage, TrailingTapParagraph,
+    NevisCommands, HeadingDir, AttachFiles, MarkdownPaste, SlashMenu, PageLinkSuggest, FloatingBars, FindInPage, TrailingTapParagraph, CaretPlacementFix,
     Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'paragraph' ? options.placeholder?.() ?? S.slash.placeholder : ''), showOnlyCurrent: true }),
     DragHandle.configure({ render: handle }),
   ]

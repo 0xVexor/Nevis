@@ -1,6 +1,6 @@
 import './editor.css'
 import { buildTree, createPage, DocHandle, isInside, loadDoc, movePage, readPages, renamePage, restorePage, setPageMeta, setSetting, trashPage } from '@nevis/core'
-import { extractDocPreviewInfo, isEmptyDocJson } from '@nevis/editor'
+import { caretPosAtCoords, extractDocPreviewInfo, isEmptyDocJson } from '@nevis/editor'
 import { uuidv7 } from '@nevis/protocol'
 import { project } from '@nevis/schema'
 import { IdbBlobStore, IdbStore } from '@nevis/store-idb'
@@ -275,9 +275,7 @@ function bindHostInteractions(host: HTMLElement): void {
     const view = page.editor.view
     const lastBlockEl = view.dom.lastElementChild
     const tappedBelowLast = !onTitle && !!lastBlockEl && clientY > lastBlockEl.getBoundingClientRect().bottom + 4
-    const viewRect = view.dom.getBoundingClientRect()
-    const clampedX = Math.max(viewRect.left + 8, Math.min(viewRect.right - 8, clientX))
-    const coords = onTitle || tappedBelowLast ? null : view.posAtCoords({ left: clampedX, top: clientY })
+    const targetPos = onTitle || tappedBelowLast ? null : caretPosAtCoords(view, clientX, clientY)
 
     page.editing = true
     page.editor.setEditable(true)
@@ -298,8 +296,8 @@ function bindHostInteractions(host: HTMLElement): void {
 
     if (tappedBelowLast) {
       page.editor.commands.setTextSelection(Math.max(1, page.editor.state.doc.content.size - 1))
-    } else if (coords && typeof coords.pos === 'number') {
-      page.editor.commands.setTextSelection(coords.pos)
+    } else if (typeof targetPos === 'number') {
+      page.editor.commands.setTextSelection(targetPos)
     } else {
       page.editor.commands.setTextSelection(Math.max(1, page.editor.state.doc.content.size - 1))
     }
@@ -350,11 +348,9 @@ function bindHostInteractions(host: HTMLElement): void {
         }
         if (e.target === mainHost || e.target === host) {
           const view = page.editor.view
-          const r = view.dom.getBoundingClientRect()
-          const clampedX = Math.max(r.left + 8, Math.min(r.right - 8, e.clientX))
-          const hit = view.posAtCoords({ left: clampedX, top: e.clientY })
-          if (hit && typeof hit.pos === 'number') {
-            page.editor.commands.setTextSelection(hit.pos)
+          const targetPos = caretPosAtCoords(view, e.clientX, e.clientY)
+          if (typeof targetPos === 'number') {
+            page.editor.commands.setTextSelection(targetPos)
             ;(view.dom as HTMLElement).focus({ preventScroll: true })
             return
           }
@@ -755,8 +751,8 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       const mainEl = document.querySelector('main')
       const savedScroll = mainEl ? mainEl.scrollTop : 0
       const rect = mainEl?.getBoundingClientRect()
-      const hit = rect
-        ? page.editor.view.posAtCoords({ left: rect.left + rect.width / 2, top: rect.top + Math.min(180, rect.height * 0.35) })
+      const hitPos = rect
+        ? caretPosAtCoords(page.editor.view, rect.left + rect.width / 2, rect.top + Math.min(180, rect.height * 0.35))
         : null
       page.editing = true
       page.editor.setEditable(true)
@@ -765,7 +761,7 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       toolbar.attach(page.editor, true, titleDirectionController)
       renderPageMeta()
       const fallbackPos = Math.max(1, page.editor.state.doc.content.size - 1)
-      page.editor.commands.setTextSelection(hit?.pos ?? fallbackPos)
+      page.editor.commands.setTextSelection(hitPos ?? fallbackPos)
       ;(page.editor.view.dom as HTMLElement).focus({ preventScroll: true })
       window.scrollTo(0, 0)
       if (mainEl) mainEl.scrollTop = savedScroll
