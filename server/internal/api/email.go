@@ -230,22 +230,35 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		failErr(w, e)
 		return
 	}
-	// The per-address limit is silent: an answer that changed here would tell that the address is known.
+	// The per-address limit is silent: an answer that changed here would tell that the address is known. The lookup runs
+	// after the answer, so the response time does not tell it either.
 	if ok, _ := s.limiter.Hit("forgot:m:"+email, forgotPerMailHour, time.Hour); ok {
-		if a, err := s.st.AccountByEmail(r.Context(), email); err == nil {
-			token := auth.NewSecret()
-			if err := s.st.NewEmailToken(r.Context(), auth.SHA256Hex(token), "reset", a.ID, email, resetTTL); err != nil {
-				s.Log.Error("reset token", "err", err)
-			} else {
-				link := s.link(r, "reset="+token)
-				s.sendLater(nmail.Message{To: email, Subject: "Reset your Nevis password · بازنشانی گذرواژهٔ Nevis", Text: fmt.Sprintf(
-					"Hello %s,\n\nOpen this link to choose a new password:\n\n%s\n\nThe link works once and for 30 minutes. All your devices will be signed out. If you did not ask for this, ignore this e-mail: your password stays the same.\n\n"+
-						"سلام %s،\n\nبرای انتخاب گذرواژهٔ تازه این پیوند را باز کنید:\n\n%s\n\nاین پیوند یک بار و تا ۳۰ دقیقه کار می‌کند. همهٔ دستگاه‌های شما از حساب خارج می‌شوند. اگر شما این را نخواسته‌اید، این ایمیل را نادیده بگیرید؛ گذرواژهٔ شما تغییر نمی‌کند.\n",
-					a.Username, link, a.Username, link)})
-			}
-		}
+		base := s.link(r, "reset=")
+		go s.sendReset(email, base)
 	}
 	writeJSON(w, 202, map[string]any{"ok": true})
+}
+
+func (s *Server) sendReset(email, base string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	a, err := s.st.AccountByEmail(ctx, email)
+	if err != nil {
+		return // unknown or not confirmed: nothing is sent
+	}
+	token := auth.NewSecret()
+	if err := s.st.NewEmailToken(ctx, auth.SHA256Hex(token), "reset", a.ID, email, resetTTL); err != nil {
+		s.Log.Error("reset token", "err", err)
+		return
+	}
+	link := base + token
+	m := nmail.Message{To: email, Subject: "Reset your Nevis password · بازنشانی گذرواژهٔ Nevis", Text: fmt.Sprintf(
+		"Hello %s,\n\nOpen this link to choose a new password:\n\n%s\n\nThe link works once and for 30 minutes. All your devices will be signed out. If you did not ask for this, ignore this e-mail: your password stays the same.\n\n"+
+			"سلام %s،\n\nبرای انتخاب گذرواژهٔ تازه این پیوند را باز کنید:\n\n%s\n\nاین پیوند یک بار و تا ۳۰ دقیقه کار می‌کند. همهٔ دستگاه‌های شما از حساب خارج می‌شوند. اگر شما این را نخواسته‌اید، این ایمیل را نادیده بگیرید؛ گذرواژهٔ شما تغییر نمی‌کند.\n",
+		a.Username, link, a.Username, link)}
+	if err := s.mailer().Send(ctx, m); err != nil {
+		s.Log.Error("mail", "to", email, "subject", m.Subject, "err", err)
+	}
 }
 
 // resetPassword: POST /v1/auth/password/reset {token, newPassword}. It gives no session: the user signs in again.
