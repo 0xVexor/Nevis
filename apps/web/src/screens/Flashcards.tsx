@@ -36,6 +36,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const [rating, setRating] = useState(false)
   const ratingRef = useRef(false)
   const started = useRef(0)
+  const rootRef = useRef<HTMLDivElement>(null)
   const reload = useCallback(() => ws.reviewData().then(result => { setData(result); setLoadError(false) }), [ws])
   useEffect(() => { void reload().catch(() => setLoadError(true)) }, [reload, ws.data])
   const cards = ws.search.cards()
@@ -70,8 +71,18 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     }
   }, [card, ws, reload])
   useEffect(() => {
+    const active = document.activeElement as HTMLElement | null
+    if (!active || active === document.body || !rootRef.current?.contains(active)) {
+      if (!active?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], .ds-pop, .ds-menu')) {
+        rootRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [data !== null, deck, pos, shown])
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, button, [contenteditable="true"], [role="dialog"]')) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], .ds-pop, .palette-overlay, .ds-menu')) return
+      if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey && target?.closest?.('.fc-source, .fc-deck button, .fc-top button, .fc-done button')) return
       if (deck === null) { if (due.length && commandMatches(e, 'Start review')) { e.preventDefault(); start(ALL) }; return }
       if (commandMatches(e, 'End the session')) { e.preventDefault(); if (!ratingRef.current) setDeck(null); return }
       if (!card) return
@@ -103,7 +114,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     for (let off = perDay.has(dayKey(now)) ? 0 : 1; perDay.has(dayKey(now - off * DAY)); off++) streak++
     return (
       <Screen title={t('Flashcards')} description={t('Every toggle block is a card: its title asks, its content answers')}>
-        <div data-testid="flashcards">
+        <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} data-testid="flashcards">
           {cards.length === 0 ? (
             <div className="ds-empty ds-empty--framed" data-testid="no-cards"><Icon name="toggle" /><b>{t('No cards yet')}</b><span>{t('Add a toggle to any page with /toggle. Write the question as its title and the answer inside.')}</span></div>
           ) : (
@@ -163,7 +174,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const rec = card ? recs.get(card.id) : undefined
   const deckTitle = deck === ALL ? t('All decks') : titleOf.get(deck) || t('Untitled')
   return (
-    <div className="fc-review" data-testid="fc-review">
+    <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} className="fc-review" data-testid="fc-review">
       <div className="fc-top">
         <Button variant="ghost" size="sm" icon={<Icon name="arrow-left" size={16} className="ds-flip" />} disabled={rating} onClick={() => setDeck(null)}>{t('Decks')}</Button>
         <b className="fc-top-title" dir="auto">{deckTitle}</b>

@@ -197,24 +197,28 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
   }, [narrow, onPage])
   const revealCurrent = () => { if (currentId) { setSelected(currentId); setCollapsed(c => { const n = new Set(c); for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id); return n }) } }
+  const appKeyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
+  appKeyHandler.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || document.querySelector('.dv-peek-layer, [role="dialog"], .ds-pop, .ds-menu')) return
+    const wider = matches(e, 'widerColumn')
+    if (onPage && (wider || matches(e, 'narrowerColumn'))) { e.preventDefault(); savePageW(Math.min(PAGE_W.max, Math.max(PAGE_W.min, pageW + (wider ? PAGE_W.step : -PAGE_W.step)))) }
+    if (onPage && matches(e, 'reader')) { e.preventDefault(); setReader(r => !r) }
+    if (matchesSidebarShortcut(e)) { e.preventDefault(); togglePanelFromKeys() }
+    if (commandMatches(e, 'Open Settings')) { e.preventDefault(); goTo('settings') }
+    if (commandMatches(e, 'Reveal active note') && currentId) { e.preventDefault(); revealCurrent() }
+    if (commandMatches(e, 'Full screen')) { e.preventDefault(); toggleFullScreen() }
+    if (e.key === 'Escape' && narrow && drawer && !document.querySelector('.ds-pop, .ds-menu, [role="dialog"]')) { setDrawer(false); requestAnimationFrame(restoreFocus) }
+    if (reader && commandMatches(e, 'Leave reader mode') && !document.querySelector('.pg-find, .lightbox, .palette-overlay, .ds-pop, .ds-menu, [role="dialog"]')) { e.preventDefault(); setReader(false) }
+  }
+  const onHistoryRef = useRef(onHistory)
+  onHistoryRef.current = onHistory
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || document.querySelector('.dv-peek-layer, [role="dialog"], .ds-pop')) return
-      const wider = matches(e, 'widerColumn')
-      if (wider || matches(e, 'narrowerColumn')) { e.preventDefault(); savePageW(Math.min(PAGE_W.max, Math.max(PAGE_W.min, pageW + (wider ? PAGE_W.step : -PAGE_W.step)))) }
-      if (matches(e, 'reader')) { e.preventDefault(); setReader(r => !r) }
-      if (matchesSidebarShortcut(e)) { e.preventDefault(); togglePanelFromKeys() }
-      if (commandMatches(e, 'Open Settings')) { e.preventDefault(); goTo('settings') }
-      if (commandMatches(e, 'Reveal active note') && currentId) { e.preventDefault(); revealCurrent() }
-      if (commandMatches(e, 'Full screen')) { e.preventDefault(); toggleFullScreen() }
-      if (e.key === 'Escape' && narrow && drawer && !document.querySelector('.ds-pop, [role="dialog"]')) { setDrawer(false); requestAnimationFrame(restoreFocus) }
-      if (reader && commandMatches(e, 'Leave reader mode') && !document.querySelector('.lightbox, .palette-overlay, .ds-pop, [role="dialog"]')) { e.preventDefault(); setReader(false) }
-    }
+    const key = (e: KeyboardEvent) => appKeyHandler.current(e)
     const toggleReader = () => setReader(r => !r)
-    const history = () => onHistory?.()
+    const history = () => onHistoryRef.current?.()
     window.addEventListener('keydown', key); window.addEventListener('toggle-reader', toggleReader); window.addEventListener('open-history', history)
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('toggle-reader', toggleReader); window.removeEventListener('open-history', history) }
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(() => { if (!onPage) setReader(false) }, [onPage])
   useEffect(() => { const f = () => { if (narrow) setDrawer(true); else setWide(true) }; window.addEventListener('nevis:show-tag', f); return () => window.removeEventListener('nevis:show-tag', f) }, [narrow])
   const [shareMenu, setShareMenu] = useState<{ id: string; rect: DOMRect } | null>(null)

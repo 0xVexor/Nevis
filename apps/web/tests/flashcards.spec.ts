@@ -29,7 +29,7 @@ test('a toggle is a card; review it; it is no longer due; the review is an event
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ws: { search: { cards: () => unknown[] } } }).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
   await page.getByTestId('nav-cards').click()
   await expect(page.getByTestId('fc-due')).toContainText('۱ کارت')
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  // Real users do not blur nav-cards manually: Enter right after clicking nav-cards must start review.
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('fc-question')).toHaveText('پایتخت ایران؟')
   await page.keyboard.press('Space')

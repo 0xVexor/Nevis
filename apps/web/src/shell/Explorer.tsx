@@ -271,17 +271,18 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     const mod = e.ctrlKey || e.metaKey
     const ids = [...sel]
     const idx = items.findIndex((p) => p.id === (anchor ?? ids[0]))
+    const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
     if (e.key === 'Delete') (e.preventDefault(), remove(ids))
     else if (e.key === 'F2' && ids.length === 1) (e.preventDefault(), startRename(ids[0]!))
     else if (e.key === 'Enter' && ids.length === 1) (e.preventDefault(), open(byId.get(ids[0]!)!, mod))
     else if (e.altKey && e.key === 'ArrowLeft') (e.preventDefault(), back())
     else if (e.altKey && e.key === 'ArrowRight') (e.preventDefault(), forward())
     else if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowUp')) (e.preventDefault(), up())
-    else if (mod && e.key.toLowerCase() === 'a') (e.preventDefault(), setSel(new Set(items.map((p) => p.id))))
-    else if (mod && e.key.toLowerCase() === 'c') (e.preventDefault(), doCopy(ids))
-    else if (mod && e.key.toLowerCase() === 'x') (e.preventDefault(), doCut(ids))
-    else if (mod && e.key.toLowerCase() === 'v') (e.preventDefault(), paste())
-    else if (mod && e.key.toLowerCase() === 'd') (e.preventDefault(), duplicate(ids))
+    else if (mod && letter === 'a') (e.preventDefault(), setSel(new Set(items.map((p) => p.id))))
+    else if (mod && letter === 'c') (e.preventDefault(), doCopy(ids))
+    else if (mod && letter === 'x') (e.preventDefault(), doCut(ids))
+    else if (mod && letter === 'v') (e.preventDefault(), paste())
+    else if (mod && letter === 'd') (e.preventDefault(), duplicate(ids))
     else if (e.key === 'Escape') setSel(new Set())
     else if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key) && items.length) {
       e.preventDefault()
