@@ -136,6 +136,7 @@ Put these in `/etc/nevis/env` (systemd) or `.env` (Docker). See `deploy/env.exam
 
 | Variable | Example | Meaning |
 |---|---|---|
+| `ADMIN_USERS` | `mostafa,ali` | User names that see Settings > Waitlist. Empty = no admin page. |
 | `REGISTRATION` | `waitlist` | `open`, `invite`, `waitlist` or `closed`. Any other value stops the server at start. |
 | `PUBLIC_URL` | `https://nevis.example.com` | The address of the web app. Links in e-mails use it. |
 | `SMTP_HOST` | `smtp.example.com` | The SMTP server. Empty = no e-mail. |
@@ -163,7 +164,20 @@ Safety rules in the code:
 
 Note: `deploy/upgrade-production.sh` with an `INVITE_FILE` argument expects `REGISTRATION=invite`. Do not give it an `INVITE_FILE` on a waitlist server.
 
-### 5.2 See who waits
+### 5.2 The admin page (Settings > Waitlist)
+
+1. In the env file, set `ADMIN_USERS` to the admin user names, comma separated. Example: `ADMIN_USERS=mostafa,ali`.
+2. Restart the server.
+3. Sign in with an admin account. Open Settings. The "Waitlist" tab is visible only for admins.
+4. Use the filter: Waiting, Invited, Joined, Rejected or All.
+5. Click **Accept** to send the invitation. Click **Reject** to reject an address. For an invited address, **Send a new link** makes a new link and stops the old one.
+6. Without SMTP (or when the e-mail fails), the page shows the link. Click **Copy** and send the link yourself.
+
+Why the admin list is in the env file and not in the database: a person cannot make themselves an admin through a bug in sign-up or with a changed database copy. Only a person with access to the server can change the list.
+
+The routes behind the page are `GET /v1/admin/waitlist?status=...`, `POST /v1/admin/waitlist/accept {email}` and `POST /v1/admin/waitlist/reject {email}`. A non-admin gets `403 forbidden`. `GET /v1/me` has `"admin": true|false`.
+
+### 5.3 See who waits (command line)
 
 ```bash
 # Docker: the binary is /nevis-server in the image; use your container name in place of "nevis" (docker ps)
@@ -173,7 +187,7 @@ docker exec nevis /nevis-server waitlist all        # every address and its stat
 
 The command opens the database like `backup`. It starts no server and no background job. Thus it is safe next to the running server.
 
-### 5.3 Accept or reject
+### 5.4 Accept or reject (command line)
 
 ```bash
 docker exec nevis /nevis-server waitlist accept ali@example.com sara@example.com
@@ -223,7 +237,6 @@ cd server && go test ./internal/mail ./internal/api -run 'Waitlist|Email|Reset|N
 
 ## 7. What is not done yet
 
-- No admin web page for the waitlist. The CLI is the admin tool for now.
 - No e-mail on "you joined the waitlist" (see 2.7).
 - The iOS app signs in with a user name or a confirmed address. It has no waitlist screen. A person joins from the web.
 - The e-mail text is plain text in English and Persian. There is no HTML template.

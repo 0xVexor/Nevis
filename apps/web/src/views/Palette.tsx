@@ -80,7 +80,7 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
     }))
     const settings: SearchCommand[] = [
       { id: 'settings', label: 'Settings', group: 'Settings', keywords: 'preferences options تنظیمات', icon: <Icon name="settings" />, run: () => go({ name: 'settings' }) },
-      ...SETTINGS_TABS.map(tab => ({
+      ...SETTINGS_TABS.filter(tab => tab.id !== 'admin').map(tab => ({
         id: 'settings-' + tab.id, label: t('Settings') + ' › ' + t(tab.title), icon: tab.icon, group: 'Settings',
         keywords: [tab.id, tab.label, tab.title, tab.hint, t(tab.hint)].join(' '),
         run: () => go({ name: 'settings', tab: tab.id }),

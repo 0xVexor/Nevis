@@ -6,6 +6,7 @@
 //
 // E-mail (optional): SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM, SMTP_SECURITY (starttls | tls | none) and
 // PUBLIC_URL (the web app's address, used in e-mailed links). Without SMTP_HOST, e-mail is only written to the log.
+// ADMIN_USERS: comma-separated user names that see the waitlist page in Settings (and its /v1/admin routes).
 package main
 
 import (
@@ -144,6 +145,12 @@ func main() {
 		log.Error("REGISTRATION must be open, invite, waitlist or closed", "got", reg)
 		os.Exit(1)
 	}
+	admins := map[string]bool{}
+	for _, u := range strings.Split(os.Getenv("ADMIN_USERS"), ",") {
+		if u = strings.ToLower(strings.TrimSpace(u)); u != "" {
+			admins[u] = true
+		}
+	}
 	sender := mailer(log)
 	publicURL := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
 	if publicURL == "" && !devMode && (sender != nil || reg == "waitlist") {
@@ -182,7 +189,7 @@ func main() {
 	handler := api.New(st, api.Config{
 		Version: version,
 		DevMode: devMode, DevToken: os.Getenv("DEV_TOKEN"), Secret: secret, Registration: reg, InviteCodes: invites, PowBits: bits, SignupsPerHour: envInt("SIGNUPS_PER_HOUR"),
-		Mailer: sender, PublicURL: publicURL,
+		Mailer: sender, PublicURL: publicURL, AdminUsers: admins,
 		QuotaBytes: int64(quota) << 20, DataDir: dataDir, MaxBlobBytes: int64(maxBlob) << 20, WebDir: os.Getenv("WEB_DIR"), InsecureCookies: insecure, Log: log,
 	})
 	go func() { // covered ops older than 30 days are removed; a backup of the database is taken first (once a day at most)
