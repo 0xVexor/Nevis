@@ -20,7 +20,6 @@ struct DocumentScreen: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showVoiceRecorder = false
     @State private var sheetBottomColor: Color? = nil
-    @State private var exportingPDF = false
 
     var body: some View {
         GeometryReader { geo in
@@ -35,95 +34,7 @@ struct DocumentScreen: View {
                 let corner: CGFloat = drag != 0 ? 44 : 0
                 VStack(spacing: 0) {
                     if !library.isPageLocked(id) || library.isPageUnlockedInSession(id) {
-                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) }) {
-                            if !busy {
-                                HStack(spacing: 8) {
-                                    Button {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        Task { await exportPDF() }
-                                    } label: {
-                                        Group {
-                                            if exportingPDF {
-                                                ProgressView()
-                                                    .controlSize(.small)
-                                            } else {
-                                                Image(systemName: "arrow.down.doc")
-                                                    .font(.subheadline.weight(.medium))
-                                                    .foregroundStyle(.primary)
-                                            }
-                                        }
-                                        .frame(width: 36, height: 36)
-                                        .background(
-                                            Paper.card.opacity(0.92),
-                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                                .strokeBorder(Paper.border, lineWidth: 0.7)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(exportingPDF)
-                                    .accessibilityLabel(phrase("Export PDF", "خروجی PDF"))
-
-                                    if editable {
-                                        if editing {
-                                            Button {
-                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                                Task {
-                                                    do {
-                                                        _ = try await action("done")
-                                                    } catch {
-                                                        self.error = error.localizedDescription
-                                                    }
-                                                }
-                                            } label: {
-                                                HStack(spacing: 5) {
-                                                    Image(systemName: "checkmark")
-                                                        .font(.caption.weight(.bold))
-                                                    Text(phrase("Done", "ذخیره"))
-                                                        .font(.subheadline.weight(.semibold))
-                                                }
-                                                .foregroundStyle(.white)
-                                                .padding(.horizontal, 12)
-                                                .frame(height: 36)
-                                                .background(
-                                                    prefs.accentColor,
-                                                    in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                                )
-                                            }
-                                            .buttonStyle(.plain)
-                                        } else {
-                                            Button {
-                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                                Task {
-                                                    do {
-                                                        _ = try await action("edit")
-                                                    } catch {
-                                                        self.error = error.localizedDescription
-                                                    }
-                                                }
-                                            } label: {
-                                                Image(systemName: "pencil")
-                                                    .font(.subheadline.weight(.medium))
-                                                    .foregroundStyle(prefs.accentColor)
-                                                    .frame(width: 36, height: 36)
-                                                    .background(
-                                                        Paper.card.opacity(0.92),
-                                                        in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                                    )
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                                            .strokeBorder(Paper.border, lineWidth: 0.7)
-                                                    )
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityLabel(phrase("Edit", "ویرایش"))
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) })
                     }
 
                     ZStack(alignment: .bottom) {
@@ -264,54 +175,6 @@ struct DocumentScreen: View {
 
     private func action(_ name: String) async throws -> Bool { try await library.workspace.call(name, "", as: Bool.self) }
 
-    @MainActor
-    private func exportPDF() async {
-        guard !exportingPDF else { return }
-        exportingPDF = true
-        defer { exportingPDF = false }
-
-        let titleRaw = (try? await library.workspace.web.evaluateJavaScript("document.getElementById('title')?.textContent?.trim() || ''") as? String) ?? ""
-        let safeTitle = titleRaw
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let fileName = (safeTitle.isEmpty ? "nevis-page" : String(safeTitle.prefix(48))) + ".pdf"
-
-        let formatter = library.workspace.web.viewPrintFormatter()
-        let renderer = UIPrintPageRenderer()
-        renderer.addPrintFormatter(formatter, startingAtPageAt: 0)
-        let a4 = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
-        let printable = a4.insetBy(dx: 36, dy: 42)
-        renderer.setValue(NSValue(cgRect: a4), forKey: "paperRect")
-        renderer.setValue(NSValue(cgRect: printable), forKey: "printableRect")
-
-        let data = NSMutableData()
-        UIGraphicsBeginPDFContextToData(data, a4, nil)
-        renderer.prepare(forDrawingPages: NSRange(location: 0, length: renderer.numberOfPages))
-        for i in 0..<renderer.numberOfPages {
-            UIGraphicsBeginPDFPage()
-            renderer.drawPage(at: i, in: UIGraphicsGetPDFContextBounds())
-        }
-        UIGraphicsEndPDFContext()
-
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        do {
-            try data.write(to: url, options: .atomic)
-            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-               let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene.windows.first?.rootViewController {
-                var presenter: UIViewController = root
-                while let next = presenter.presentedViewController { presenter = next }
-                let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                if let pop = vc.popoverPresentationController {
-                    pop.sourceView = presenter.view
-                    pop.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 60, width: 1, height: 1)
-                }
-                presenter.present(vc, animated: true)
-            }
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
     private func leave(targetX: CGFloat) {
         guard !busy else { return }
         busy = true

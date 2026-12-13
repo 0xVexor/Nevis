@@ -635,8 +635,9 @@ export const toolbar = {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (ed.isDestroyed || !ed.isFocused || !container || container.hidden || !main || panel) return
-        const rect = ed.view.coordsAtPos(ed.state.selection.head)
         const bottom = container.getBoundingClientRect().top - 12
+        if (bottom <= 40) return
+        const rect = ed.view.coordsAtPos(ed.state.selection.head)
         if (rect.bottom > bottom) main.scrollBy(0, rect.bottom - bottom)
         else if (rect.top < 0) main.scrollBy(0, rect.top - 12)
       })

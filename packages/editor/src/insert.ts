@@ -26,6 +26,19 @@ export function insertBlock(editor: Editor, content: Content): boolean {
   }
   editor.chain().focus().setTextSelection($from.end()).run() // each step is dispatched on its own, from the editor's CURRENT state
   editor.commands.splitBlock()
+  const next = editor.state.selection.$from
+  if (next.parent.content.size === 0 && next.depth > 0) {
+    const parent = next.node(next.depth - 1), i = next.index(next.depth - 1)
+    const mustStartWithParagraph = i === 0 && ['listItem', 'taskItem', 'toggle'].includes(parent.type.name)
+    if (!mustStartWithParagraph && parent.canReplaceWith(i, i, type)) {
+      const at = next.before(next.depth)
+      const ok = editor.chain().focus().insertContentAt(at, content).run()
+      if (ok && (content.type === 'toggle' || content.type === 'callout')) {
+        editor.commands.setTextSelection(Math.min(at + 2, editor.state.doc.content.size))
+      }
+      return ok
+    }
+  }
   return editor.chain().focus().insertContent(content).run()
 }
 

@@ -246,22 +246,58 @@ function bindHostInteractions(host: HTMLElement): void {
     if (!page || page.editing || !writable() || locked() || !page.editor) return
     if (isInteractiveControl(target) || isToggleTrigger(target)) return
     if (target instanceof Element && target.closest('.dock, .picker, #pg-actions, #cover, #status, .ds-modal-layer')) return
+
+    const savedScroll = mainHost.scrollTop
+    const actionsEl = document.getElementById('pg-actions')
+    const actionsBefore = actionsEl && !actionsEl.hidden ? actionsEl.offsetHeight : 0
+    const onTitle = target instanceof Element && target.closest('#title') !== null
+    const view = page.editor.view
+    const lastBlockEl = view.dom.lastElementChild
+    const tappedBelowLast = !onTitle && !!lastBlockEl && clientY > lastBlockEl.getBoundingClientRect().bottom + 4
+    const coords = onTitle || tappedBelowLast ? null : view.posAtCoords({ left: clientX, top: clientY })
+
     page.editing = true
     page.editor.setEditable(true)
     titleEl().contentEditable = 'plaintext-only'
-    toolbar.attach(page.editor, true, titleDirectionController)
     renderPageMeta()
-    publishAccess()
-    if (target instanceof Element && target.closest('#title')) {
+    const actionsAfter = actionsEl && !actionsEl.hidden ? actionsEl.offsetHeight : 0
+    const anchorScroll = savedScroll + Math.max(0, actionsAfter - actionsBefore)
+
+    if (onTitle) {
+      toolbar.attach(page.editor, true, titleDirectionController)
+      publishAccess()
       placeCaretInTitle(titleEl(), clientX, clientY)
+      window.scrollTo(0, 0)
+      mainHost.scrollTop = anchorScroll
       return
     }
-    const coords = page.editor.view.posAtCoords({ left: clientX, top: clientY })
-    if (coords && typeof coords.pos === 'number') {
-      page.editor.chain().focus().setTextSelection(coords.pos).run()
+
+    if (tappedBelowLast) {
+      const { doc, schema } = page.editor.state
+      const last = doc.lastChild
+      if (!last || last.type.name !== 'paragraph' || last.content.size > 0) {
+        const para = schema.nodes.paragraph
+        if (para) {
+          const endPos = doc.content.size
+          view.dispatch(page.editor.state.tr.insert(endPos, para.create()))
+        }
+      }
+      page.editor.commands.setTextSelection(Math.max(1, page.editor.state.doc.content.size - 1))
+    } else if (coords && typeof coords.pos === 'number') {
+      page.editor.commands.setTextSelection(coords.pos)
     } else {
-      page.editor.commands.focus('end')
+      page.editor.commands.setTextSelection(Math.max(1, page.editor.state.doc.content.size - 1))
     }
+
+    toolbar.attach(page.editor, true, titleDirectionController)
+    publishAccess()
+    ;(view.dom as HTMLElement).focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+    mainHost.scrollTop = anchorScroll
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 0)
+      if (Math.abs(mainHost.scrollTop - anchorScroll) > 120) mainHost.scrollTop = anchorScroll
+    })
   }
 
   mainHost.addEventListener('mousedown', e => {
