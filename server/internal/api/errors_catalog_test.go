@@ -30,7 +30,7 @@ func TestErrorCatalogMatchesTheServer(t *testing.T) {
 	}
 	re := regexp.MustCompile(`(?:fail\(w, |apierr\.(?:New|With)\()(\d{3}), "([a-z_]+)"`)
 	got := map[string]bool{"429 rate_limited": true} // apierr.RateLimited builds this one
-	for _, f := range []string{"api.go", "auth.go", "middleware.go", "ws.go", "web.go", "../auth/pow.go"} {
+	for _, f := range []string{"api.go", "auth.go", "email.go", "middleware.go", "ws.go", "web.go", "../auth/pow.go"} {
 		src, err := os.ReadFile(filepath.Clean(f))
 		if err != nil {
 			t.Fatal(err)

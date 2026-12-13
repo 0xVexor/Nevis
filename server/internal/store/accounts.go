@@ -10,6 +10,8 @@ import (
 
 var (
 	ErrUsernameTaken = errors.New("username_taken")
+	ErrEmailTaken    = errors.New("email_taken")
+	ErrBadInvite     = errors.New("bad_invite")
 	ErrPowUsed       = errors.New("pow_used")
 	ErrNotFound      = errors.New("not_found")
 )
@@ -17,6 +19,24 @@ var (
 type Account struct {
 	ID, Username, PassHash, RecoveryHash string
 	CreatedAt, UsedBytes                 int64
+	// Email is optional ("" = none). EmailVerified is when the owner proved the address (0 = not yet). Only a verified
+	// address can sign in or receive a password reset link.
+	Email         string
+	EmailVerified int64
+}
+
+const accountCols = `id, username, pass_hash, recovery_hash, created_at, used_bytes, COALESCE(email, ''), COALESCE(email_verified_at, 0)`
+
+func scanAccount(row interface{ Scan(...any) error }) (*Account, error) {
+	var a Account
+	err := row.Scan(&a.ID, &a.Username, &a.PassHash, &a.RecoveryHash, &a.CreatedAt, &a.UsedBytes, &a.Email, &a.EmailVerified)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
 }
 
 type Device struct {
@@ -38,15 +58,37 @@ const SessionTTL = 90 * 24 * time.Hour
 
 func (s *Store) ms() int64 { return s.now().UnixMilli() }
 
-// CreateAccount stores a new account with its first device and session in one transaction.
-func (s *Store) CreateAccount(ctx context.Context, a Account, d Device, tokenHash string) error {
+// CreateAccount stores a new account with its first device and session in one transaction. A non-empty inviteHash is a
+// waitlist invitation: it is used up in the same transaction, so one invitation makes at most one account.
+func (s *Store) CreateAccount(ctx context.Context, a Account, d Device, tokenHash string, inviteHash ...string) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	a.CreatedAt = s.ms()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account (id, username, pass_hash, recovery_hash, created_at) VALUES (?,?,?,?,?)`, a.ID, a.Username, a.PassHash, a.RecoveryHash, a.CreatedAt); err != nil {
+	if len(inviteHash) > 0 && inviteHash[0] != "" {
+		res, err := tx.ExecContext(ctx, `UPDATE waitlist SET status = 'joined', joined_at = ?, account = ? WHERE invite_hash = ? AND status = 'accepted' AND invite_expires_at > ?`,
+			a.CreatedAt, a.ID, inviteHash[0], a.CreatedAt)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return ErrBadInvite
+		}
+	}
+	var email, verified any
+	if a.Email != "" {
+		email = a.Email
+		if a.EmailVerified > 0 {
+			verified = a.EmailVerified
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO account (id, username, pass_hash, recovery_hash, created_at, email, email_verified_at) VALUES (?,?,?,?,?,?,?)`,
+		a.ID, a.Username, a.PassHash, a.RecoveryHash, a.CreatedAt, email, verified); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") && strings.Contains(err.Error(), "email") {
+			return ErrEmailTaken
+		}
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return ErrUsernameTaken
 		}
@@ -85,23 +127,16 @@ func (s *Store) NewSession(ctx context.Context, d Device, tokenHash string) erro
 }
 
 func (s *Store) AccountByName(ctx context.Context, username string) (*Account, error) {
-	var a Account
-	err := s.r.QueryRowContext(ctx, `SELECT id, username, pass_hash, recovery_hash, created_at, used_bytes FROM account WHERE username = ?`, username).
-		Scan(&a.ID, &a.Username, &a.PassHash, &a.RecoveryHash, &a.CreatedAt, &a.UsedBytes)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return &a, err
+	return scanAccount(s.r.QueryRowContext(ctx, `SELECT `+accountCols+` FROM account WHERE username = ?`, username))
 }
 
 func (s *Store) AccountByID(ctx context.Context, id string) (*Account, error) {
-	var a Account
-	err := s.r.QueryRowContext(ctx, `SELECT id, username, pass_hash, recovery_hash, created_at, used_bytes FROM account WHERE id = ?`, id).
-		Scan(&a.ID, &a.Username, &a.PassHash, &a.RecoveryHash, &a.CreatedAt, &a.UsedBytes)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return &a, err
+	return scanAccount(s.r.QueryRowContext(ctx, `SELECT `+accountCols+` FROM account WHERE id = ?`, id))
+}
+
+// AccountByEmail finds the account with this VERIFIED address. An address that nobody verified is not found.
+func (s *Store) AccountByEmail(ctx context.Context, email string) (*Account, error) {
+	return scanAccount(s.r.QueryRowContext(ctx, `SELECT `+accountCols+` FROM account WHERE email = ? AND email_verified_at IS NOT NULL`, email))
 }
 
 // Authenticate finds the principal of a session token hash. A revoked device or an expired session is not found. The expiry

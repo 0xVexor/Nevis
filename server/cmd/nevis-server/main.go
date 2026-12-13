@@ -2,6 +2,10 @@
 //
 //	DEV_MODE=1 DEV_TOKEN=dev REGISTRATION=open POW_BITS=8 PORT=8787 DATA_DIR=./data go run ./cmd/nevis-server
 //	SESSION_SECRET=<32+ chars> REGISTRATION=invite INVITE_CODES=abc,def WEB_DIR=./web-dist ./nevis-server
+//	SESSION_SECRET=<32+ chars> REGISTRATION=waitlist PUBLIC_URL=https://nevis.example SMTP_HOST=smtp.example.com SMTP_FROM=no-reply@nevis.example ./nevis-server
+//
+// E-mail (optional): SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM, SMTP_SECURITY (starttls | tls | none) and
+// PUBLIC_URL (the web app's address, used in e-mailed links). Without SMTP_HOST, e-mail is only written to the log.
 package main
 
 import (
@@ -20,6 +24,7 @@ import (
 	"time"
 
 	"github.com/nevis-app/nevis/server/internal/api"
+	"github.com/nevis-app/nevis/server/internal/mail"
 	"github.com/nevis-app/nevis/server/internal/store"
 )
 
@@ -38,6 +43,12 @@ func env(k, def string) string {
 const usage = `usage:
   nevis-server               run the server (settings come from the environment, see the top of main.go)
   nevis-server backup [dir]  write a consistent copy of the database now (safe while the server runs)
+  nevis-server waitlist [pending|accepted|rejected|joined|all]
+                             list the waitlist (default: pending)
+  nevis-server waitlist accept EMAIL...
+                             invite these addresses: each gets an e-mail with a one-time sign-up link (7 days)
+  nevis-server waitlist reject EMAIL...
+                             reject these addresses (an open invitation stops working)
   nevis-server help          show this text
 `
 
@@ -53,16 +64,37 @@ func command(args []string) string {
 		if len(args) <= 2 {
 			return "backup"
 		}
+	case "waitlist":
+		if len(args) == 1 || (len(args) == 2 && waitlistStatus[args[1]]) || (len(args) >= 3 && (args[1] == "accept" || args[1] == "reject")) {
+			return "waitlist"
+		}
 	case "help", "-h", "-help", "--help":
 		return "help"
 	}
 	return ""
 }
 
+var waitlistStatus = map[string]bool{"pending": true, "accepted": true, "rejected": true, "joined": true, "all": true}
+
+// mailer reads the SMTP settings. It returns nil when SMTP_HOST is empty, and ends the process on a bad setting.
+func mailer(log *slog.Logger) mail.Sender {
+	m, err := mail.Config(os.Getenv)
+	if err != nil {
+		log.Error("e-mail settings", "err", err)
+		os.Exit(1)
+	}
+	if m == nil {
+		return nil
+	}
+	return m
+}
+
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	dataDir := env("DATA_DIR", "./data")
 	switch command(os.Args[1:]) {
+	case "waitlist":
+		os.Exit(waitlistCommand(log, dataDir, os.Args[2:]))
 	case "help":
 		fmt.Print(usage)
 		return
@@ -106,6 +138,21 @@ func main() {
 		log.Error("REGISTRATION=invite needs INVITE_CODES (comma separated)")
 		os.Exit(1)
 	}
+	switch reg {
+	case "open", "invite", "waitlist", "closed":
+	default:
+		log.Error("REGISTRATION must be open, invite, waitlist or closed", "got", reg)
+		os.Exit(1)
+	}
+	sender := mailer(log)
+	publicURL := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+	if publicURL == "" && !devMode && (sender != nil || reg == "waitlist") {
+		log.Error("PUBLIC_URL is required with SMTP_HOST or REGISTRATION=waitlist: e-mailed links need the address of the web app (https://...)")
+		os.Exit(1)
+	}
+	if reg == "waitlist" && sender == nil {
+		log.Warn("REGISTRATION=waitlist without SMTP_HOST: invitations are not e-mailed; `nevis-server waitlist accept` prints the link")
+	}
 	if devMode && secret == "" {
 		secret = "development-secret-development-secret"
 	}
@@ -135,6 +182,7 @@ func main() {
 	handler := api.New(st, api.Config{
 		Version: version,
 		DevMode: devMode, DevToken: os.Getenv("DEV_TOKEN"), Secret: secret, Registration: reg, InviteCodes: invites, PowBits: bits, SignupsPerHour: envInt("SIGNUPS_PER_HOUR"),
+		Mailer: sender, PublicURL: publicURL,
 		QuotaBytes: int64(quota) << 20, DataDir: dataDir, MaxBlobBytes: int64(maxBlob) << 20, WebDir: os.Getenv("WEB_DIR"), InsecureCookies: insecure, Log: log,
 	})
 	go func() { // covered ops older than 30 days are removed; a backup of the database is taken first (once a day at most)
@@ -220,4 +268,73 @@ func envInt(name string) int {
 		return 0
 	}
 	return n
+}
+
+// waitlistCommand lists, accepts or rejects waitlist addresses. It opens the database like `backup` does and starts no
+// server and no background job, so it is safe next to the running server (`docker exec nevis nevis-server waitlist`).
+func waitlistCommand(log *slog.Logger, dataDir string, args []string) int {
+	st, err := store.Open(dataDir)
+	if err != nil {
+		log.Error("open store", "err", err)
+		return 1
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if len(args) <= 1 {
+		status := "pending"
+		if len(args) == 1 {
+			status = args[0]
+		}
+		if status == "all" {
+			status = ""
+		}
+		list, err := st.Waitlist(ctx, status)
+		if err != nil {
+			log.Error("waitlist", "err", err)
+			return 1
+		}
+		for _, e := range list {
+			fmt.Printf("%-40s %-9s joined the list %s\n", e.Email, e.Status, time.UnixMilli(e.CreatedAt).UTC().Format("2006-01-02 15:04 UTC"))
+		}
+		fmt.Fprintf(os.Stderr, "%d address(es)\n", len(list))
+		return 0
+	}
+	failed := 0
+	switch args[0] {
+	case "accept":
+		publicURL := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+		if publicURL == "" {
+			log.Error("PUBLIC_URL is not set: the invitation link needs the address of the web app")
+			return 1
+		}
+		sender := mailer(log)
+		for _, email := range args[1:] {
+			link, sent, err := api.AcceptWaitlist(ctx, st, sender, publicURL, email)
+			switch {
+			case err != nil && link == "":
+				failed++
+				fmt.Fprintf(os.Stderr, "%s: %v\n", email, err)
+			case err != nil:
+				failed++
+				fmt.Printf("%s: accepted, but the e-mail failed (%v). Send this link by hand:\n  %s\n", email, err, link)
+			case sent:
+				fmt.Printf("%s: accepted, invitation e-mailed\n", email)
+			default:
+				fmt.Printf("%s: accepted. SMTP is not set up: send this link by hand:\n  %s\n", email, link)
+			}
+		}
+	case "reject":
+		for _, email := range args[1:] {
+			if err := st.RejectWaitlist(ctx, api.NormalizeEmail(email)); err != nil {
+				failed++
+				fmt.Fprintf(os.Stderr, "%s: not on the waitlist, or already has an account\n", email)
+				continue
+			}
+			fmt.Printf("%s: rejected\n", email)
+		}
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
 }
