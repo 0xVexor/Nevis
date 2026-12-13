@@ -16,12 +16,12 @@
     "@nevis/core": "workspace:*",
     "@nevis/protocol": "workspace:*",
     "@nevis/schema": "workspace:*",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@types/node": "24.10.1",
-    "vitest": "5.1.1",
+    "@types/node": "24.19.5",
+    "vitest": "5.1.2",
     "tsx": "4.23.15"
   }
 }

@@ -53,6 +53,12 @@ CREATE TABLE IF NOT EXISTS oauth_token (token_hash BLOB PRIMARY KEY, refresh_has
   account TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL, refresh_expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS page_share (token TEXT PRIMARY KEY, ws TEXT NOT NULL, page TEXT NOT NULL,
   created_by TEXT NOT NULL, pass_hash TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, UNIQUE(ws, page));
+CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected','joined')),
+  created_at INTEGER NOT NULL, decided_at INTEGER, invite_hash TEXT UNIQUE, invite_expires_at INTEGER, joined_at INTEGER, account TEXT);
+CREATE INDEX IF NOT EXISTS waitlist_status ON waitlist (status, created_at);
+CREATE TABLE IF NOT EXISTS email_token (token_hash TEXT PRIMARY KEY, purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),
+  account TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS email_token_account ON email_token (account, purpose);
 `
 
 // Errors the API turns into HTTP answers.
@@ -320,6 +326,8 @@ func migrate(db *sql.DB) error {
 	for _, c := range []struct{ table, col, ddl string }{
 		{"op", "cov", `ALTER TABLE op ADD COLUMN cov INTEGER`},
 		{"workspace", "pruned_through", `ALTER TABLE workspace ADD COLUMN pruned_through INTEGER NOT NULL DEFAULT 0`},
+		{"account", "email", `ALTER TABLE account ADD COLUMN email TEXT`},
+		{"account", "email_verified_at", `ALTER TABLE account ADD COLUMN email_verified_at INTEGER`},
 	} {
 		ok, err := has(c.table, c.col)
 		if err != nil {
@@ -331,5 +339,8 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
-	return nil
+	// Made here, not in `schema`: on an old database the columns exist only after the ALTER above. Only a VERIFIED address
+	// is unique: an address that somebody typed but never confirmed must not block its real owner.
+	_, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS account_email ON account (email) WHERE email_verified_at IS NOT NULL`)
+	return err
 }

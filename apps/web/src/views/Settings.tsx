@@ -13,6 +13,7 @@ import { t } from '../i18n'
 import { readSynced, writeSynced } from '../workspaceSettings'
 import { About, EditorExtras } from '../settings/SettingsSections'
 import { AIConnectionsSettings } from '../settings/AIConnectionsSettings'
+import { AccountEmail } from '../settings/AccountEmail'
 import { Appearance, EditorSettings, GeneralSettings, LanguageSettings, SettingsWorkspace } from '../settings/SettingsWorkspace'
 import { ShortcutsSettings } from '../settings/ShortcutsSettings'
 import { SETTINGS_TABS, type SettingsTab } from '../settings/settingsTabs'
@@ -92,6 +93,7 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
                     </PreferenceRow>
                     {files.pending > 0 && <PreferenceRow label={t('Files waiting to upload')}><span data-testid="quota-pending">{files.pending}</span></PreferenceRow>}
                   </PreferenceGroup>
+                  <AccountEmail account={account.account} />
                 </div>
               )}
             </>

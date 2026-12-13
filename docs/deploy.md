@@ -35,6 +35,8 @@ Caddy (گواهی HTTPS را خودش می‌گیرد): `Caddyfile` را با د
 
 **ثبت‌نام.** سرور با `REGISTRATION=invite` فقط کسی را می‌پذیرد که یکی از کدهای `INVITE_CODES` را داشته باشد. اولین حساب را خودتان بسازید (کد دعوت را در فرم ثبت‌نام بزنید)، **کلید بازیابی** را جای امن بنویسید (فقط یک بار نشان داده می‌شود)، و کد را بعد از استفاده از فهرست بردارید. هیچ‌وقت `REGISTRATION=open` را روی اینترنت نگذارید.
 
+**فهرست انتظار و ایمیل.** با `REGISTRATION=waitlist` هر کس فقط ایمیل خود را می‌گذارد و شما با `nevis-server waitlist accept EMAIL` او را می‌پذیرید. تنظیم SMTP (`SMTP_*`) و `PUBLIC_URL`، تأیید ایمیل و بازنشانی گذرواژه با ایمیل در [EMAIL-AND-WAITLIST.md](EMAIL-AND-WAITLIST.md) آمده است.
+
 ## ۳) نصب با Docker (جایگزین)
 ```bash
 cp deploy/env.example deploy/.env && nano deploy/.env
