@@ -444,17 +444,7 @@ struct FlashcardReviewModal: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, height: 34)
-                        .background(Paper.card, in: Circle())
-                        .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
+                DSCloseButton { dismiss() }
 
                 Spacer()
 

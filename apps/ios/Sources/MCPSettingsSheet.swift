@@ -18,15 +18,7 @@ struct MCPSettingsSheet: View {
                     Text(phrase("AI & MCP", "اتصال هوشمند (MCP)"))
                         .font(.title2.bold())
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
-                            .background(Paper.card, in: Circle())
-                            .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                    }
-                    .buttonStyle(.plain)
+                    DSCloseButton { dismiss() }
                 }
 
                 VStack(alignment: .leading, spacing: 10) {

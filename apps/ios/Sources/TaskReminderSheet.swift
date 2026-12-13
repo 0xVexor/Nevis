@@ -46,15 +46,7 @@ struct TaskReminderSheet: View {
 
                     Spacer()
 
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 30, height: 30)
-                            .background(Paper.card, in: Circle())
-                            .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                    }
-                    .buttonStyle(.plain)
+                    DSCloseButton { dismiss() }
                 }
 
                 if denied {

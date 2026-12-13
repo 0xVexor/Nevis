@@ -23,6 +23,7 @@ struct DSBackButton: View {
 }
 
 struct DSCloseButton: View {
+    @EnvironmentObject private var prefs: AppPreferences
     let disabled: Bool
     let action: () -> Void
 
@@ -37,11 +38,11 @@ struct DSCloseButton: View {
             action()
         } label: {
             Image(systemName: "xmark")
-                .font(.caption.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 34, height: 34)
-                .background(Paper.card.opacity(0.92), in: Circle())
-                .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
+                .frame(width: 36, height: 36)
+                .background(Paper.card.opacity(0.92), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
         }
         .buttonStyle(.plain)
         .disabled(disabled)
