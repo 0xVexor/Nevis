@@ -20,7 +20,7 @@ import { AccentSwatches } from './AccentSwatches'
 const TEXT_SIZE_MIN = 12, TEXT_SIZE_MAX = 28 // the editor's text-size range, as in the old app
 import { appearancePresets } from '../appearancePresets'
 
-export type Category = 'appearance' | 'editor' | 'language' | 'general' | 'data' | 'sync' | 'database' | 'connections' | 'shortcuts' | 'about'
+export type Category = 'appearance' | 'editor' | 'language' | 'general' | 'data' | 'sync' | 'database' | 'connections' | 'admin' | 'shortcuts' | 'about'
 const allCategories: { id: Category; label: string; icon: string; description: string }[] = [
   { id: 'appearance', label: 'Appearance', icon: 'palette', description: 'A workspace that feels like you.' },
   { id: 'editor', label: 'Editor & font', icon: 'type', description: 'Make room for the way you write.' },
@@ -30,10 +30,12 @@ const allCategories: { id: Category; label: string; icon: string; description: s
   { id: 'sync', label: 'Sync', icon: 'cloud', description: 'Your notes, on every device you own.' },
   { id: 'database', label: 'Database', icon: 'table', description: 'The details behind your connected views.' },
   { id: 'connections', label: 'AI connection', icon: 'globe', description: 'Your knowledge. Your permission.' },
+  { id: 'admin', label: 'Waitlist', icon: 'users', description: 'Accept or reject the people who wait for an account.' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard', description: 'Find your flow, one shortcut at a time.' },
   { id: 'about', label: 'About', icon: 'info', description: 'A calm home for your ideas.' },
 ]
-const categories = allCategories.filter(c => c.id !== 'sync' || (SYNC_ENABLED && isTauri))
+/** The admin tab shows only for a server admin (`showAdmin`). */
+const visibleCategories = (showAdmin: boolean) => allCategories.filter(c => (c.id !== 'sync' || (SYNC_ENABLED && isTauri)) && (c.id !== 'admin' || showAdmin))
 export function Appearance() {
   const s = useSettings(), l = useLabels()
   return <>
@@ -81,8 +83,10 @@ export interface WorkspaceProps {
   editorExtras?: ReactNode
   context?: (category: Category) => ReactNode
   onReset?: () => void
+  showAdmin?: boolean
 }
-export function SettingsWorkspace({ embedded = false, panelHost, initialCategory = 'appearance', activeCategory, onCategoryChange, panels = {}, appearanceExtras, editorExtras, context, onReset, onLeave }: WorkspaceProps) {
+export function SettingsWorkspace({ embedded = false, panelHost, initialCategory = 'appearance', activeCategory, onCategoryChange, panels = {}, appearanceExtras, editorExtras, context, onReset, onLeave, showAdmin = false }: WorkspaceProps) {
+  const categories = visibleCategories(showAdmin)
   const motionOf = useUIMotion(), [localCategory, setCategory] = useState<Category>(initialCategory), [reset, setReset] = useState(false)
   const current = categories.find(item => item.id === (activeCategory ?? localCategory)) ?? categories[0]!
   const category = current.id

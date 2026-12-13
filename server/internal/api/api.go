@@ -58,6 +58,8 @@ type Config struct {
 	// Mailer sends e-mail (nil = only logged). PublicURL is the address of the web app in e-mailed links (https://...).
 	Mailer    mail.Sender
 	PublicURL string
+	// AdminUsers are the user names (lower case) that may manage the waitlist (ADMIN_USERS).
+	AdminUsers map[string]bool
 	// Cost is the scrypt cost of password hashes (tests use a cheap one).
 	Cost auth.Cost
 
@@ -115,6 +117,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /v1/auth/password/forgot", s.forgotPassword)
 	s.mux.HandleFunc("POST /v1/auth/password/reset", s.resetPassword)
 	s.mux.HandleFunc("PUT /v1/me/email", s.authed(s.setEmail))
+	s.mux.HandleFunc("GET /v1/admin/waitlist", s.admin(s.adminWaitlist))
+	s.mux.HandleFunc("POST /v1/admin/waitlist/accept", s.admin(s.adminWaitlistAccept))
+	s.mux.HandleFunc("POST /v1/admin/waitlist/reject", s.admin(s.adminWaitlistReject))
 	s.mux.HandleFunc("GET /v1/me", s.authed(s.me))
 	s.mux.HandleFunc("GET /v1/me/appearance", s.authed(s.appearance))
 	s.mux.HandleFunc("PATCH /v1/me/appearance", s.authed(s.appearance))

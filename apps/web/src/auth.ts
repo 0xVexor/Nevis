@@ -1,7 +1,7 @@
 import { desktopFetch, invoke, isDesktop } from './desktop'
 
 // Browser side of M4 sign-in: a cookie session (the server sets an HttpOnly cookie; scripts never see the token).
-export interface Me { account: { id: string; username: string; email?: string; emailVerified?: boolean }; usedBytes: number; quotaBytes: number }
+export interface Me { account: { id: string; username: string; email?: string; emailVerified?: boolean; admin?: boolean }; usedBytes: number; quotaBytes: number }
 /** What the server tells before sign-in: how new accounts are made, and whether it can send e-mail. */
 export interface ServerInfo { registration: 'open' | 'invite' | 'waitlist' | 'closed'; email: boolean }
 export interface WorkspaceInfo { id: string; name: string; role: string; head: number }
@@ -92,3 +92,10 @@ export async function recoverAccount(username: string, recoveryKey: string, newP
   return isDesktop ? deviceAuth('auth_recover', args) : call('POST', '/v1/auth/recover', { ...args, client: 'web' })
 }
 export const deviceLabel = (): string => (isDesktop ? 'Nevis Desktop' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'Safari')
+
+/** Server admin (ADMIN_USERS): the waitlist. */
+export interface WaitlistEntry { email: string; status: 'pending' | 'accepted' | 'rejected' | 'joined'; createdAt: number; decidedAt: number }
+export type WaitlistFilter = WaitlistEntry['status'] | 'all'
+export const adminWaitlist = (status: WaitlistFilter): Promise<{ entries: WaitlistEntry[]; registration: string; email: boolean }> => call('GET', `/v1/admin/waitlist?status=${status}`)
+export const adminAccept = (email: string): Promise<{ ok: boolean; sent: boolean; link?: string; mailError?: boolean }> => call('POST', '/v1/admin/waitlist/accept', { email })
+export const adminReject = (email: string): Promise<{ ok: boolean }> => call('POST', '/v1/admin/waitlist/reject', { email })

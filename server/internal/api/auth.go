@@ -339,5 +339,5 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Principal) 
 		fail(w, 401, "unauthorized", "the account is gone", false)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"account": map[string]any{"id": a.ID, "username": a.Username, "createdAt": a.CreatedAt, "email": a.Email, "emailVerified": a.EmailVerified > 0}, "device": map[string]any{"id": p.DeviceID}, "usedBytes": a.UsedBytes, "quotaBytes": s.QuotaBytes})
+	writeJSON(w, 200, map[string]any{"account": map[string]any{"id": a.ID, "username": a.Username, "createdAt": a.CreatedAt, "email": a.Email, "emailVerified": a.EmailVerified > 0, "admin": s.isAdmin(p)}, "device": map[string]any{"id": p.DeviceID}, "usedBytes": a.UsedBytes, "quotaBytes": s.QuotaBytes})
 }
