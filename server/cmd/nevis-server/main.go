@@ -271,7 +271,7 @@ func envInt(name string) int {
 }
 
 // waitlistCommand lists, accepts or rejects waitlist addresses. It opens the database like `backup` does and starts no
-// server and no background job, so it is safe next to the running server (`docker exec nevis nevis-server waitlist`).
+// server and no background job, so it is safe next to the running server (`docker exec CONTAINER /nevis-server waitlist`).
 func waitlistCommand(log *slog.Logger, dataDir string, args []string) int {
 	st, err := store.Open(dataDir)
 	if err != nil {
