@@ -13,7 +13,7 @@ import { installTranslator } from './i18n'
 import { apply as applyDeviceSettings, restoreDesktopSettings, useSettings } from './deviceSettings'
 import { Workspace } from './workspace'
 import { WorkspaceView } from './WorkspaceView'
-import { useRoute } from './router'
+import { go, useRoute } from './router'
 import { PublicShareView } from './views/PublicShareView'
 import { Brand } from './shell/Brand'
 import { BrandMark } from './shell/BrandMark'
@@ -251,6 +251,7 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
   const [renameDraft, setRenameDraft] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const pending = useRef(false)
+  const handledDeepLink = useRef(false)
   const lastKey = 'nevis.lastWorkspace.' + who.account.id
   const flushOff = useRef<(() => void) | undefined>(undefined)
   const remember = useCallback(async (id: string) => {
@@ -258,6 +259,13 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
     if (isDesktop) await setDesktopPreference(lastKey, id).catch(error => console.warn('Could not remember the last workspace', error))
   }, [lastKey])
   const leave = async () => { flushOff.current?.(); await open?.ws.stop(); clearCachedSession(); await signOut().catch(() => undefined); onSignedOut() }
+  const applyDeepLinkAfterEnter = useCallback((id: string) => {
+    if (handledDeepLink.current || !startDeepLink) return
+    if (startDeepLink.ws && startDeepLink.ws !== id) return
+    handledDeepLink.current = true
+    if (startDeepLink.page) go({ name: 'page', id: startDeepLink.page })
+    if (location.search) history.replaceState(null, '', location.pathname + (startDeepLink.page ? `#/page/${encodeURIComponent(startDeepLink.page)}` : location.hash))
+  }, [])
   const enter = useCallback(async (id: string) => {
     if (pending.current) return
     pending.current = true
@@ -275,6 +283,7 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
         })
       }
       await remember(id)
+      applyDeepLinkAfterEnter(id)
       setOpen({ ws })
     } catch (error) {
       await ws.stop().catch(() => undefined)
@@ -283,12 +292,18 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
       pending.current = false
       setBusy(false)
     }
-  }, [remember])
+  }, [applyDeepLinkAfterEnter, remember])
   useEffect(() => {
     let alive = true
     const resolveLast = async (list: WorkspaceInfo[]) => {
       if (!alive) return
       setList(list)
+      const deepWs = !handledDeepLink.current ? startDeepLink?.ws : undefined
+      if (deepWs && list.some(workspace => workspace.id === deepWs)) {
+        await enter(deepWs)
+        if (alive) setCheckingLast(false)
+        return
+      }
       if (recoveryKey) { setCheckingLast(false); return }
       let last: string | null
       try { last = localStorage.getItem(lastKey) } catch { last = null }
@@ -480,6 +495,14 @@ function ServerForm({ onDone, onBack }: { onDone: () => void; onBack: () => void
 
 /** Read once at load: the link leaves the address bar at once, and StrictMode may run a state initializer twice. */
 const startLink = takeEmailLink()
+const startDeepLink = (() => {
+  const params = new URLSearchParams(location.search)
+  const ws = params.get('ws') || undefined
+  const page = params.get('page') || undefined
+  if (!ws && !page) return null
+  if (import.meta.env.DEV && ws && !page) return null
+  return { ws, page }
+})()
 
 function Root() {
   useSettings()
@@ -548,8 +571,9 @@ function Root() {
   return <Home who={state.me} recoveryKey={state.recoveryKey} onSignedOut={() => setState('out')} />
 }
 
-// Tests and the old lab: `?ws=<id>` opens that workspace at once with the development token (no sign-in).
-const devWs = new URLSearchParams(location.search).get('ws')
+// Tests and the dev storage lab: `/?ws=<id>` (without `&page=`) opens that workspace at once in dev with the development token.
+const devParams = new URLSearchParams(location.search)
+const devWs = import.meta.env.DEV && !devParams.get('page') ? devParams.get('ws') : null
 if (devWs) {
   const lab = startLab(devWs, 'dev')
   createRoot(document.getElementById('root')!).render(<StrictMode><LabView lab={lab} started={window.__labReady!} /></StrictMode>)

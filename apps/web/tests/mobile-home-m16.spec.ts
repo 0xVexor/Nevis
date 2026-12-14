@@ -112,4 +112,14 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('.mhs-card')).toContainText('یادداشت آفلاین')
   await page.unroute('**/v1/**')
+
+  // Deep link `/?ws=<id>&page=<id>` (e.g. MCP/web links) opens the real page rather than the M3 dev lab.
+  await page.locator('.mhs-card').click()
+  await expect(page.getByTestId('title')).toHaveValue('یادداشت آفلاین')
+  const deepTarget = await page.evaluate(() => ({
+    ws: (window as unknown as { __ws?: { ws: string } }).__ws?.ws ?? '',
+    page: location.hash.replace(/^#\/page\//, ''),
+  }))
+  await page.goto(`/?ws=${deepTarget.ws}&page=${deepTarget.page}`)
+  await expect(page.getByTestId('title')).toHaveValue('یادداشت آفلاین', { timeout: 15_000 })
 })
