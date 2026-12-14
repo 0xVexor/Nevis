@@ -8,7 +8,7 @@ This guide explains the e-mail features of the Nevis server and the web app. It 
 - An account can have an e-mail address. The owner confirms the address with a link.
 - A confirmed address can sign in in place of the user name.
 - A confirmed address can get a password reset link.
-- A new registration mode, `waitlist`, puts sign-up behind a waitlist.
+- A new registration mode, `waitlist`, puts sign-up behind a waitlist. In this mode, an invite code from `INVITE_CODES` also works: a person with a code signs up at once, a person without a code joins the waitlist.
 - An admin accepts people with a command: `nevis-server waitlist accept EMAIL`.
 - The recovery key still works. E-mail is an extra path, not a replacement.
 
@@ -59,7 +59,11 @@ Why: if an unconfirmed address counted, a person could type your address first a
 
 Why: if the form sent e-mail, a robot could use it to send e-mail to strangers. The first e-mail goes out only when an admin accepts the address. The invitation link also proves that the person owns the address. Thus a waitlist account starts with a confirmed address.
 
-### 2.8 Robots
+### 2.8 HTML and plain text in each e-mail
+
+Each e-mail has two parts (`multipart/alternative`): plain text and HTML. A mail app shows the HTML part, and an old or text-only app shows the text part. The HTML has the Persian part first, right to left (`dir="rtl"`), and then the English part, left to right. It uses tables and inline styles only, because Gmail and Outlook remove `<style>` blocks. The texts are in `server/internal/api/emails.go`.
+
+### 2.9 Robots
 
 The waitlist form and the "forgot password" form use the same proof of work as sign-up. Each form also has a limit per IP address. The "forgot password" form also has a silent limit of 3 links per address per hour.
 
@@ -137,7 +141,7 @@ Put these in `/etc/nevis/env` (systemd) or `.env` (Docker). See `deploy/env.exam
 | Variable | Example | Meaning |
 |---|---|---|
 | `ADMIN_USERS` | `mostafa,ali` | User names that see Settings > Waitlist. Empty = no admin page. |
-| `REGISTRATION` | `waitlist` | `open`, `invite`, `waitlist` or `closed`. Any other value stops the server at start. |
+| `REGISTRATION` | `waitlist` | `open`, `invite`, `waitlist` or `closed`. Any other value stops the server at start. With `waitlist`, `INVITE_CODES` is optional: each code lets one person skip the waitlist. |
 | `PUBLIC_URL` | `https://nevis.example.com` | The address of the web app. Links in e-mails use it. |
 | `SMTP_HOST` | `smtp.example.com` | The SMTP server. Empty = no e-mail. |
 | `SMTP_SECURITY` | `starttls` | `starttls` (port 587, default), `tls` (port 465) or `none`. |
@@ -239,7 +243,6 @@ cd server && go test ./internal/mail ./internal/api -run 'Waitlist|Email|Reset|N
 
 - No e-mail on "you joined the waitlist" (see 2.7).
 - The iOS app signs in with a user name or a confirmed address. It has no waitlist screen. A person joins from the web.
-- The e-mail text is plain text in English and Persian. There is no HTML template.
 
 ## 8. Dependency updates in the same change
 

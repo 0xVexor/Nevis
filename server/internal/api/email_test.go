@@ -294,3 +294,50 @@ func TestNormalizeEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitlistModeAlsoTakesInviteCodes(t *testing.T) {
+	m := newM4(t, func(c *Config) {
+		c.Registration = "waitlist"
+		c.InviteCodes = map[string]bool{"friend-code": true}
+		c.PublicURL = "https://nevis.example"
+	})
+	if h := m.do(t, "GET", "/v1/health", nil, nil); h.body["inviteCodes"] != true {
+		t.Fatalf("health: %v", h.body)
+	}
+	if r := m.do(t, "POST", "/v1/auth/signup", m.pow(t, map[string]any{"username": "hana", "password": "correct horse battery", "client": "device", "invite": "friend-code"}), nil); r.code != 200 {
+		t.Fatalf("invite code on a waitlist server: %d %v", r.code, r.body)
+	}
+	if r := m.do(t, "POST", "/v1/auth/signup", m.pow(t, map[string]any{"username": "ivan", "password": "correct horse battery", "client": "device", "invite": "wrong-code"}), nil); code(r) != "bad_invite" {
+		t.Fatalf("a wrong code: %v", r.body)
+	}
+	if r := m.do(t, "POST", "/v1/waitlist", m.pow(t, map[string]any{"email": "jo@example.com"}), nil); r.code != 202 {
+		t.Fatalf("the waitlist still works: %d", r.code)
+	}
+	plain := newM4(t, func(c *Config) { c.Registration = "waitlist"; c.PublicURL = "https://nevis.example" })
+	if h := plain.do(t, "GET", "/v1/health", nil, nil); h.body["inviteCodes"] != false {
+		t.Fatalf("no codes: %v", h.body)
+	}
+}
+
+func TestMailsHaveRTLHTMLAndText(t *testing.T) {
+	for _, kind := range []string{"invite", "verify", "reset"} {
+		m, err := composeMail(kind, "a@example.com", "https://nevis.example/#reset=abc_DEF-1", "sara")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{`<html lang="fa" dir="rtl">`, `dir="rtl" align="right"`, `dir="ltr" align="left"`, `href="https://nevis.example/#reset=abc_DEF-1"`, "nevis.example</p>"} {
+			if !strings.Contains(m.HTML, want) {
+				t.Errorf("%s: no %q in the HTML", kind, want)
+			}
+		}
+		if !strings.Contains(m.Text, "https://nevis.example/#reset=abc_DEF-1") || !strings.Contains(m.Subject, " · ") {
+			t.Errorf("%s: text %q subject %q", kind, m.Text, m.Subject)
+		}
+		if kind == "reset" && (!strings.Contains(m.HTML, "sara") || strings.Contains(m.HTML, "{name}")) {
+			t.Errorf("reset: the user name is not filled in")
+		}
+	}
+	if m, _ := composeMail("reset", "a@example.com", "https://x.example/#reset=t", `<b>x</b>`); strings.Contains(m.HTML, "<b>x</b>") {
+		t.Error("the user name must be escaped in the HTML")
+	}
+}

@@ -147,3 +147,22 @@ func TestStartTLSIsRequiredWhenAsked(t *testing.T) {
 		t.Fatalf("want a STARTTLS error, got %v", err)
 	}
 }
+
+func TestBuildWithHTMLIsMultipartAlternative(t *testing.T) {
+	b, err := Build("a@example.com", Message{To: "u@example.com", Subject: "s", Text: "plain", HTML: `<p dir="rtl">سلام</p>`}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{"Content-Type: multipart/alternative; boundary=\"nevis-", "Content-Type: text/plain; charset=\"utf-8\"", "Content-Type: text/html; charset=\"utf-8\""} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Index(s, "text/plain;") > strings.Index(s, "text/html;") {
+		t.Error("HTML must be the last (preferred) part")
+	}
+	if !strings.HasSuffix(strings.TrimRight(s, "\r\n"), "--") {
+		t.Error("no closing boundary")
+	}
+}

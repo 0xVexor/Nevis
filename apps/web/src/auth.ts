@@ -3,7 +3,7 @@ import { desktopFetch, invoke, isDesktop } from './desktop'
 // Browser side of M4 sign-in: a cookie session (the server sets an HttpOnly cookie; scripts never see the token).
 export interface Me { account: { id: string; username: string; email?: string; emailVerified?: boolean; admin?: boolean }; usedBytes: number; quotaBytes: number }
 /** What the server tells before sign-in: how new accounts are made, and whether it can send e-mail. */
-export interface ServerInfo { registration: 'open' | 'invite' | 'waitlist' | 'closed'; email: boolean }
+export interface ServerInfo { registration: 'open' | 'invite' | 'waitlist' | 'closed'; email: boolean; inviteCodes: boolean }
 export interface WorkspaceInfo { id: string; name: string; role: string; head: number }
 export class AuthError extends Error {
   readonly status: number
@@ -70,7 +70,7 @@ export async function signUp(username: string, password: string, deviceName: str
 }
 export const serverInfo = async (): Promise<ServerInfo> => {
   const h = await call('GET', '/v1/health')
-  return { registration: h.registration ?? 'closed', email: h.email === true }
+  return { registration: h.registration ?? 'closed', email: h.email === true, inviteCodes: h.inviteCodes === true }
 }
 export const joinWaitlist = async (email: string): Promise<void> => { await call('POST', '/v1/waitlist', { email, ...(await proof()) }) }
 export const forgotPassword = async (email: string): Promise<void> => { await call('POST', '/v1/auth/password/forgot', { email, ...(await proof()) }) }
