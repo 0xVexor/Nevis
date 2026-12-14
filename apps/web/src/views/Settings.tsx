@@ -13,6 +13,8 @@ import { t } from '../i18n'
 import { readSynced, writeSynced } from '../workspaceSettings'
 import { About, EditorExtras } from '../settings/SettingsSections'
 import { AIConnectionsSettings } from '../settings/AIConnectionsSettings'
+import { AccountEmail } from '../settings/AccountEmail'
+import { WaitlistAdmin } from '../settings/WaitlistAdmin'
 import { Appearance, EditorSettings, GeneralSettings, LanguageSettings, SettingsWorkspace } from '../settings/SettingsWorkspace'
 import { ShortcutsSettings } from '../settings/ShortcutsSettings'
 import { SETTINGS_TABS, type SettingsTab } from '../settings/settingsTabs'
@@ -52,7 +54,7 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
   return (
     <div data-testid="settings">
       <SettingsWorkspace
-        embedded panelHost={host} onLeave={onLeave} activeCategory={SETTINGS_TABS.find(tab => tab.id === initialTab)?.id ?? 'appearance'} onCategoryChange={onTabChange} onReset={reset} editorExtras={<EditorExtras />}
+        embedded panelHost={host} onLeave={onLeave} activeCategory={SETTINGS_TABS.find(tab => tab.id === initialTab)?.id ?? 'appearance'} onCategoryChange={onTabChange} onReset={reset} editorExtras={<EditorExtras />} showAdmin={!!account?.account.admin}
         panels={{
           appearance: <div data-testid="settings-device"><Appearance /></div>,
           editor: <><EditorSettings /><EditorExtras /></>,
@@ -92,12 +94,14 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
                     </PreferenceRow>
                     {files.pending > 0 && <PreferenceRow label={t('Files waiting to upload')}><span data-testid="quota-pending">{files.pending}</span></PreferenceRow>}
                   </PreferenceGroup>
+                  <AccountEmail account={account.account} />
                 </div>
               )}
             </>
           ),
           sync: <PreferenceGroup title={t('Sync')}><PreferenceRow label={t('Status')}><span data-testid="settings-sync">{ws.rt.lastError || (ws.rt.lastSyncAt ? t('Synced') : t('Connecting'))}</span></PreferenceRow><PreferenceRow label={t('Sync')}><button type="button" className="ds-btn ds-btn--sm" onClick={() => ws.rt.retry()}>{t('Sync now')}</button></PreferenceRow></PreferenceGroup>,
           connections: <AIConnectionsSettings />,
+          ...(account?.account.admin ? { admin: <WaitlistAdmin /> } : {}),
           shortcuts: <ShortcutsSettings />,
           about: <About />,
         }}

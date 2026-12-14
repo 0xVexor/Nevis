@@ -12,6 +12,7 @@ import (
 	"github.com/nevis-app/nevis/server/internal/apierr"
 	"github.com/nevis-app/nevis/server/internal/auth"
 	"github.com/nevis-app/nevis/server/internal/blobs"
+	"github.com/nevis-app/nevis/server/internal/mail"
 	"github.com/nevis-app/nevis/server/internal/mcp"
 	"github.com/nevis-app/nevis/server/internal/store"
 )
@@ -35,7 +36,9 @@ type Config struct {
 
 	// Secret signs the sign-up challenges.
 	Secret string
-	// Registration: "open", "invite" or "closed". InviteCodes are the accepted codes when "invite".
+	// Registration: "open", "invite", "waitlist" or "closed". InviteCodes are the accepted codes when "invite". With
+	// "waitlist", people leave an e-mail address; an admin accepts it (`nevis-server waitlist accept`) and the
+	// e-mailed invitation is the only way to sign up.
 	Registration string
 	InviteCodes  map[string]bool
 	// PowBits is the difficulty of the sign-up proof of work (0 = off).
@@ -52,6 +55,11 @@ type Config struct {
 	WebDir string
 	// InsecureCookies lets the session cookie travel over plain http (development on localhost only).
 	InsecureCookies bool
+	// Mailer sends e-mail (nil = only logged). PublicURL is the address of the web app in e-mailed links (https://...).
+	Mailer    mail.Sender
+	PublicURL string
+	// AdminUsers are the user names (lower case) that may manage the waitlist (ADMIN_USERS).
+	AdminUsers map[string]bool
 	// Cost is the scrypt cost of password hashes (tests use a cheap one).
 	Cost auth.Cost
 
@@ -104,6 +112,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /v1/auth/signin", s.signin)
 	s.mux.HandleFunc("POST /v1/auth/recover", s.recoverAccount)
 	s.mux.HandleFunc("POST /v1/auth/signout", s.authed(s.signout))
+	s.mux.HandleFunc("POST /v1/waitlist", s.joinWaitlist)
+	s.mux.HandleFunc("POST /v1/auth/email/verify", s.verifyEmail)
+	s.mux.HandleFunc("POST /v1/auth/password/forgot", s.forgotPassword)
+	s.mux.HandleFunc("POST /v1/auth/password/reset", s.resetPassword)
+	s.mux.HandleFunc("PUT /v1/me/email", s.authed(s.setEmail))
+	s.mux.HandleFunc("GET /v1/admin/waitlist", s.admin(s.adminWaitlist))
+	s.mux.HandleFunc("POST /v1/admin/waitlist/accept", s.admin(s.adminWaitlistAccept))
+	s.mux.HandleFunc("POST /v1/admin/waitlist/reject", s.admin(s.adminWaitlistReject))
 	s.mux.HandleFunc("GET /v1/me", s.authed(s.me))
 	s.mux.HandleFunc("GET /v1/me/appearance", s.authed(s.appearance))
 	s.mux.HandleFunc("PATCH /v1/me/appearance", s.authed(s.appearance))
@@ -184,7 +200,7 @@ func failErr(w http.ResponseWriter, e *apierr.Error) {
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "name": "nevis", "version": s.Version, "proto": Proto, "minProto": MinProto, "registration": s.registration(), "powBits": s.PowBits})
+	writeJSON(w, 200, map[string]any{"ok": true, "name": "nevis", "version": s.Version, "proto": Proto, "minProto": MinProto, "registration": s.registration(), "powBits": s.PowBits, "email": s.mailer().Enabled()})
 }
 
 func (s *Server) registration() string {

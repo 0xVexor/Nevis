@@ -4,7 +4,7 @@ import { t } from './i18n'
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { uuidv7 } from '@nevis/protocol'
-import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, me, recoverAccount, renameWorkspace, signIn, signOut, signUp, workspaces, type Me, type WorkspaceInfo } from './auth'
+import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, forgotPassword, joinWaitlist, me, recoverAccount, renameWorkspace, resetPassword, serverInfo, signIn, signOut, signUp, takeEmailLink, verifyEmail, workspaces, type EmailLink, type Me, type ServerInfo, type WorkspaceInfo } from './auth'
 import { syncAccountAppearance } from './accountAppearance'
 import { Lab, type Note, type Status } from './lab'
 import { appInfo, getDesktopPreference, isDesktop, onWindowFlush, setDesktopPreference, setServer } from './desktop'
@@ -90,49 +90,127 @@ function LabView({ lab, started, onSignOut }: { lab: Lab; started: Promise<void>
 
 const errText = (e: unknown): string => {
   if (e instanceof AuthError) {
-    const m: Record<string, string> = { bad_credentials: t('The username or password is not right'), rate_limited: t('Too many tries; try again in a moment'), username_taken: t('This username is taken'), registration_closed: t('This server does not accept new accounts'), bad_invite: t('The invite code is incorrect'), weak_password: t('Password needs at least eight characters'), bad_recovery_key: t('The recovery key is incorrect') }
+    const m: Record<string, string> = { bad_credentials: t('The username or password is not right'), rate_limited: t('Too many tries; try again in a moment'), username_taken: t('This username is taken'), registration_closed: t('This server does not accept new accounts'), bad_invite: t('The invite code is incorrect'), weak_password: t('Password needs at least eight characters'), bad_recovery_key: t('The recovery key is incorrect'), bad_email: t('This e-mail address is not valid'), email_taken: t('Another account uses this e-mail address'), bad_token: t('This link is wrong, used or expired'), waitlist_only: t('Join the waitlist: you get an e-mail when your account is ready') }
     return m[e.code] ?? e.message
   }
   return t('The server is not reachable')
 }
 
-function SignInForm({ onDone, onServer }: { onDone: (recoveryKey?: string) => Promise<void>; onServer?: () => void }) {
-  const [mode, setMode] = useState<'in' | 'up' | 'recover'>('in')
+type AuthMode = 'in' | 'up' | 'recover' | 'waitlist' | 'joined' | 'forgot' | 'sent'
+
+function SignInForm({ onDone, onServer, invite }: { onDone: (recoveryKey?: string) => Promise<void>; onServer?: () => void; invite?: string }) {
+  const [mode, setMode] = useState<AuthMode>(invite ? 'up' : 'in')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [info, setInfo] = useState<ServerInfo | null>(null)
+  useEffect(() => { void serverInfo().then(setInfo, () => setInfo(null)) }, [])
+  const waitlist = info?.registration === 'waitlist' && !invite
+  const go = (next: AuthMode) => { setMode(next); setErr('') }
   const submit = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault()
     const f = new FormData(ev.currentTarget)
-    const u = String(f.get('username') ?? '').trim(), p = String(f.get('password') ?? ''), inv = String(f.get('invite') ?? '')
+    const u = String(f.get('username') ?? '').trim(), p = String(f.get('password') ?? ''), inv = invite ?? String(f.get('invite') ?? '')
+    const email = String(f.get('email') ?? '').trim()
     setBusy(true); setErr('')
     try {
       if (mode === 'in') { await signIn(u, p, deviceLabel()); await onDone() }
+      else if (mode === 'waitlist') { await joinWaitlist(email); go('joined') }
+      else if (mode === 'forgot') { await forgotPassword(email); go('sent') }
       else {
         const r = mode === 'recover'
           ? await recoverAccount(u, String(f.get('recoveryKey') ?? ''), p, deviceLabel())
-          : await signUp(u, p, deviceLabel(), inv)
+          : await signUp(u, p, deviceLabel(), inv, email)
         await onDone(r.recoveryKey)
       }
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
+  if (mode === 'joined' || mode === 'sent') {
+    return (
+      <Frame surface="auth">
+        <h1 data-testid="auth-done">{mode === 'joined' ? t('You are on the waitlist') : t('Check your e-mail')}</h1>
+        <p>{mode === 'joined' ? t('We will send you an e-mail when your account is ready.') : t('If an account has this confirmed address, we sent it a link to choose a new password. The link works for 30 minutes.')}</p>
+        <div className="onb-actions"><Button variant="primary" onClick={() => go('in')}>{t('Back to sign in')}</Button></div>
+      </Frame>
+    )
+  }
+  const titles: Record<Exclude<AuthMode, 'joined' | 'sent'>, [string, string]> = {
+    in: [t('Sign in'), t('Sign in so your notes sync.')],
+    up: invite ? [t('Create account'), t('Your invitation is ready. Choose a username and a password.')] : [t('Create account'), t('Create an account to sync your notes.')],
+    recover: [t('Recover account'), t('Enter your recovery key and choose a new password.')],
+    waitlist: [t('Join the waitlist'), t('New accounts open in turns. Leave your e-mail address and we will tell you when your account is ready.')],
+    forgot: [t('Forgot your password?'), t('Enter the e-mail address of your account. We will send you a link to choose a new password.')],
+  }
+  const submitText: Record<Exclude<AuthMode, 'joined' | 'sent'>, string> = { in: t('Sign in'), up: t('Create account'), recover: t('Reset password'), waitlist: t('Join the waitlist'), forgot: t('Send the link') }
+  const emailOnly = mode === 'waitlist' || mode === 'forgot'
   return (
     <Frame surface="auth">
-      <h1>{mode === 'recover' ? t('Recover account') : mode === 'in' ? t('Sign in') : t('Create account')}</h1>
-      <p>{mode === 'recover' ? t('Enter your recovery key and choose a new password.') : mode === 'in' ? t('Sign in so your notes sync.') : t('Create an account to sync your notes.')}</p>
+      <h1>{titles[mode][0]}</h1>
+      <p>{titles[mode][1]}</p>
       <form onSubmit={e => void submit(e)} data-testid="auth-form" className="onb-form">
-        <label className="onb-field"><span>{t('Username')}</span><input className="ds-field" name="username" autoComplete="username" required dir="ltr" /></label>
+        {emailOnly && <label className="onb-field"><span>{t('E-mail')}</span><input key={mode} className="ds-field" name="email" type="email" autoComplete="email" required dir="ltr" /></label>}
+        {!emailOnly && <label className="onb-field"><span>{mode === 'in' ? t('Username or e-mail') : t('Username')}</span><input className="ds-field" name="username" autoComplete="username" required dir="ltr" /></label>}
         {mode === 'recover' && <label className="onb-field"><span>{t('Recovery key')}</span><input className="ds-field" name="recoveryKey" required dir="ltr" autoComplete="off" /></label>}
-        <label className="onb-field"><span>{t(mode === 'recover' ? 'New password' : 'Password')}</span><input key={mode} className="ds-field" name="password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required dir="ltr" /></label>
-        {mode === 'up' && <label className="onb-field"><span>{t('Invite code (if needed)')}</span><input className="ds-field" name="invite" dir="ltr" /></label>}
+        {!emailOnly && <label className="onb-field"><span>{t(mode === 'recover' ? 'New password' : 'Password')}</span><input key={mode} className="ds-field" name="password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required dir="ltr" /></label>}
+        {mode === 'up' && !invite && <label className="onb-field"><span>{t('E-mail (optional)')}</span><input className="ds-field" name="email" type="email" autoComplete="email" dir="ltr" /></label>}
+        {mode === 'up' && !invite && <label className="onb-field"><span>{t('Invite code (if needed)')}</span><input className="ds-field" name="invite" dir="ltr" /></label>}
         {err && <p className="err" role="alert" data-testid="auth-error">{err}</p>}
         <div className="onb-actions">
-          <Button type="button" variant="ghost" disabled={busy} data-testid="auth-switch" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr('') }}>{mode === 'in' ? t('I have no account') : t('I have an account')}</Button>
-          <Button type="submit" variant="primary" disabled={busy} data-testid="auth-submit">{mode === 'recover' ? t('Reset password') : mode === 'in' ? t('Sign in') : t('Create account')}</Button>
+          <Button type="button" variant="ghost" disabled={busy} data-testid="auth-switch" onClick={() => go(mode === 'in' ? (waitlist ? 'waitlist' : 'up') : 'in')}>{mode === 'in' ? t('I have no account') : t('I have an account')}</Button>
+          <Button type="submit" variant="primary" disabled={busy} data-testid="auth-submit">{submitText[mode]}</Button>
         </div>
         {busy && <Pending />}
       </form>
-      {mode === 'in' && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setErr(''); setMode('recover') }}>{t('Forgot your password?')}</Button>}
+      {mode === 'in' && <Button variant="ghost" size="sm" disabled={busy} data-testid="auth-forgot" onClick={() => go(info?.email ? 'forgot' : 'recover')}>{t('Forgot your password?')}</Button>}
+      {mode === 'forgot' && <Button variant="ghost" size="sm" disabled={busy} onClick={() => go('recover')}>{t('Use my recovery key instead')}</Button>}
       {onServer && <Button variant="ghost" size="sm" disabled={busy} icon={<Icon name="settings" size={16} />} data-testid="custom-server" onClick={onServer}>{t('Server address')}</Button>}
+    </Frame>
+  )
+}
+
+/** A link from an e-mail that is not a sign-up: confirm the address, or choose a new password. */
+function EmailLinkScreen({ link, onDone }: { link: EmailLink; onDone: () => void }) {
+  const [state, setState] = useState<'ready' | 'busy' | 'done'>(link.kind === 'verify' ? 'busy' : 'ready')
+  const [err, setErr] = useState('')
+  const started = useRef(false)
+  useEffect(() => {
+    if (link.kind !== 'verify' || started.current) return
+    started.current = true
+    verifyEmail(link.token).then(() => setState('done'), e => { setErr(errText(e)); setState('ready') })
+  }, [link])
+  const submit = async (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault()
+    const f = new FormData(ev.currentTarget)
+    const p = String(f.get('password') ?? ''), again = String(f.get('again') ?? '')
+    if (p !== again) { setErr(t('The two passwords are not the same')); return }
+    setState('busy'); setErr('')
+    try { await resetPassword(link.token, p); setState('done') } catch (e) { setErr(errText(e)); setState('ready') }
+  }
+  if (link.kind === 'verify') {
+    return (
+      <Frame surface="auth">
+        <h1>{t('Confirm e-mail')}</h1>
+        {state === 'busy' && <Pending />}
+        {state === 'done' && <p data-testid="auth-done">{t('Your e-mail address is confirmed. You can use it to sign in and to reset your password.')}</p>}
+        {err && <p className="err" role="alert" data-testid="auth-error">{err}</p>}
+        <div className="onb-actions"><Button variant="primary" onClick={onDone}>{t('Continue')}</Button></div>
+      </Frame>
+    )
+  }
+  return (
+    <Frame surface="auth">
+      <h1>{t('Choose a new password')}</h1>
+      {state === 'done'
+        ? <><p data-testid="auth-done">{t('Your password is changed. All your devices are signed out. Sign in with the new password.')}</p><div className="onb-actions"><Button variant="primary" onClick={onDone}>{t('Sign in')}</Button></div></>
+        : <form onSubmit={e => void submit(e)} data-testid="auth-form" className="onb-form">
+            <label className="onb-field"><span>{t('New password')}</span><input className="ds-field" name="password" type="password" autoComplete="new-password" required minLength={8} dir="ltr" /></label>
+            <label className="onb-field"><span>{t('New password again')}</span><input className="ds-field" name="again" type="password" autoComplete="new-password" required minLength={8} dir="ltr" /></label>
+            {err && <p className="err" role="alert" data-testid="auth-error">{err}</p>}
+            <div className="onb-actions">
+              <Button type="button" variant="ghost" disabled={state === 'busy'} onClick={onDone}>{t('Cancel')}</Button>
+              <Button type="submit" variant="primary" disabled={state === 'busy'} data-testid="auth-submit">{t('Reset password')}</Button>
+            </div>
+            {state === 'busy' && <Pending />}
+          </form>}
     </Frame>
   )
 }
@@ -381,9 +459,18 @@ function ServerForm({ onDone, onBack }: { onDone: () => void; onBack: () => void
   )
 }
 
+/** Read once at load: the link leaves the address bar at once, and StrictMode may run a state initializer twice. */
+const startLink = takeEmailLink()
+
 function Root() {
   useSettings()
   const route = useRoute()
+  const [link, setLink] = useState<EmailLink | undefined>(startLink)
+  useEffect(() => { // a link pasted into a tab that is already open
+    const take = () => { const next = takeEmailLink(); if (next) setLink(next) }
+    addEventListener('hashchange', take)
+    return () => removeEventListener('hashchange', take)
+  }, [])
   const [state, setState] = useState<'loading' | 'server' | 'out' | 'unreachable' | { me: Me; recoveryKey?: string }>('loading')
   const refreshing = useRef(false)
   const pendingRecovery = useRef<string | undefined>(undefined)
@@ -421,9 +508,10 @@ function Root() {
   // the start animation (index.html) fades away once the app has something to show
   useEffect(() => { if (state !== 'loading') (window as unknown as { __splashDone?: () => void }).__splashDone?.() }, [state])
   if (route.name === 'share') return <PublicShareView token={route.token} />
+  if (link && link.kind !== 'invite') return <EmailLinkScreen link={link} onDone={() => { setLink(undefined); void refresh() }} />
   if (state === 'loading') return <Frame><Pending /></Frame>
   if (state === 'server') return <ServerForm onDone={() => void refresh()} onBack={() => void refresh()} />
-  if (state === 'out') return <SignInForm onDone={refresh} onServer={isDesktop ? () => setState('server') : undefined} />
+  if (state === 'out') return <SignInForm key={link?.token ?? 'plain'} onDone={async key => { setLink(undefined); await refresh(key) }} onServer={isDesktop ? () => setState('server') : undefined} invite={link?.kind === 'invite' ? link.token : undefined} />
   if (state === 'unreachable') return <Frame surface="auth"><h1>{t('The server is not reachable')}</h1><div className="onb-actions">{isDesktop && <Button variant="ghost" onClick={() => setState('server')}>{t('Server address')}</Button>}<Button variant="primary" onClick={() => void refresh()}>{t('Try again')}</Button></div></Frame>
   return <Home who={state.me} recoveryKey={state.recoveryKey} onSignedOut={() => setState('out')} />
 }
