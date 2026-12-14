@@ -18,6 +18,8 @@ export interface CardInfo {
   pageTitle: string
   question: string
   answer: string
+  /** the card's own tags (not the tags of its deck page) */
+  tags: { id: string; name: string }[]
   isNew: boolean
   isDue: boolean
   due: number
@@ -94,6 +96,7 @@ export function collectCards(ops: OpInput[], wsId: string, nowMs: number): { car
         seen.add(card.cardId)
         const rec = recs.get(card.cardId)
         cards.push({
+          tags: pageTags(fields, card.cardId).map(id => ({ id, name: tagNameOf(fields, id) })),
           cardId: card.cardId,
           blockId: String(toggle.getAttribute('blockId') ?? ''),
           pageId: p.id,
@@ -115,7 +118,12 @@ export function collectCards(ops: OpInput[], wsId: string, nowMs: number): { car
   return { cards, pages, fields, recs }
 }
 
-/** Tag ids set on a page (fields `tag:<id>` = true on the page record). */
+const tagNameOf = (fields: FieldStore, id: string) => {
+  const v = fields.get(id)?.get('name')?.val
+  return typeof v === 'string' ? v : ''
+}
+
+/** Tag ids set on an entity: a page, or a card (fields `tag:<id>` = true on its record) (fields `tag:<id>` = true on the page record). */
 export function pageTags(fields: FieldStore, pageId: string): string[] {
   const m = fields.get(pageId)
   if (!m) return []
@@ -147,9 +155,10 @@ export function filterCards(all: ReturnType<typeof collectCards>, f: CardFilter)
   const status: CardStatus = f.status ?? (f.dueOnly ? 'due' : 'all')
   const q = f.query ? norm(f.query) : ''
   const inFolder = (pageId: string) => !f.folderId || folderPath(all.pages, pageId).some(x => x.id === f.folderId)
-  const tagged = (pageId: string) => !f.tagId || pageTags(all.fields, pageId).includes(f.tagId)
+  // a card has a tag when the card itself, its deck page, or a page above the deck has it
+  const tagged = (c: CardInfo) => !f.tagId || c.tags.some(t => t.id === f.tagId) || [c.pageId, ...folderPath(all.pages, c.pageId).map(x => x.id)].some(id => pageTags(all.fields, id).includes(f.tagId!))
   const list = all.cards.filter(c =>
-    (!f.pageId || c.pageId === f.pageId) && inFolder(c.pageId) && tagged(c.pageId) &&
+    (!f.pageId || c.pageId === f.pageId) && inFolder(c.pageId) && tagged(c) &&
     (!q || norm(c.question).includes(q) || norm(c.answer).includes(q)) &&
     (status === 'all' || (status === 'new' && c.isNew) || (status === 'due' && c.isDue) || (status === 'learned' && !c.isNew && !c.isDue)),
   )
@@ -163,6 +172,8 @@ export interface DeckInfo {
   title: string
   folder: { id: string; title: string }[]
   tags: { id: string; name: string }[]
+  /** tags that are on at least one card of the deck */
+  cardTags: { id: string; name: string }[]
   total: number
   new: number
   due: number
@@ -192,6 +203,7 @@ export function listDecks(all: ReturnType<typeof collectCards>, folderId = ''): 
       title: list[0]!.pageTitle,
       folder,
       tags: pageTags(all.fields, pageId).map(id => ({ id, name: tagName(id) })),
+      cardTags: [...new Map(list.flatMap(c => c.tags).map(t => [t.id, t])).values()],
       total: list.length,
       new: list.filter(c => c.isNew).length,
       due: list.filter(c => c.isDue).length,

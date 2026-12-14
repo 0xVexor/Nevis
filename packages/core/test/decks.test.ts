@@ -65,4 +65,13 @@ describe('deck tree', () => {
     expect(reviewQueue(input(), null, 't-web').map(c => c.id)).toEqual([])
     expect(reviewQueue(input(), null).length).toBe(3)
   })
+
+  it('filters by a tag on a single card, across decks', () => {
+    const tagged = { ...input(), cardTags: new Map([['c2', ['t-sql']], ['p1', ['t-sql']]]) }
+    expect(deckTagIds(tagged).sort()).toEqual(['t-java', 't-sql', 't-web'])
+    const rows = flatRows(deckTree(tagged, { tagId: 't-sql' }), new Set())
+    expect(rows.map(n => `${n.kind}:${n.id}:${n.total}`)).toEqual(['group:java:1', 'deck:coll:1', 'deck:spring:1'])
+    expect(reviewQueue(tagged, null, 't-sql').map(c => c.id)).toEqual(['c2']) // p1 is learned, not due
+    expect(reviewQueue(tagged, 'java', 't-sql').map(c => c.id)).toEqual(['c2'])
+  })
 })

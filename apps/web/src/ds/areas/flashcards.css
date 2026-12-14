@@ -105,3 +105,7 @@
 .fc-group-toggle { cursor: pointer; background: none; }
 .fc-group-toggle:hover { background: var(--ds-hover); color: var(--ds-text); }
 .fc-deck[data-kind="group"] .ds-list-main b { font-weight: 650; }
+.fc-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-s2); margin-block-start: var(--ds-s3); }
+.fc-card-tag-inherited { color: var(--ds-text-3); font-size: var(--ds-text-small); }
+.fc-card-tag-input { min-inline-size: 8em; flex: 0 1 12em; border: 1px dashed var(--ds-line); border-radius: var(--ds-r); background: none; padding: 2px var(--ds-s2); font: inherit; font-size: var(--ds-text-small); color: var(--ds-text); }
+.fc-card-tag-input:focus { outline: none; border-style: solid; border-color: var(--ds-accent); }

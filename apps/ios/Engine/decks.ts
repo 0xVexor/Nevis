@@ -26,6 +26,7 @@ async function deckInput(rt: SyncRuntime): Promise<DeckInputWithTags> {
     cards: cache.cards,
     pages: s.pages,
     pageTags: s.pageTags,
+    cardTags: s.cardTags,
     recs: cache.recs,
     now: Date.now(),
     untitled: t('Untitled'),

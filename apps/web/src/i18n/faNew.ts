@@ -270,4 +270,7 @@ export const FA_NEW: Record<string, string> = {
   "Last reviewed first": "آخرین مرور اول",
   "Filter decks by tag": "پالایش دسته‌ها با برچسب",
   "No deck matches": "دسته‌ای پیدا نشد",
+  "Add a tag": "افزودن برچسب",
+  "Add a tag to this card": "افزودن برچسب به این کارت",
+  "Tag of the deck": "برچسب دسته",
 }

@@ -17,6 +17,7 @@ import {
   importLegacyDraft,
   insertDataUrlMedia,
   mutateCardRate,
+  mutateCardTag,
   mutateTaskAdd,
   mutateTaskDelete,
   mutateTaskToggle,
@@ -629,6 +630,10 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
     case 'rateCard':
       assertWritable(runtime)
       await mutateCardRate(runtime, data as { cardId: string; grade: number; durationMs?: number })
+      return queryFlashcards(runtime)
+    case 'tagCard':
+      assertWritable(runtime)
+      await mutateCardTag(runtime, data as { cardId: string; name: string; on?: boolean })
       return queryFlashcards(runtime)
     case 'deckRows': return queryDeckRows(runtime, (data || {}) as DeckRowsRequest)
     case 'deckQueue': return queryDeckQueue(runtime, (data || {}) as DeckQueueRequest)

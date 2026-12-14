@@ -76,11 +76,13 @@ func (s *Server) mcpCreateFlashcards(ctx context.Context, p *store.Principal, ar
 		return "", fmt.Errorf("give exactly one of pageId (an existing deck) or newDeckTitle (a new deck page)")
 	}
 	cards := make([]mcp.CardInput, 0, len(rawCards))
+	tagNames := make([][]string, 0, len(rawCards))
 	for _, rc := range rawCards {
 		m, _ := rc.(map[string]any)
 		q, _ := m["question"].(string)
 		a, _ := m["answer"].(string)
 		cards = append(cards, mcp.CardInput{Question: q, Answer: a})
+		tagNames = append(tagNames, stringList(m, "tags"))
 	}
 	var ops []mcp.OpInput
 	var err error
@@ -117,6 +119,38 @@ func (s *Server) mcpCreateFlashcards(ctx context.Context, p *store.Principal, ar
 	if w.Payload != "" {
 		if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, w.Payload); err != nil {
 			return "", err
+		}
+	}
+	// tags of the added cards (matched by question: skipped cards are not tagged)
+	if added, ok := w.Report["added"].([]any); ok {
+		ids := map[string]string{}
+		for _, a := range added {
+			am, _ := a.(map[string]any)
+			q, _ := am["question"].(string)
+			id, _ := am["cardId"].(string)
+			ids[strings.Join(strings.Fields(q), " ")] = id
+		}
+		tagIDs := map[string]string{}
+		for i, c := range cards {
+			id := ids[strings.Join(strings.Fields(c.Question), " ")]
+			if id == "" {
+				continue
+			}
+			for _, name := range tagNames[i] {
+				key := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "#"))
+				tid, seen := tagIDs[key]
+				if !seen {
+					if tid, err = s.resolveTag(ctx, p, ops, wsID, "", name, true); err != nil {
+						return "", err
+					}
+					tagIDs[key] = tid
+				}
+				if tid != "" {
+					if err := s.setCardTag(ctx, p, wsID, id, tid, true); err != nil {
+						return "", err
+					}
+				}
+			}
 		}
 	}
 	w.Report["deckId"] = pageID
@@ -166,6 +200,21 @@ func (s *Server) mcpUpdateFlashcard(ctx context.Context, p *store.Principal, arg
 	if w.Payload != "" {
 		if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, w.Payload); err != nil {
 			return "", err
+		}
+	}
+	// a new question gives a new id: keep the card's own tags
+	if newID, _ := w.Report["cardId"].(string); newID != "" && newID != cardID {
+		if all, _, err := s.mcp.QueryFlashcards(ops, wsID, s.Now().UnixMilli(), mcp.FlashcardFilter{PageID: pageID}); err == nil {
+			for _, c := range all {
+				if c.CardID != cardID {
+					continue
+				}
+				for _, t := range c.Tags {
+					if err := s.setCardTag(ctx, p, wsID, newID, t.ID, true); err != nil {
+						return "", err
+					}
+				}
+			}
 		}
 	}
 	w.Report["ok"] = true
@@ -250,7 +299,126 @@ func (s *Server) mcpMoveFlashcards(ctx context.Context, p *store.Principal, args
 			return "", err
 		}
 	}
+	// a moved card has a new id: give it the tags of the old one
+	tagsOf := map[string][]mcp.FlashcardTag{}
+	if all, _, err := s.mcp.QueryFlashcards(ops, wsID, s.Now().UnixMilli(), mcp.FlashcardFilter{PageID: srcID}); err == nil {
+		for _, c := range all {
+			tagsOf[c.CardID] = c.Tags
+		}
+	}
+	if moved, ok := report["moved"].([]any); ok {
+		for _, m := range moved {
+			mm, _ := m.(map[string]any)
+			oldID, _ := mm["previousCardId"].(string)
+			newID, _ := mm["cardId"].(string)
+			for _, t := range tagsOf[oldID] {
+				if err := s.setCardTag(ctx, p, wsID, newID, t.ID, true); err != nil {
+					return "", err
+				}
+			}
+		}
+	}
 	report["fromDeckId"] = srcID
 	report["toDeckId"] = dstID
 	return jsonText(report), nil
+}
+
+// resolveTag returns the id of a tag given by id or by name. A name that does not exist yet creates the tag when create is true.
+func (s *Server) resolveTag(ctx context.Context, p *store.Principal, ops []mcp.OpInput, wsID, tagID, tagName string, create bool) (string, error) {
+	if tagID != "" {
+		if !envelope.ValidWorkspace(tagID) {
+			return "", fmt.Errorf("invalid tagId")
+		}
+		return tagID, nil
+	}
+	tagName = strings.TrimPrefix(strings.TrimSpace(tagName), "#")
+	if tagName == "" {
+		return "", fmt.Errorf("tagId or tagName is required")
+	}
+	raw, err := s.mcp.ListTags(ops, wsID)
+	if err != nil {
+		return "", err
+	}
+	var tags []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(raw, &tags)
+	for _, t := range tags {
+		if strings.EqualFold(strings.TrimSpace(t.Name), tagName) {
+			return t.ID, nil
+		}
+	}
+	if !create {
+		return "", nil
+	}
+	id := auth.NewID()
+	hlc, err := s.nextHLC(ctx, p.AccountID)
+	if err != nil {
+		return "", err
+	}
+	recP, err := s.mcp.EncodeRec("tag", hlc, map[string]any{"name": tagName, "color": "gray", "createdAt": s.Now().UnixMilli()})
+	if err != nil {
+		return "", err
+	}
+	if err := s.pushMCPOp(ctx, p.AccountID, wsID, id, recP); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// setCardTag writes one tag of one card (a `card` record holds only the card's tags).
+func (s *Server) setCardTag(ctx context.Context, p *store.Principal, wsID, cardID, tagID string, on bool) error {
+	hlc, err := s.nextHLC(ctx, p.AccountID)
+	if err != nil {
+		return err
+	}
+	recP, err := s.mcp.EncodeRec("card", hlc, map[string]any{"tag:" + tagID: on})
+	if err != nil {
+		return err
+	}
+	return s.pushMCPOp(ctx, p.AccountID, wsID, cardID, recP)
+}
+
+func (s *Server) mcpTagFlashcards(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID := strArg(args, "workspaceId")
+	ids := stringList(args, "cardIds")
+	if len(ids) == 0 {
+		return "", fmt.Errorf("cardIds is required")
+	}
+	on := true
+	if v, ok := args["on"].(bool); ok {
+		on = v
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	if err != nil {
+		return "", err
+	}
+	cards, _, err := s.mcp.QueryFlashcards(ops, wsID, s.Now().UnixMilli(), mcp.FlashcardFilter{})
+	if err != nil {
+		return "", err
+	}
+	known := map[string]bool{}
+	for _, c := range cards {
+		known[c.CardID] = true
+	}
+	tagID, err := s.resolveTag(ctx, p, ops, wsID, strArg(args, "tagId"), strArg(args, "tagName"), on)
+	if err != nil {
+		return "", err
+	}
+	if tagID == "" {
+		return jsonText(map[string]any{"ok": true, "changed": []string{}, "note": "no tag with this name"}), nil
+	}
+	changed, notFound := []string{}, []string{}
+	for _, id := range ids {
+		if !known[id] {
+			notFound = append(notFound, id)
+			continue
+		}
+		if err := s.setCardTag(ctx, p, wsID, id, tagID, on); err != nil {
+			return "", err
+		}
+		changed = append(changed, id)
+	}
+	return jsonText(map[string]any{"ok": true, "tagId": tagID, "on": on, "changed": changed, "notFound": notFound}), nil
 }

@@ -213,6 +213,13 @@ final class Library: ObservableObject {
         }
     }
 
+    /// Adds a tag to one card by name (a new name creates the tag), or removes it.
+    func tagCard(id: String, name: String, on: Bool) async throws {
+        let cardData = try await workspace.call("tagCard", ["cardId": id, "name": name, "on": on] as [String: Any], as: FlashcardsPayload.self)
+        flashcards = cardData.cards
+        reviewTimes = cardData.times
+    }
+
     /// The deck list as a tree, filtered by tag and title, in the chosen order. Closed groups hide their children.
     func deckRows(tagId: String, query: String, sort: String, closed: [String]) async throws -> DeckRowsPayload {
         try await workspace.call("deckRows", ["tagId": tagId, "query": query, "sort": sort, "closed": closed] as [String: Any], as: DeckRowsPayload.self)

@@ -1,4 +1,4 @@
-// The Flashcards screen's deck list, as a tree that follows the page tree: a deck is a page that holds cards, and the pages above it
+// The Flashcards screen's deck list (a tag filter keeps the cards that have the tag on the card, its deck, or a group above), as a tree that follows the page tree: a deck is a page that holds cards, and the pages above it
 // (folders, or ordinary pages with sub-pages) are its groups. A group shows the sum of the decks inside it, at any depth, and can be
 // reviewed as one deck. Pure: no DOM, so it is tested in plain Node (test/decks.test.ts).
 import { isDue, type RawCard, type Rec } from './cards'
@@ -13,6 +13,8 @@ export interface DeckInput {
   cards: readonly RawCard[]
   pages: readonly { id: string; title: string; parent: string; trashed?: boolean }[]
   pageTags: ReadonlyMap<string, readonly string[]>
+  /** a card's own tags (card id -> tag ids); a card also has the tags of its page and of the pages above it */
+  cardTags?: ReadonlyMap<string, readonly string[]>
   recs: ReadonlyMap<string, Rec>
   now: number
   untitled: string
@@ -21,42 +23,47 @@ export interface DeckView { tagId?: string; query?: string; sort?: DeckSort }
 
 const fold = (s: string) => s.toLocaleLowerCase().replace(/\s+/g, ' ').trim()
 
-/** The decks (pages with cards) that pass the tag filter. A tag on a group (a page above the deck) counts too. */
-export function visibleDeckIds(input: DeckInput, tagId = ''): Set<string> {
-  const byId = new Map(input.pages.map(p => [p.id, p]))
-  const out = new Set<string>()
-  for (const c of input.cards) {
-    if (out.has(c.pageId)) continue
-    if (!tagId) { out.add(c.pageId); continue }
-    for (let id = c.pageId, seen = new Set<string>(); id && !seen.has(id); seen.add(id), id = byId.get(id)?.parent ?? '') {
-      if (input.pageTags.get(id)?.includes(tagId)) { out.add(c.pageId); break }
-    }
+/** Does the card have the tag: on the card itself, on its deck page, or on a page above the deck? */
+export function cardHasTag(input: DeckInput, card: RawCard, tagId: string, byId = new Map(input.pages.map(p => [p.id, p]))): boolean {
+  if (!tagId) return true
+  if (input.cardTags?.get(card.id)?.includes(tagId)) return true
+  for (let id = card.pageId, seen = new Set<string>(); id && !seen.has(id); seen.add(id), id = byId.get(id)?.parent ?? '') {
+    if (input.pageTags.get(id)?.includes(tagId)) return true
   }
-  return out
+  return false
+}
+
+/** The cards that pass the tag filter. */
+export function taggedCards(input: DeckInput, tagId = ''): RawCard[] {
+  if (!tagId) return [...input.cards]
+  const byId = new Map(input.pages.map(p => [p.id, p]))
+  return input.cards.filter(c => cardHasTag(input, c, tagId, byId))
+}
+
+/** The decks (pages) that hold at least one card that passes the tag filter. */
+export function visibleDeckIds(input: DeckInput, tagId = ''): Set<string> {
+  return new Set(taggedCards(input, tagId).map(c => c.pageId))
 }
 
 /** The cards to review for a deck, a group (every deck inside it), or `null` = all visible decks. Due first, oldest due first. */
 export function reviewQueue(input: DeckInput, scope: string | null, tagId = ''): RawCard[] {
-  const visible = visibleDeckIds(input, tagId)
   const byId = new Map(input.pages.map(p => [p.id, p]))
   const inScope = (pageId: string) => {
     if (scope === null) return true
     for (let id = pageId, seen = new Set<string>(); id && !seen.has(id); seen.add(id), id = byId.get(id)?.parent ?? '') if (id === scope) return true
     return false
   }
-  return input.cards
-    .filter(c => visible.has(c.pageId) && inScope(c.pageId) && isDue(input.recs.get(c.id), input.now))
+  return taggedCards(input, tagId)
+    .filter(c => inScope(c.pageId) && isDue(input.recs.get(c.id), input.now))
     .sort((a, b) => (input.recs.get(a.id)?.due ?? 0) - (input.recs.get(b.id)?.due ?? 0))
 }
 
 /** The deck tree. A query keeps the decks whose title (or a group title above them) matches, with their groups. */
 export function deckTree(input: DeckInput, view: DeckView = {}): TreeNode[] {
   const byId = new Map(input.pages.filter(p => !p.trashed).map(p => [p.id, p]))
-  const visible = visibleDeckIds(input, view.tagId)
   const q = view.query ? fold(view.query) : ''
   const counts = new Map<string, DeckCounts>()
-  for (const c of input.cards) {
-    if (!visible.has(c.pageId)) continue
+  for (const c of taggedCards(input, view.tagId)) {
     const rec = input.recs.get(c.id)
     const k = counts.get(c.pageId) ?? { total: 0, due: 0, learned: 0, lastReview: 0 }
     k.total++
@@ -119,10 +126,11 @@ export function flatRows(tree: readonly TreeNode[], closed: ReadonlySet<string>)
   return out
 }
 
-/** The tags that are on at least one deck or group above a deck (the filter chips). */
+/** The tags that are on at least one card, deck, or group above a deck (the filter chips). */
 export function deckTagIds(input: DeckInput): string[] {
   const byId = new Map(input.pages.map(p => [p.id, p]))
   const out = new Set<string>()
+  for (const c of input.cards) for (const tg of input.cardTags?.get(c.id) ?? []) out.add(tg)
   for (const id of new Set(input.cards.map(c => c.pageId))) {
     for (let p = id, seen = new Set<string>(); p && !seen.has(p); seen.add(p), p = byId.get(p)?.parent ?? '') for (const tg of input.pageTags.get(p) ?? []) out.add(tg)
   }

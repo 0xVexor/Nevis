@@ -72,6 +72,7 @@ var mcpToolRegistry = map[string]mcpToolFunc{
 	"update_flashcard":      (*Server).mcpUpdateFlashcard,
 	"move_flashcards":       (*Server).mcpMoveFlashcards,
 	"delete_flashcards":     (*Server).mcpDeleteFlashcards,
+	"tag_flashcards":        (*Server).mcpTagFlashcards,
 	"list_databases":        (*Server).mcpListDatabases,
 	"read_database":         (*Server).mcpReadDatabase,
 	"create_database":       (*Server).mcpCreateDatabase,

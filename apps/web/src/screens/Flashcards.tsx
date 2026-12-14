@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { intervalLabel, isDue, type Grade, type RawCard, type Rec } from '@nevis/core'
-import { Button, ChipButton, Icon, SearchField, Screen, Stats, dirOf, useMenu, useUIMotion } from '../ds'
+import { Button, ChipButton, Icon, SearchField, Screen, Stats, Tag, dirOf, useMenu, useUIMotion } from '../ds'
 import { deckTagIds, deckTree, flatRows, reviewQueue, type DeckInput, type DeckSort } from '@nevis/core'
 import { commandHint, commandMatches } from '../shortcutCommands'
 import { locale, t } from '../i18n'
@@ -50,7 +50,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const now = Date.now()
   const recs = data?.recs ?? new Map<string, Rec>()
   const dueOf = (list: RawCard[]) => list.filter(c => isDue(recs.get(c.id), now))
-  const deckInput: DeckInput = { cards, pages: ws.data.pages, pageTags: ws.data.pageTags, recs, now, untitled: t('Untitled') }
+  const deckInput: DeckInput = { cards, pages: ws.data.pages, pageTags: ws.data.pageTags, cardTags: ws.data.cardTags, recs, now, untitled: t('Untitled') }
   const tagIds = deckTagIds(deckInput)
   const activeTag = tagIds.includes(tagId) ? tagId : ''
   const due = reviewQueue(deckInput, null, activeTag)
@@ -220,6 +220,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
           <motion.article key={`${pos}`} className="fc-card" aria-live="polite" initial={motionOf.reduced ? false : { opacity: 0, x: document.documentElement.dir === 'rtl' ? -28 : 28 }} animate={{ opacity: 1, x: 0 }} transition={motionOf.spring}>
             <button type="button" className="fc-source" onClick={() => go({ name: 'page', id: card.pageId })} dir={titleDirOf.get(card.pageId) ?? 'auto'} title={t('Open the page')}>{titleOf.get(card.pageId) || t('Untitled')}<Icon name="arrow-up-right" size={13} className="ds-flip" /></button>
             <h2 className="fc-q" dir={card.questionDir ?? 'auto'} data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
+            <CardTags ws={ws} cardId={card.id} pageId={card.pageId} />
             <AnimatePresence initial={false}>{shown && <motion.div key="answer" className="fc-a-wrap" initial={motionOf.reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={motionOf.reduced ? undefined : { opacity: 0, height: 0 }} transition={motionOf.transition}><div className="fc-a tiptap" data-testid="fc-answer" dir={card.answerDir ?? undefined}>{card.answer.split('\n').map((l, i) => <p key={i} dir={card.answerDirs?.[i] ?? card.answerDir ?? 'auto'}>{l}</p>)}</div></motion.div>}</AnimatePresence>
           </motion.article>
           {!shown ? (
@@ -248,3 +249,23 @@ function readClosed(): Set<string> {
 function writeClosed(ids: Set<string>) { try { localStorage.setItem(CLOSED_KEY, JSON.stringify([...ids])) } catch { /* private mode: keep it for this session */ } }
 function readSort(): DeckSort { try { const v = localStorage.getItem(SORT_KEY); return v === 'due' || v === 'recent' ? v : 'title' } catch { return 'title' } }
 function writeSort(v: DeckSort) { try { localStorage.setItem(SORT_KEY, v) } catch { /* keep it for this session */ } }
+
+/** A card's own tags (removable) and the tags it gets from its deck and the pages above (shown, not removable here), with a field to add one. */
+function CardTags({ ws, cardId, pageId }: { ws: Workspace; cardId: string; pageId: string }) {
+  const [draft, setDraft] = useState('')
+  const nameOf = (id: string) => ws.data.tags.find(x => x.id === id)?.name ?? ''
+  const own = (ws.data.cardTags.get(cardId) ?? []).map(nameOf).filter(Boolean)
+  const inherited: string[] = []
+  const byId = new Map(ws.data.pages.map(p => [p.id, p]))
+  for (let id = pageId, seen = new Set<string>(); id && !seen.has(id); seen.add(id), id = byId.get(id)?.parent ?? '') for (const tg of ws.data.pageTags.get(id) ?? []) { const n = nameOf(tg); if (n && !own.includes(n) && !inherited.includes(n)) inherited.push(n) }
+  const add = () => { const name = draft.trim().replace(/^#/, ''); setDraft(''); if (name) void ws.tagCardByName(cardId, name, true).catch(() => ws.notify(t('Could not complete the action. Please try again.'))) }
+  return (
+    <div className="fc-card-tags" data-testid="fc-card-tags" onKeyDown={e => e.stopPropagation()}>
+      {own.map(n => <Tag key={'own:' + n} label={n} onRemove={() => void ws.tagCardByName(cardId, n, false)} removeLabel={t('Remove tag')} />)}
+      {inherited.map(n => <span key={'deck:' + n} className="fc-card-tag-inherited" dir="auto" title={t('Tag of the deck')}>#{n}</span>)}
+      <input className="fc-card-tag-input" dir="auto" list="fc-tag-names" value={draft} placeholder={t('Add a tag')} aria-label={t('Add a tag to this card')} data-testid="fc-card-tag-input"
+        onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') setDraft('') }} onBlur={add} />
+      <datalist id="fc-tag-names">{ws.data.tags.map(x => <option key={x.id} value={x.name} />)}</datalist>
+    </div>
+  )
+}

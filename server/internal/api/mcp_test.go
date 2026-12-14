@@ -706,13 +706,51 @@ func TestMCPFlashcardOrganization(t *testing.T) {
 		t.Fatalf("after move, deck A: %v", got)
 	}
 
+	// card tags: by name (creates the tag), filter across decks, kept through a move
+	hashSetID := mv["moved"].([]any)[0].(map[string]any)["cardId"].(string)
+	tg := must(30, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{hashSetID}, "tagName": "Data structures"})
+	tagID := tg["tagId"].(string)
+	if len(tg["changed"].([]any)) != 1 {
+		t.Fatalf("tag_flashcards report: %v", tg)
+	}
+	bean := list(31, map[string]any{"query": "bean"})[0]["cardId"].(string)
+	must(32, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{bean}, "tagId": tagID})
+	if got := list(33, map[string]any{"tagId": tagID}); len(got) != 2 {
+		t.Fatalf("tag filter across decks: %v", got)
+	}
+	tagged := list(34, map[string]any{"query": "unique"})
+	if tags, _ := tagged[0]["tags"].([]any); len(tags) != 1 || tags[0].(map[string]any)["name"] != "Data structures" {
+		t.Fatalf("card tags in list_flashcards: %v", tagged)
+	}
+	mv2 := must(35, "move_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{bean}, "targetPageId": deckA, "acceptScheduleReset": true})
+	movedBean := mv2["moved"].([]any)[0].(map[string]any)["cardId"].(string)
+	if got := list(36, map[string]any{"tagId": tagID, "pageId": deckA}); len(got) != 1 || got[0]["cardId"] != movedBean {
+		t.Fatalf("moved card keeps its tag: %v", got)
+	}
+	must(37, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{movedBean}, "tagId": tagID, "on": false})
+	if got := list(38, map[string]any{"tagId": tagID}); len(got) != 1 {
+		t.Fatalf("after untag: %v", got)
+	}
+	made2 := must(39, "create_flashcards", map[string]any{"workspaceId": wsID, "pageId": deckB, "cards": []any{
+		map[string]any{"question": "What is a Map?", "answer": "Keys to values.", "tags": []any{"data structures", "#Maps"}},
+	}})
+	if len(made2["added"].([]any)) != 1 {
+		t.Fatalf("create with tags: %v", made2)
+	}
+	if got := list(40, map[string]any{"query": "Keys to values"}); len(got[0]["tags"].([]any)) != 2 {
+		t.Fatalf("created card tags: %v", got)
+	}
+	if got := list(41, map[string]any{"tagId": tagID}); len(got) != 2 {
+		t.Fatalf("existing tag reused by name (case-insensitive): %v", got)
+	}
+
 	// delete removes the toggle block
 	listID := list(23, map[string]any{"query": "ordered"})[0]["cardId"].(string)
 	del := must(24, "delete_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{listID}})
 	if len(del["removed"].([]any)) != 1 {
 		t.Fatalf("delete report: %v", del)
 	}
-	if got := list(25, map[string]any{"pageId": deckA}); len(got) != 1 {
+	if got := list(25, map[string]any{"pageId": deckA}); len(got) != 2 {
 		t.Fatalf("after delete, deck A: %v", got)
 	}
 	page := must(26, "read_page", map[string]any{"workspaceId": wsID, "pageId": deckA})

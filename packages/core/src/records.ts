@@ -16,7 +16,7 @@ import { sortKeyBetween } from './sortKey'
 import type { PageRow } from './tree'
 import type { Store } from './store'
 
-export const KINDS = { page: 'page', database: 'database', property: 'property', view: 'view', row: 'row', tag: 'tag', savedSearch: 'savedSearch', settings: 'settings' } as const
+export const KINDS = { page: 'page', database: 'database', property: 'property', view: 'view', row: 'row', tag: 'tag', savedSearch: 'savedSearch', settings: 'settings', card: 'card' } as const
 export const PROP_TYPES = ['text', 'number', 'date', 'select', 'multiSelect', 'relation', 'checkbox', 'url'] as const
 export type PropType = (typeof PROP_TYPES)[number]
 export const VIEW_TYPES = ['table', 'board'] as const
@@ -47,6 +47,8 @@ export interface Structured {
   settings: Record<string, Json>
   /** page id -> tag ids that are ON */
   pageTags: Map<string, string[]>
+  /** flashcard id -> tag ids that are ON (a card's own topics; the card is a toggle block, this record holds only its tags) */
+  cardTags: Map<string, string[]>
 }
 
 type F = Map<string, { val: string; hlc: string }>
@@ -74,6 +76,7 @@ export async function readStructured(store: Store): Promise<Structured> {
   const tags: TagModel[] = []
   const searches: SavedSearchModel[] = []
   const pageTags = new Map<string, string[]>()
+  const cardTags = new Map<string, string[]>()
   let settings: Record<string, Json> = {}
 
   for (const [id, m] of [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -112,6 +115,12 @@ export async function readStructured(store: Store): Promise<Structured> {
         views.push({ id, db: str(j(m, 'db')), name: str(j(m, 'name')), type: (VIEW_TYPES as readonly unknown[]).includes(j(m, 'type')) ? (j(m, 'type') as ViewType) : 'table', config: (j(m, 'config') ?? {}) as Json, sortKey: str(j(m, 'sortKey')), trashed: j(m, 'trashed') === true })
         break
       case KINDS.row: rows.push({ id, m }); break
+      case KINDS.card: {
+        const on = new Set<string>()
+        for (const [f] of m) if (f.startsWith('tag:') && j(m, f) === true) on.add(f.slice(4))
+        if (on.size) cardTags.set(id, asIds(on))
+        break
+      }
       case KINDS.tag: tags.push({ id, name: str(j(m, 'name')), color: str(j(m, 'color')) }); break
       case KINDS.savedSearch: searches.push({ id, name: str(j(m, 'name')), query: str(j(m, 'query')), sortKey: str(j(m, 'sortKey')), trashed: j(m, 'trashed') === true }); break
       case KINDS.settings: {
@@ -139,7 +148,7 @@ export async function readStructured(store: Store): Promise<Structured> {
   for (const db of dbs.values()) db.rows.sort(order)
   tags.sort((a, b) => (a.id < b.id ? -1 : 1))
   searches.sort(order)
-  return { pages, databases: dbs, tags, savedSearches: searches, settings, pageTags }
+  return { pages, databases: dbs, tags, savedSearches: searches, settings, pageTags, cardTags }
 }
 
 /** The title property: the one marked `config.title`; with none or several, the first by (sortKey, id). Deterministic on every device. */
@@ -274,6 +283,8 @@ export async function createTag(c: Client, o: { name: string; color?: string }):
 }
 export const updateTag = (c: Client, id: string, patch: { name?: string; color?: string }) => c.setFields(id, patch)
 export const tagPage = (c: Client, page: string, tag: string, on: boolean) => c.setFields(page, { [`tag:${tag}`]: on })
+/** Tags a flashcard (its id from cardId()). A moved card, or one whose question changed, has a new id and does not keep these tags. */
+export const tagCard = (c: Client, card: string, tag: string, on: boolean) => c.setFields(card, { [`tag:${tag}`]: on }, KINDS.card)
 
 export async function createSavedSearch(c: Client, o: { name: string; query: string }): Promise<string> {
   const id = c.newIdFor()

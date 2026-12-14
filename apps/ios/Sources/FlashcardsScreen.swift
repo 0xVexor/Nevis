@@ -26,7 +26,7 @@ struct FlashcardsScreen: View {
     /// Changes when the cards, their schedule, or a deck-list choice changes: the deck rows are loaded again.
     private var deckKey: String {
         var h = Hasher()
-        for c in library.flashcards { h.combine(c.id); h.combine(c.pageId); h.combine(c.due); h.combine(c.learned) }
+        for c in library.flashcards { h.combine(c.id); h.combine(c.pageId); h.combine(c.due); h.combine(c.learned); h.combine(c.tags ?? []) }
         h.combine(library.pages.count)
         return "\(h.finalize())|\(tagId)|\(query)|\(sort)|\(closedRaw)"
     }
@@ -524,7 +524,64 @@ struct FlashcardReviewModal: View {
     @State private var shown = false
     @State private var rating = false
     @State private var cardStart = Date()
+    @State private var addingTag = false
+    @State private var tagDraft = ""
     let onOpenSource: (String) -> Void
+
+    /// The card's tags as the library has them now (the queue holds copies from when the session started).
+    private func liveTags(_ card: FlashcardItem) -> (own: [String], deck: [String]) {
+        let live = library.flashcards.first { $0.id == card.id } ?? card
+        let own = live.tags ?? []
+        return (own, (live.deckTags ?? []).filter { !own.contains($0) })
+    }
+
+    private func setTag(_ card: FlashcardItem, _ name: String, on: Bool) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        Task { try? await library.tagCard(id: card.id, name: clean, on: on) }
+    }
+
+    @ViewBuilder
+    private func tagRow(_ card: FlashcardItem) -> some View {
+        let tags = liveTags(card)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tags.own, id: \.self) { name in
+                    Button { setTag(card, name, on: false) } label: {
+                        HStack(spacing: 4) {
+                            Text("#" + name).lineLimit(1)
+                            Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(prefs.accentColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(prefs.accentColor.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(phrase("Remove tag \(name)", "حذف برچسب \(name)"))
+                }
+                ForEach(tags.deck, id: \.self) { name in
+                    Text("#" + name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Button {
+                    tagDraft = ""
+                    addingTag = true
+                } label: {
+                    Label(phrase("Tag", "برچسب"), systemImage: "plus")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .overlay(Capsule().strokeBorder(Paper.border, style: StrokeStyle(lineWidth: 1, dash: [3])))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(phrase("Add a tag to this card", "افزودن برچسب به این کارت"))
+            }
+        }
+    }
 
     init(title: String, titleDir: String? = nil, initialCards: [FlashcardItem], onOpenSource: @escaping (String) -> Void) {
         self.title = title
@@ -612,6 +669,15 @@ struct FlashcardReviewModal: View {
                             .font(.title2.bold())
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentDirection(card.question, override: card.questionDir)
+
+                        tagRow(card)
+                            .alert(phrase("Add a tag", "افزودن برچسب"), isPresented: $addingTag) {
+                                TextField(phrase("Tag name", "نام برچسب"), text: $tagDraft)
+                                Button(phrase("Add", "افزودن")) { setTag(card, tagDraft, on: true) }
+                                Button(phrase("Cancel", "انصراف"), role: .cancel) {}
+                            } message: {
+                                Text(phrase("Group this card with others on the same topic.", "این کارت را با کارت‌های هم‌موضوع گروه کنید."))
+                            }
 
                         if shown {
                             Divider()
