@@ -135,7 +135,7 @@ function SignInForm({ onDone, onServer, invite }: { onDone: (recoveryKey?: strin
   }
   const titles: Record<Exclude<AuthMode, 'joined' | 'sent'>, [string, string]> = {
     in: [t('Sign in'), t('Sign in so your notes sync.')],
-    up: invite ? [t('Create account'), t('Your invitation is ready. Choose a username and a password.')] : [t('Create account'), t('Create an account to sync your notes.')],
+    up: invite ? [t('Create account'), t('Your invitation is ready. Choose a username and a password.')] : info?.registration === 'waitlist' ? [t('Create account'), t('Enter your invite code. If you have none, join the waitlist.')] : [t('Create account'), t('Create an account to sync your notes.')],
     recover: [t('Recover account'), t('Enter your recovery key and choose a new password.')],
     waitlist: [t('Join the waitlist'), t('New accounts open in turns. Leave your e-mail address and we will tell you when your account is ready.')],
     forgot: [t('Forgot your password?'), t('Enter the e-mail address of your account. We will send you a link to choose a new password.')],
@@ -152,7 +152,7 @@ function SignInForm({ onDone, onServer, invite }: { onDone: (recoveryKey?: strin
         {mode === 'recover' && <label className="onb-field"><span>{t('Recovery key')}</span><input className="ds-field" name="recoveryKey" required dir="ltr" autoComplete="off" /></label>}
         {!emailOnly && <label className="onb-field"><span>{t(mode === 'recover' ? 'New password' : 'Password')}</span><input key={mode} className="ds-field" name="password" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required dir="ltr" /></label>}
         {mode === 'up' && !invite && <label className="onb-field"><span>{t('E-mail (optional)')}</span><input className="ds-field" name="email" type="email" autoComplete="email" dir="ltr" /></label>}
-        {mode === 'up' && !invite && <label className="onb-field"><span>{t('Invite code (if needed)')}</span><input className="ds-field" name="invite" dir="ltr" /></label>}
+        {mode === 'up' && !invite && <label className="onb-field"><span>{info?.registration === 'waitlist' ? t('Invite code') : t('Invite code (if needed)')}</span><input className="ds-field" name="invite" dir="ltr" required={info?.registration === 'waitlist'} /></label>}
         {err && <p className="err" role="alert" data-testid="auth-error">{err}</p>}
         <div className="onb-actions">
           <Button type="button" variant="ghost" disabled={busy} data-testid="auth-switch" onClick={() => go(mode === 'in' ? (waitlist ? 'waitlist' : 'up') : 'in')}>{mode === 'in' ? t('I have no account') : t('I have an account')}</Button>
@@ -162,6 +162,8 @@ function SignInForm({ onDone, onServer, invite }: { onDone: (recoveryKey?: strin
       </form>
       {mode === 'in' && <Button variant="ghost" size="sm" disabled={busy} data-testid="auth-forgot" onClick={() => go(info?.email ? 'forgot' : 'recover')}>{t('Forgot your password?')}</Button>}
       {mode === 'forgot' && <Button variant="ghost" size="sm" disabled={busy} onClick={() => go('recover')}>{t('Use my recovery key instead')}</Button>}
+      {mode === 'waitlist' && info?.inviteCodes && <Button variant="ghost" size="sm" disabled={busy} data-testid="auth-have-code" onClick={() => go('up')}>{t('I have an invite code')}</Button>}
+      {mode === 'up' && !invite && info?.registration === 'waitlist' && <Button variant="ghost" size="sm" disabled={busy} data-testid="auth-join-waitlist" onClick={() => go('waitlist')}>{t('No invite code? Join the waitlist')}</Button>}
       {onServer && <Button variant="ghost" size="sm" disabled={busy} icon={<Icon name="settings" size={16} />} data-testid="custom-server" onClick={onServer}>{t('Server address')}</Button>}
     </Frame>
   )
