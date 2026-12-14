@@ -259,4 +259,8 @@ export const FA_NEW: Record<string, string> = {
   "Send a new link": "فرستادن پیوند تازه",
   "Accept": "پذیرفتن",
   "Reject": "رد کردن",
+  "Invite code": "کد دعوت",
+  "I have an invite code": "کد دعوت دارم",
+  "No invite code? Join the waitlist": "کد دعوت ندارید؟ به فهرست انتظار بپیوندید",
+  "Enter your invite code. If you have none, join the waitlist.": "کد دعوت خود را وارد کنید. اگر کد ندارید، به فهرست انتظار بپیوندید.",
 }

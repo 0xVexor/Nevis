@@ -37,8 +37,8 @@ type Config struct {
 	// Secret signs the sign-up challenges.
 	Secret string
 	// Registration: "open", "invite", "waitlist" or "closed". InviteCodes are the accepted codes when "invite". With
-	// "waitlist", people leave an e-mail address; an admin accepts it (`nevis-server waitlist accept`) and the
-	// e-mailed invitation is the only way to sign up.
+	// "waitlist", people leave an e-mail address; an admin accepts it (Settings > Waitlist or `nevis-server waitlist
+	// accept`) and the e-mailed invitation lets them sign up. An invite code from InviteCodes also works in this mode.
 	Registration string
 	InviteCodes  map[string]bool
 	// PowBits is the difficulty of the sign-up proof of work (0 = off).
@@ -200,7 +200,8 @@ func failErr(w http.ResponseWriter, e *apierr.Error) {
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "name": "nevis", "version": s.Version, "proto": Proto, "minProto": MinProto, "registration": s.registration(), "powBits": s.PowBits, "email": s.mailer().Enabled()})
+	writeJSON(w, 200, map[string]any{"ok": true, "name": "nevis", "version": s.Version, "proto": Proto, "minProto": MinProto, "registration": s.registration(), "powBits": s.PowBits, "email": s.mailer().Enabled(),
+		"inviteCodes": s.registration() == "invite" || (s.registration() == "waitlist" && len(s.InviteCodes) > 0)})
 }
 
 func (s *Server) registration() string {

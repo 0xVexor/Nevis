@@ -134,12 +134,15 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "bad_invite", "the invite code is wrong", false)
 			return
 		}
-	case "waitlist": // the invitation from the e-mail; it also proves the address
-		if strings.TrimSpace(in.Invite) == "" {
+	case "waitlist": // an invite code (INVITE_CODES), or the invitation from the e-mail, which also proves the address
+		code := strings.TrimSpace(in.Invite)
+		if code == "" {
 			fail(w, 403, "waitlist_only", "join the waitlist: you get an e-mail when your account is ready", false)
 			return
 		}
-		inviteHash = auth.SHA256Hex(strings.TrimSpace(in.Invite))
+		if !s.InviteCodes[code] {
+			inviteHash = auth.SHA256Hex(code)
+		}
 	}
 	email := ""
 	if strings.TrimSpace(in.Email) != "" && inviteHash == "" {

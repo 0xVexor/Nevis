@@ -131,9 +131,11 @@ func AcceptWaitlist(ctx context.Context, st *store.Store, sender nmail.Sender, p
 	if sender == nil || !sender.Enabled() {
 		return link, false, nil
 	}
-	err = sender.Send(ctx, nmail.Message{To: email, Subject: "Your Nevis account is ready · حساب Nevis شما آماده است", Text: fmt.Sprintf(
-		"Hello,\n\nYou are off the Nevis waitlist. Open this link to choose a user name and a password:\n\n%s\n\nThe link works once and for 7 days.\n\n"+
-			"سلام،\n\nنوبت شما در فهرست انتظار Nevis رسید. برای انتخاب نام کاربری و گذرواژه این پیوند را باز کنید:\n\n%s\n\nاین پیوند یک بار و تا ۷ روز کار می‌کند.\n", link, link)})
+	msg, err := composeMail("invite", email, link, "")
+	if err != nil {
+		return link, false, err
+	}
+	err = sender.Send(ctx, msg)
 	if err != nil {
 		return link, false, err
 	}
@@ -146,9 +148,11 @@ func (s *Server) sendVerify(r *http.Request, accountID, email string) error {
 		return err
 	}
 	link := s.link(r, "verify="+token)
-	s.sendLater(nmail.Message{To: email, Subject: "Confirm your e-mail for Nevis · تأیید ایمیل در Nevis", Text: fmt.Sprintf(
-		"Hello,\n\nOpen this link to confirm this address for your Nevis account:\n\n%s\n\nThe link works once and for 48 hours. If you did not ask for this, ignore this e-mail.\n\n"+
-			"سلام،\n\nبرای تأیید این نشانی برای حساب Nevis خود این پیوند را باز کنید:\n\n%s\n\nاین پیوند یک بار و تا ۴۸ ساعت کار می‌کند. اگر شما این را نخواسته‌اید، این ایمیل را نادیده بگیرید.\n", link, link)})
+	msg, err := composeMail("verify", email, link, "")
+	if err != nil {
+		return err
+	}
+	s.sendLater(msg)
 	return nil
 }
 
@@ -252,10 +256,11 @@ func (s *Server) sendReset(email, base string) {
 		return
 	}
 	link := base + token
-	m := nmail.Message{To: email, Subject: "Reset your Nevis password · بازنشانی گذرواژهٔ Nevis", Text: fmt.Sprintf(
-		"Hello %s,\n\nOpen this link to choose a new password:\n\n%s\n\nThe link works once and for 30 minutes. All your devices will be signed out. If you did not ask for this, ignore this e-mail: your password stays the same.\n\n"+
-			"سلام %s،\n\nبرای انتخاب گذرواژهٔ تازه این پیوند را باز کنید:\n\n%s\n\nاین پیوند یک بار و تا ۳۰ دقیقه کار می‌کند. همهٔ دستگاه‌های شما از حساب خارج می‌شوند. اگر شما این را نخواسته‌اید، این ایمیل را نادیده بگیرید؛ گذرواژهٔ شما تغییر نمی‌کند.\n",
-		a.Username, link, a.Username, link)}
+	m, err := composeMail("reset", email, link, a.Username)
+	if err != nil {
+		s.Log.Error("reset mail", "err", err)
+		return
+	}
 	if err := s.mailer().Send(ctx, m); err != nil {
 		s.Log.Error("mail", "to", email, "subject", m.Subject, "err", err)
 	}
