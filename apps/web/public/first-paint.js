@@ -12,5 +12,7 @@
           st.setProperty("--sp-accent", s.accent ? (dark ? "color-mix(in oklab, " + s.accent + " 78%, #fff)" : s.accent) : dark ? "#65b5a7" : "#087f74")
           st.background = dark ? "#191c20" : "#fcfcfb"
           st.colorScheme = dark ? "dark" : "light"
+          var tc = document.querySelector('meta[name="theme-color"]')
+          if (tc) tc.setAttribute("content", dark ? "#131619" : "#f6f4ef")
         } catch (e) {}
       })()

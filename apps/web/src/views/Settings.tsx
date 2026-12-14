@@ -7,6 +7,7 @@ import { importMarkdownFiles } from '../importMarkdown'
 import { isDesktop } from '../desktop'
 import { mirrorFolder, setMirrorFolder } from '../mirror'
 import { me, type Me } from '../auth'
+import { loadCachedMe } from '../offlineSession'
 import { PreferenceGroup, PreferenceRow, SegmentedChoice } from '../ds'
 import { DEFAULTS, getSettings, updateSettings } from '../deviceSettings'
 import { t } from '../i18n'
@@ -25,8 +26,8 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
   const synced = readSynced(ws)
   const [, setTick] = useState(0)
   useEffect(() => ws.subscribe(() => setTick(n => n + 1)), [ws])
-  const [account, setAccount] = useState<Me | null>(null)
-  useEffect(() => { let dead = false; void me().then(m => { if (!dead) setAccount(m) }, () => undefined); return () => { dead = true } }, [])
+  const [account, setAccount] = useState<Me | null>(() => loadCachedMe())
+  useEffect(() => { let dead = false; void me().then(m => { if (!dead && m) setAccount(m) }, () => undefined); return () => { dead = true } }, [])
   const files = ws.rt.blobStatus()
   const host = useContext(PanelHost)
   const reset = () => { if (confirm(t('Reset all settings to their defaults? Language and direction stay as they are.'))) { const c = getSettings(); updateSettings({ ...DEFAULTS, lang: c.lang, dir: c.dir }) } }

@@ -8,6 +8,7 @@ import { BrandMark } from '../shell/BrandMark'
 import { SaveStatus } from '../ds/SaveStatus'
 import { useLabels } from './labels'
 import { useState, type ReactNode } from 'react'
+import { useMobileLayout } from '../useMobileLayout'
 import { Button } from '../ds/Button'
 import { Dropdown } from '../ds/Dropdown'
 import { Brand } from '../shell/Brand'
@@ -86,6 +87,7 @@ export interface WorkspaceProps {
   showAdmin?: boolean
 }
 export function SettingsWorkspace({ embedded = false, panelHost, initialCategory = 'appearance', activeCategory, onCategoryChange, panels = {}, appearanceExtras, editorExtras, context, onReset, onLeave, showAdmin = false }: WorkspaceProps) {
+  const mobile = useMobileLayout()
   const categories = visibleCategories(showAdmin)
   const motionOf = useUIMotion(), [localCategory, setCategory] = useState<Category>(initialCategory), [reset, setReset] = useState(false)
   const current = categories.find(item => item.id === (activeCategory ?? localCategory)) ?? categories[0]!
@@ -104,7 +106,25 @@ export function SettingsWorkspace({ embedded = false, panelHost, initialCategory
       <div className="prefs-nav-footer">{onLeave && <Button className="prefs-nav-button prefs-back" variant="ghost" icon={<Icon name="arrow-left" className="ds-flip" />} onClick={onLeave}><span>{l('Back to workspace')}</span></Button>}<span className="prefs-prefs-tag">{l(embedded ? 'Settings' : 'Design study')}</span><p>{l(embedded ? 'Make the appearance and editor your own.' : 'A preview of the new shared UI direction.')}</p>{!embedded && <small>{l('Preview settings stay separate from your app.')}</small>}</div>
     </aside>}
     <Main className="prefs-main">
-      <header className="prefs-top"><span>{l('Workspace')}<span>/</span>{l('Settings')}</span><SaveStatus state="saved" label={l('Saved locally')} /></header>
+      {!mobile && <header className="prefs-top"><span>{l('Workspace')}<span>/</span>{l('Settings')}</span><SaveStatus state="saved" label={l('Saved locally')} /></header>}
+      {mobile && (
+        <div className="ios-prefs-tabs" role="tablist" aria-label={l('Settings')}>
+          {categories.map(c => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={category === c.id}
+              data-testid={`settings-tab-${c.id}`}
+              className={'ios-prefs-pill' + (category === c.id ? ' is-active' : '')}
+              onClick={() => { setCategory(c.id); onCategoryChange?.(c.id); setReset(false) }}
+            >
+              <Icon name={c.icon} size={14} />
+              <span>{l(c.label)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="prefs-content">
         <div className="prefs-title"><div><span className="prefs-eyebrow">{l('Make yourself at home')}</span><h1>{l('Settings')}</h1><p>{l('Thoughtful defaults. A few personal touches.')}</p></div></div>
         <div className="prefs-columns"><motion.div className="prefs-panel" key={category} initial={motionOf.reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={motionOf.transition}><header className="prefs-panel-title"><h2>{l(current.label)}</h2><p>{l(current.description)}</p></header>{panels[category] ?? (category === 'appearance' ? <><Appearance />{appearanceExtras}</> : category === 'editor' ? <><EditorSettings />{editorExtras}</> : category === 'language' ? <LanguageSettings /> : category === 'general' ? <GeneralSettings /> : null)}

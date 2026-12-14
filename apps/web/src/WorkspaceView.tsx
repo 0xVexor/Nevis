@@ -138,7 +138,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
     if (route.name === 'cards') return <Suspense fallback={null}><Flashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <Tasks ws={ws} />
     if (route.name === 'trash') return <div data-testid="trash"><Trash items={projectWorkspacePages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={page => { if (confirm(t('Delete “{title}” permanently? This cannot be undone on any device.', { title: page.title || t('Untitled') }))) void ws.purge(page.id) }} onEmpty={() => { if (confirm(t('Delete everything in the trash permanently? This cannot be undone.'))) void ws.emptyTrash() }} /></div>
-    return <HomeRoute ws={ws} onOpen={select} onNewPage={() => void create('')} onTemplate={templateId => {
+    return <HomeRoute ws={ws} workspaceName={workspaceName} online={status?.online ?? navigator.onLine} onOpen={select} onNewPage={() => void create('')} onTemplate={templateId => {
       if (templateId === 'todo') {
         void ws.newTodoList(t('To-do')).then(select).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
         return

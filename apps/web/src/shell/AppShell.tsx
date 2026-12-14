@@ -3,12 +3,13 @@
 // only the data comes from the new layer (shell/adapt.ts). The regions live in Rail.tsx, ContextPanel.tsx and Topbar.tsx.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { updateSavedSearch } from '@nevis/core'
-import { Icon, IconButton, Menu, type MenuItem } from '../ds'
+import { Icon, IconButton, Menu, MobileSubHeader, type MenuItem } from '../ds'
 import { t } from '../i18n'
 import { go, href, type Route } from '../router'
 import { isDark, updateSettings, useSettings } from '../deviceSettings'
 import { download } from '../download'
 import { openDailyNote } from '../dailyNote'
+import { useMobileLayout } from '../useMobileLayout'
 import type { Workspace, WsStatus } from '../workspace'
 import { projectWorkspacePages } from './adapt'
 import { bindingHint, matches } from '../shortcutBindings'
@@ -25,7 +26,7 @@ import { editorSearchItems } from '../editor/slash'
 import { runEditorCommand } from '../editor/commandPalette'
 import type { Editor } from '@tiptap/core'
 import { Topbar } from './Topbar'
-import { MobileHomeChrome } from './MobileHomeChrome'
+import { isDockTabRoute, MobileHomeChrome } from './MobileHomeChrome'
 import { useNavHistory } from './useNavHistory'
 import { PageContextMenu } from './pageContextMenu'
 import { usePageActions } from './usePageActions'
@@ -75,7 +76,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const [railW, setRailW] = useStoredNumber('nevis.railW', RAIL_MIN, RAIL_MAX)
   const [sideW, setSideW] = useStoredNumber('nevis.sideW', 240, 600)
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 760px)').matches)
+  const narrow = useMobileLayout()
   const panel = route.name === 'tasks' || route.name === 'settings' ? route.name : 'vault'
   const [panelVisibility, setPanelVisibility] = useState<Record<string, boolean>>(() => {
     try { return { vault: true, tasks: true, settings: true, ...JSON.parse(localStorage.getItem('nevis.contextPanels') || '{}') } } catch { return { vault: true, tasks: true, settings: true } }
@@ -90,7 +91,6 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const [readerCfg, setReaderCfg] = useState<ReaderCfg>(loadReaderCfg)
   const [pageW, setPageW] = useState<number>(() => { try { return Number(localStorage.getItem('nevis.page.width')) || PAGE_W.def } catch { return PAGE_W.def } })
   const savePageW = (w: number) => { setPageW(w); try { localStorage.setItem('nevis.page.width', String(w)) } catch { /* private window */ } }
-  useEffect(() => { const m = matchMedia('(max-width: 760px)'); const f = () => setNarrow(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   useEffect(() => { const f = () => setFullScreen(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
   const panelOpen = narrow ? drawer : wide
   const togglePanel = () => (narrow ? setDrawer(o => !o) : setWide(!wide))
@@ -276,10 +276,45 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     return list
   }
 
+  const dockTab = isDockTabRoute(route) ? route.name : null
+  const isSubScreen = narrow && !dockTab && !onPage
+  const subTitle = (() => {
+    const map: Record<string, string> = {
+      tasks: 'Tasks', cards: 'Flashcards', graph: 'Graph', settings: 'Settings',
+      trash: 'Trash', templates: 'Templates', databases: 'Databases', drawings: 'Drawings', row: 'Database',
+    }
+    return t(map[route.name] ?? 'Nevis')
+  })()
+
   return (
-    <div data-preferences={route.name === 'settings' ? '' : undefined} data-mobile-home={narrow && route.name === 'home' ? '' : undefined} data-mobile-page={narrow && onPage ? '' : undefined} className={'app' + (reader && onPage ? ' reading' : '')} style={{ '--page-w': pageW + 'px', '--r-scale': readerCfg.scale } as React.CSSProperties}>
-      {narrow && route.name === 'home' && <MobileHomeChrome onSearch={onSearch} onNew={() => onNewPage('')} onDailyNote={() => void openDailyNote(ws).then(open)} onQuickVoice={() => window.dispatchEvent(new CustomEvent('nevis:quick-voice'))} onWorkspaces={onWorkspaces} />}
+    <div
+      data-preferences={route.name === 'settings' ? '' : undefined}
+      data-mobile-home={narrow && route.name === 'home' ? '' : undefined}
+      data-mobile-dock={narrow && dockTab ? '' : undefined}
+      data-mobile-sub={isSubScreen ? '' : undefined}
+      data-mobile-page={narrow && onPage ? '' : undefined}
+      className={'app' + (reader && onPage ? ' reading' : '')}
+      style={{ '--page-w': pageW + 'px', '--r-scale': readerCfg.scale } as React.CSSProperties}
+    >
+      {narrow && dockTab && (
+        <MobileHomeChrome
+          activeTab={dockTab}
+          workspaceName={workspaceName}
+          online={status?.online ?? navigator.onLine}
+          syncing={(status?.unsaved ?? 0) > 0 || (status?.outbox ?? 0) > 0}
+          trashCount={ws.tree.trash.length}
+          onSearch={onSearch}
+          onNew={() => onNewPage('')}
+          onNewTodo={newTodo}
+          onDailyNote={() => void openDailyNote(ws).then(open)}
+          onQuickVoice={() => window.dispatchEvent(new CustomEvent('nevis:quick-voice'))}
+          onSyncNow={() => void ws.rt.engine.cycle().catch(() => undefined)}
+          onWorkspaces={onWorkspaces}
+          onSignOut={onSignOut}
+        />
+      )}
       <Rail
+        key={narrow ? 'mobile' : 'desktop'}
         route={route} status={status} dueCards={dueCards} trashCount={ws.tree.trash.length} iconsOnly={iconsOnly} narrow={narrow}
         width={railW} defaultWidth={settings.sidebar === 'compact' ? 168 : 192} onWidth={setRailW}
         onGo={goTo} onSearch={onSearch} searchHint={isMac ? '⌘K' : 'Ctrl K'}
@@ -310,6 +345,7 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
             {pageTools}
           </>}
         />
+        {isSubScreen && <MobileSubHeader title={subTitle} onBack={() => go({ name: 'home' })} />}
         {reader && onPage && <ReaderBar cfg={readerCfg} onCfg={c => { setReaderCfg(c); try { localStorage.setItem('nevis.reader.cfg', JSON.stringify(c)) } catch { /* private window */ } }} width={pageW} onWidth={savePageW} onExit={() => setReader(false)} />}
         <div className="scroller"><PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
         {onPage && current && (

@@ -4,6 +4,7 @@ import { PageChrome } from './shell/pageChrome'
 import { Toolbar } from './shell/Toolbar'
 import { MobileBlockBar } from './editor/MobileBlockBar'
 import { go } from './router'
+import { useMobileLayout } from './useMobileLayout'
 import { createWorkspaceEditor } from './editor/createWorkspaceEditor'
 import { LayoutControls } from './LayoutControls'
 import { TableBubble } from './TableBubble'
@@ -35,9 +36,8 @@ const TEMPLATE_GLYPH: Record<string, string> = { lecture: 'graduation', chapter:
 
 /** One open page: title + body. The body is the Yjs document of the page; the title is a register. */
 export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title: string }) {
-  const [mobile, setMobile] = useState(() => matchMedia('(max-width: 760px)').matches)
+  const mobile = useMobileLayout()
   const [mobileEditing, setMobileEditing] = useState(false)
-  useEffect(() => { const media = matchMedia('(max-width: 760px)'); const change = () => setMobile(media.matches); media.addEventListener('change', change); return () => media.removeEventListener('change', change) }, [])
   useEffect(() => { setMobileEditing(false) }, [id])
   const host = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'needs-update'>('loading')
@@ -134,7 +134,14 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       }
     }
     return (
-      <div className="page-cols">
+      <div className="page-cols" data-mobile-page={mobile ? '' : undefined}>
+        {mobile && (
+          <header className="mobile-page-header">
+            <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={() => go({ name: 'home' })}>
+              <Icon name="chevron-left" className="ds-flip" size={18} />
+            </button>
+          </header>
+        )}
         <div className="page">
           <form className="pg-lock-gate" onSubmit={e => void unlock(e)} data-testid="page-lock-gate">
             <span className="pg-lock-ic"><Icon name="lock" size={28} /></span>
@@ -156,8 +163,45 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     )
   }
   return (
-    <div className={'page-cols' + (meta?.cover ? ' has-cover' : '')} data-mobile-page={mobile ? '' : undefined}>
-      {mobile && <header className="mobile-page-header"><button type="button" onClick={() => go({ name: 'home' })}><Icon name="chevron-left" className="ds-flip" size={18} />{t('Home')}</button>{(save === 'saving' || save === 'error') && <span role="status" className="mobile-page-save">{t(save === 'saving' ? 'Saving…' : 'Could not save. Your note is still here.')}</span>}<div style={{ display: 'flex', alignItems: 'center', gap: 4 }}><button type="button" aria-label={t('Share & options')} onClick={e => window.dispatchEvent(new CustomEvent('nevis:page-share-menu', { detail: { id, rect: e.currentTarget.getBoundingClientRect() } }))}><Icon name="more-horizontal" size={18} /></button><button type="button" disabled={!editor || diverged} onClick={() => { if (!editor) return; if (mobileEditing) { titleInput.current?.blur(); editor.commands.blur(); setMobileEditing(false) } else { editor.setEditable(true); setMobileEditing(true); editor.commands.focus('end') } }}>{mobileEditing ? t('Done') : <><Icon name="pencil" size={16} />{t('Edit')}</>}</button></div></header>}
+    <div className={'page-cols' + (meta?.cover ? ' has-cover' : '')} data-mobile-page={mobile ? '' : undefined} data-mobile-editing={mobile && mobileEditing ? '' : undefined}>
+      {mobile && (
+        <header className="mobile-page-header">
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Home')} onClick={() => go({ name: 'home' })}>
+            <Icon name="chevron-left" className="ds-flip" size={18} />
+          </button>
+          <div className="mobile-page-center">
+            {(save === 'saving' || save === 'error') && (
+              <span role="status" className="mobile-page-save">{t(save === 'saving' ? 'Saving…' : 'Could not save. Your note is still here.')}</span>
+            )}
+          </div>
+          <div className="mobile-page-actions">
+            {!mobileEditing && (
+              <button type="button" className="ios-ds-icon-btn" aria-label={t('Share & options')} onClick={e => window.dispatchEvent(new CustomEvent('nevis:page-share-menu', { detail: { id, rect: e.currentTarget.getBoundingClientRect() } }))}>
+                <Icon name="more-horizontal" size={17} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={mobileEditing ? 'ios-done-pill' : 'ios-edit-pill'}
+              disabled={!editor || diverged}
+              onClick={() => {
+                if (!editor) return
+                if (mobileEditing) {
+                  titleInput.current?.blur()
+                  editor.commands.blur()
+                  setMobileEditing(false)
+                } else {
+                  editor.setEditable(true)
+                  setMobileEditing(true)
+                  editor.commands.focus('end')
+                }
+              }}
+            >
+              {mobileEditing ? t('Done') : <><Icon name="pencil" size={14} /><span>{t('Edit')}</span></>}
+            </button>
+          </div>
+        </header>
+      )}
       <div className={'page' + (findOpen ? ' finding' : '')}>
         {findBar}
         {meta?.cover && <CoverBanner cover={meta.cover} onChange={setCoverMenu} onRemove={() => setCover(undefined)} />}

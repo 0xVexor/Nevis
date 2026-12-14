@@ -5,6 +5,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } 
 import { createRoot } from 'react-dom/client'
 import { uuidv7 } from '@nevis/protocol'
 import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, forgotPassword, joinWaitlist, me, recoverAccount, renameWorkspace, resetPassword, serverInfo, signIn, signOut, signUp, takeEmailLink, verifyEmail, workspaces, type EmailLink, type Me, type ServerInfo, type WorkspaceInfo } from './auth'
+import { clearCachedSession, loadCachedMe, loadCachedWorkspaces, saveCachedMe, saveCachedWorkspaces } from './offlineSession'
 import { syncAccountAppearance } from './accountAppearance'
 import { Lab, type Note, type Status } from './lab'
 import { appInfo, getDesktopPreference, isDesktop, onWindowFlush, setDesktopPreference, setServer } from './desktop'
@@ -22,6 +23,7 @@ import '@nevis/editor/editor.css'
 import './app.css'
 import './ds/commands.css'
 import './style.css'
+import './ios-mobile.css'
 
 installTranslator()
 applyDeviceSettings()
@@ -255,7 +257,7 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
     try { localStorage.setItem(lastKey, id) } catch { /* private window */ }
     if (isDesktop) await setDesktopPreference(lastKey, id).catch(error => console.warn('Could not remember the last workspace', error))
   }, [lastKey])
-  const leave = async () => { flushOff.current?.(); await open?.ws.stop(); await signOut().catch(() => undefined); onSignedOut() }
+  const leave = async () => { flushOff.current?.(); await open?.ws.stop(); clearCachedSession(); await signOut().catch(() => undefined); onSignedOut() }
   const enter = useCallback(async (id: string) => {
     if (pending.current) return
     pending.current = true
@@ -284,7 +286,7 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
   }, [remember])
   useEffect(() => {
     let alive = true
-    void workspaces().then(async list => {
+    const resolveLast = async (list: WorkspaceInfo[]) => {
       if (!alive) return
       setList(list)
       if (recoveryKey) { setCheckingLast(false); return }
@@ -296,9 +298,24 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
       }
       if (alive && last && list.some(workspace => workspace.id === last)) await enter(last)
       if (alive) setCheckingLast(false)
-    }, error => { if (alive) { setError(errText(error)); setList([]); setCheckingLast(false) } })
+    }
+    void workspaces().then(async list => {
+      saveCachedWorkspaces(who.account.id, list)
+      await resolveLast(list)
+    }, async error => {
+      if (!alive) return
+      let last: string | null
+      try { last = localStorage.getItem(lastKey) } catch { last = null }
+      const cached = loadCachedWorkspaces(who.account.id)
+      const fallback = cached.length > 0 ? cached : (last ? [{ id: last, name: t('Notes'), role: 'owner', head: 0 }] : [])
+      if (fallback.length > 0) {
+        await resolveLast(fallback)
+        return
+      }
+      setError(errText(error)); setList([]); setCheckingLast(false)
+    })
     return () => { alive = false }
-  }, [enter, lastKey, recoveryKey])
+  }, [enter, lastKey, recoveryKey, who.account.id])
   const make = async () => {
     if (pending.current) return
     pending.current = true
@@ -473,7 +490,7 @@ function Root() {
     addEventListener('hashchange', take)
     return () => removeEventListener('hashchange', take)
   }, [])
-  const [state, setState] = useState<'loading' | 'server' | 'out' | 'unreachable' | { me: Me; recoveryKey?: string }>('loading')
+  const [state, setState] = useState<'loading' | 'server' | 'out' | 'unreachable' | { me: Me; recoveryKey?: string; offline?: boolean }>('loading')
   const refreshing = useRef(false)
   const pendingRecovery = useRef<string | undefined>(undefined)
   const refresh = useCallback(async (recoveryKey?: string) => {
@@ -483,18 +500,31 @@ function Root() {
     try {
       if (isDesktop) {
         const info = await appInfo()
-        if (!info.server || !info.hasToken) { setState('out'); return }
+        if (!info.server || !info.hasToken) { clearCachedSession(); setState('out'); return }
       }
       const account = await me()
-      setState(account ? { me: account, recoveryKey: pendingRecovery.current } : 'out')
+      if (!account) {
+        clearCachedSession()
+        setState('out')
+        pendingRecovery.current = undefined
+        return
+      }
+      saveCachedMe(account)
+      setState({ me: account, recoveryKey: pendingRecovery.current, offline: false })
       pendingRecovery.current = undefined
     } catch {
-      setState('unreachable')
+      const cached = loadCachedMe()
+      if (cached) {
+        setState({ me: cached, recoveryKey: pendingRecovery.current, offline: true })
+      } else {
+        setState('unreachable')
+      }
     } finally { refreshing.current = false }
   }, [])
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
-    if (state !== 'unreachable') return
+    const needsRetry = state === 'unreachable' || (typeof state === 'object' && state.offline)
+    if (!needsRetry) return
     const retry = () => { if (navigator.onLine && !document.hidden) void refresh() }
     const timer = window.setInterval(retry, 15_000)
     window.addEventListener('online', retry)
@@ -525,6 +555,9 @@ if (devWs) {
   createRoot(document.getElementById('root')!).render(<StrictMode><LabView lab={lab} started={window.__labReady!} /></StrictMode>)
 } else {
   const renderApp = () => createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)
+  if (!isDesktop && 'serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => undefined) })
+  }
   if (isDesktop) void restoreDesktopSettings().catch(error => console.warn('Could not restore device preferences', error)).then(renderApp)
   else renderApp()
 }

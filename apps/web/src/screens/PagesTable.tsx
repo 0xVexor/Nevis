@@ -5,8 +5,11 @@ import { STATUS, allTags, wordCount } from '../shell/meta'
 import { ago } from '../shell/ago'
 import { iconNode } from '../ds/iconSet'
 import { Button, ChipButton, Dropdown, Icon, Screen, SearchField, Tag, contextMenuAnchor, useMenu, type MenuItem } from '../ds'
+import { go } from '../router'
+import { useMobileLayout } from '../useMobileLayout'
 import { PageContextMenu } from '../shell/pageContextMenu'
 import { PageStatusChip } from '../shell/PageStatusChip'
+import { PageIcon } from '../shell/PageIcon'
 import { t, locale } from '../i18n'
 
 type SortKey = 'title' | 'path' | 'status' | 'updatedAt' | 'words'
@@ -23,6 +26,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
+  const mobile = useMobileLayout()
   const pageMenu = useContext(PageContextMenu)
   const [q, setQ] = useState('')
   const [tags, setTags] = useState<string[]>([])
@@ -88,6 +92,77 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
       </button>
     </th>
   )
+
+  if (mobile) {
+    return (
+      <div className="ios-pages-tab">
+        <header className="ios-pages-head">
+          <h1>{t('Pages')}</h1>
+          <button type="button" className="ios-trash-pill" onClick={() => go({ name: 'trash' })}>
+            <Icon name="trash" size={14} />
+            <span>{t('Trash')}</span>
+          </button>
+        </header>
+
+        <div className="ios-search-box">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            value={q}
+            dir="auto"
+            placeholder={t('Search pages')}
+            aria-label={t('Search pages')}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button type="button" className="ios-search-clear" aria-label={t('Clear')} onClick={() => setQ('')}>
+              <Icon name="x" size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="pt-wrap ios-pages-list-wrap">
+          {rows.length === 0 ? (
+            <p className="ios-pages-empty">{q.trim() ? t('No matching pages') : t('Create your first page below.')}</p>
+          ) : (
+            <div className="ios-grouped-card">
+              {rows.slice(0, cap).map(({ p }) => (
+                <div key={p.id} className="ios-page-row" data-testid="all-pages-row">
+                  <button type="button" className="ios-page-row-main" onClick={() => open(p.id)}>
+                    <span className="ios-page-row-ic">
+                      <PageIcon page={p} />
+                    </span>
+                    <span className="ios-page-row-body">
+                      <span className="pt-title ios-page-row-title" dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>
+                      <small className="ios-page-row-meta">{ago(p.updatedAt)}</small>
+                    </span>
+                    {!pageMenu && <Icon name="chevron-right" size={14} className="ds-flip ios-page-row-chev" />}
+                  </button>
+                  {pageMenu && (
+                    <button
+                      type="button"
+                      className="ios-page-row-more"
+                      aria-label={t('Page actions')}
+                      onClick={(e) => pageMenu(p.id, e.currentTarget.getBoundingClientRect())}
+                    >
+                      <Icon name="more-horizontal" size={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {rows.length > cap && (
+            <div className="pt-more">
+              <Button variant="ghost" data-testid="pt-more" onClick={() => setCap(c => c + 100)}>
+                {t('Show more')} ({rows.length - cap})
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <Screen width="wide" title={t('All pages')} description={filtered ? t('{n} of {total} pages', { n: rows.length, total: real.length }) : t('{n} pages', { n: real.length })}>
