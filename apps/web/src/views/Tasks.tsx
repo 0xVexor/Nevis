@@ -8,6 +8,7 @@ import type { Workspace } from '../workspace'
 export function Tasks({ ws }: { ws: Workspace }) {
   const [show, setShow] = useState<'open' | 'done' | 'all'>('open')
   const titles = new Map(ws.data.pages.map(p => [p.id, p.title || t('Untitled')]))
+  const titleDirs = new Map(ws.data.pages.map(p => [p.id, p.titleDir]))
   const all = ws.search.tasks()
   const list = all.filter(t => show === 'all' || (show === 'open') === !t.task.checked).sort((a, b) => (a.task.due || '9') < (b.task.due || '9') ? -1 : 1)
   return (
@@ -19,7 +20,7 @@ export function Tasks({ ws }: { ws: Workspace }) {
         <ul data-testid="task-list">
           {list.map((t, i) => (
             <li key={`${t.page}-${t.task.blockId}-${i}`} data-testid="task-row">
-              <input type="checkbox" checked={t.task.checked} readOnly aria-label={t.task.text} /> {t.task.text || '—'}{t.task.due && <small> · {t.task.due}</small>} · <a href={`#/page/${t.page}`} onClick={e => { e.preventDefault(); go({ name: 'page', id: t.page }) }}>{titles.get(t.page)}</a>
+              <input type="checkbox" checked={t.task.checked} readOnly aria-label={t.task.text} /> <span dir={t.task.dir ?? 'auto'}>{t.task.text || '—'}</span>{t.task.due && <small> · {t.task.due}</small>} · <a href={`#/page/${t.page}`} dir={titleDirs.get(t.page) ?? 'auto'} onClick={e => { e.preventDefault(); go({ name: 'page', id: t.page }) }}>{titles.get(t.page)}</a>
             </li>
           ))}
         </ul>

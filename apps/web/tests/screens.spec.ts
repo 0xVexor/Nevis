@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, openRailMore, reopenWorkspace } from './shell-helpers'
 import { addProp } from './db-helpers'
 
 const pw = 'correct horse battery'
@@ -20,7 +20,7 @@ const body = (p: import('@playwright/test').Page) => p.getByTestId('editor').loc
 
 test('Tasks: a task typed into the inbox shows at once, can be ticked, and survives a reload; a new list is a page', async ({ page }) => {
   await signUpAndOpen(page)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await page.getByTestId('task-add').fill('خرید نان')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('task-row')).toContainText('خرید نان', { timeout: 15_000 })
@@ -28,14 +28,17 @@ test('Tasks: a task typed into the inbox shows at once, can be ticked, and survi
   await expect(page.locator('.tk-done-toggle .ds-badge')).toHaveText('۱', { timeout: 15_000 }) // a ticked task moves to Completed
   await page.reload()
   await reopenWorkspace(page)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await expect(page.locator('.tk-done-toggle .ds-badge')).toHaveText('۱', { timeout: 15_000 }) // still done after the reload
   // the inbox is a page the tree does not show; a new list is one it does
   await page.getByTestId('nav-home').click()
   await expect(page.getByTestId('page-row')).toHaveCount(0)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await page.getByTestId('new-list').click()
   await expect(page.getByTestId('title')).toBeVisible()
+  await expect(body(page)).toContainText('امروز')
+  await expect(body(page)).toContainText('این هفته')
+  await expect(body(page)).toContainText('بعداً')
   await page.getByTestId('nav-home').click()
   await expect(page.getByTestId('page-row')).toHaveCount(1)
 })
@@ -47,13 +50,13 @@ test('Files, Drawings and Databases open in the old frames and act on the real p
   await page.waitForTimeout(700)
   await page.getByTestId('nav-files').click()
   await expect(page.getByTestId('files')).toContainText('برگه')
-  await page.getByTestId('nav-drawings').click()
+  await openRailMore(page, 'nav-drawings')
   await expect(page.getByTestId('drawings')).toBeVisible()
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   await expect(page.getByTestId('databases')).toBeVisible()
   await createNew(page, 'new-database')
   await expect(page.getByTestId('db-view')).toBeVisible()
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   await expect(page.getByTestId('databases')).toContainText('پایگاه')
 })
 
@@ -156,7 +159,7 @@ test('the Drawings list shows the picture of each drawing, not an empty pencil',
   }, scene)
   await expect(page.locator('.drawing-block svg').first()).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ws: { search: { drawings: () => unknown[] } } }).__ws.search.drawings().length), { timeout: 30_000 }).toBeGreaterThan(0) // saved, then indexed
-  await page.getByTestId('nav-drawings').click()
+  await openRailMore(page, 'nav-drawings')
   await expect(page.locator('.dr-pic svg').first()).toBeVisible({ timeout: 60_000 })
   // the picture sits whole inside its box (never larger than it, never cropped)
   const fits = await page.locator('.dr-pic').first().evaluate(el => { const box = el.parentElement!.getBoundingClientRect(), svg = el.querySelector('svg')!.getBoundingClientRect(); return svg.width <= box.width && svg.height <= box.height && svg.top >= box.top && svg.bottom <= box.bottom + 1 })
@@ -174,9 +177,9 @@ test('Home: ticking a task there ticks it in its page; the trash says when a pag
   await page.evaluate(i => { location.hash = '#/page/' + i }, id) // opening the page gives its blocks their ids
   await expect(body(page)).toContainText('شستن ظرف')
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ws: { search: { tasks: () => unknown[] } } }).__ws.search.tasks().length), { timeout: 30_000 }).toBe(1)
-  await page.getByTestId('nav-tasks').click(); await page.getByTestId('nav-home').click()
+  await openRailMore(page, 'nav-tasks'); await page.getByTestId('nav-home').click()
   await page.getByTestId('home').locator('.ds-check').first().click()
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await expect(page.locator('.tk-done-toggle .ds-badge')).toHaveText('۱', { timeout: 15_000 }) // it is in the page, not only on Home
   // the trash
   await page.evaluate(async i => { await (window as unknown as { __ws: { trash: (id: string) => Promise<void> } }).__ws.trash(i) }, id)
@@ -301,7 +304,7 @@ test('database: choose a date from the calendar in the table and in the side pan
 
 test('a new board opens as a whole-page drawing (not a text page), saves by itself, and comes back after a reload with its picture in the list', async ({ page }) => {
   await signUpAndOpen(page)
-  await page.getByTestId('nav-drawings').click()
+  await openRailMore(page, 'nav-drawings')
   await page.getByRole('button', { name: /بوم جدید/ }).first().click()
   await expect(page.getByTestId('board')).toBeVisible()
   await expect(page.locator('.excalidraw')).toBeVisible({ timeout: 90_000 })
@@ -315,7 +318,7 @@ test('a new board opens as a whole-page drawing (not a text page), saves by itse
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ws: { search: { drawings: () => { drawing: { filled: boolean } }[] } } }).__ws.search.drawings().filter(d => d.drawing.filled).length), { timeout: 30_000 }).toBeGreaterThan(0) // saved, then indexed with its picture
   await page.reload()
   await reopenWorkspace(page)
-  await page.getByTestId('nav-drawings').click()
+  await openRailMore(page, 'nav-drawings')
   await expect(page.locator('.dr-pic svg').first()).toBeVisible({ timeout: 60_000 }) // the picture is in the list
   await page.locator('.dr-latest .dr-latest-board, .dr-card .dr-open').first().click()
   await expect(page.getByTestId('board-title')).toHaveValue('طرح من')
@@ -378,4 +381,86 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
       expect(await page.locator('.fx-t').evaluate(el => el.clientWidth)).toBeGreaterThan(100)
     }
   }
+})
+
+test('templates hide all-blocks sample, board saves thumbnail on quick exit, dark-mode print stays readable, and public share renders blocks', async ({ page }) => {
+  await signUpAndOpen(page)
+
+  // 1. Templates gallery: no all-blocks sample, starter previews render board/db sketches, preview box keeps spacing & non-shrunk blocks.
+  await page.getByTestId('nav-templates').click()
+  await expect(page.getByTestId('template-all-blocks')).toHaveCount(0)
+  await page.getByTestId('template-lecture').click()
+  const tplBox = await page.evaluate(() => {
+    const grid = document.querySelector('.tpl')
+    const paper = document.querySelector('.tpl-paper')
+    const icon = document.querySelector('.tpl-paper-icon')?.getBoundingClientRect()
+    const code = document.querySelector('.tpl-code-box')?.getBoundingClientRect()
+    return {
+      gap: grid ? parseFloat(getComputedStyle(grid).gap) : 0,
+      paddingTop: paper ? parseFloat(getComputedStyle(paper).paddingTop) : 0,
+      iconHeight: icon?.height ?? 0,
+      codeHeight: code?.height ?? 0,
+    }
+  })
+  expect(tplBox.gap).toBeGreaterThanOrEqual(24)
+  expect(tplBox.paddingTop).toBeGreaterThanOrEqual(24)
+  expect(tplBox.iconHeight).toBeGreaterThanOrEqual(36)
+  expect(tplBox.codeHeight).toBeGreaterThanOrEqual(40)
+  await page.getByTestId('template-drawing').click()
+  await expect(page.locator('.tpl-board')).toBeVisible()
+  await page.getByTestId('template-database').click()
+  await expect(page.locator('.tpl-db')).toBeVisible()
+
+  // 2. Board drawing saves & previews SVG thumbnail cleanly when leaving immediately.
+  await openRailMore(page, 'nav-drawings')
+  await page.getByRole('button', { name: 'بوم جدید' }).first().click()
+  await expect(page.locator('.excalidraw')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('board-title').fill('تخته تستی')
+  await page.locator('.ds-canvas-tools button', { hasText: '8' }).click()
+  await page.getByTestId('board-back').click()
+  await expect(page.getByTestId('drawings')).toContainText('تخته تستی', { timeout: 30_000 })
+  await expect(page.locator('.dr-pic svg').first()).toBeVisible({ timeout: 30_000 })
+
+  // 3. Dark-mode print CSS keeps readable dark ink and callout icons; public share works end-to-end.
+  await page.evaluate(() => localStorage.setItem('nevis.device', JSON.stringify({ theme: 'dark', lang: 'fa' })))
+  await page.reload()
+  await reopenWorkspace(page)
+  await createNew(page, 'new-all-blocks')
+  await expect(body(page).locator('.callout')).toBeVisible({ timeout: 30_000 })
+
+  await page.emulateMedia({ media: 'print' })
+  const printStyle = await page.evaluate(() => {
+    const tiptap = document.querySelector('.tiptap')!
+    const ic = document.querySelector('.callout-ic')!
+    return {
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      color: getComputedStyle(tiptap).color,
+      iconDisplay: getComputedStyle(ic).display,
+    }
+  })
+  expect(printStyle.scheme).toContain('light')
+  expect(printStyle.color).toBe('rgb(34, 41, 35)')
+  expect(printStyle.iconDisplay).not.toBe('none')
+  await page.emulateMedia({ media: 'screen' })
+
+  await expect.poll(async () => page.evaluate(async () => {
+    const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+    return st.outbox === 0 && st.unsaved === 0
+  }), { timeout: 30_000 }).toBe(true)
+
+  await page.getByRole('button', { name: 'خروجی' }).click()
+  await page.getByTestId('share-public-link').click()
+  await page.locator('.ds-modal input[type="password"]').fill('pass99')
+  await page.getByRole('button', { name: 'انتشار و کپی لینک' }).click()
+  const urlInput = page.locator('.ds-modal input[readonly]')
+  await expect(urlInput).toHaveValue(/#\/share\//, { timeout: 15_000 })
+  const shareUrl = await urlInput.inputValue()
+  await page.goto(shareUrl)
+  await expect(page.locator('.pg-lock-gate input[type="password"]')).toBeVisible({ timeout: 15_000 })
+  await page.locator('.pg-lock-gate input[type="password"]').fill('pass99')
+  await page.locator('.pg-lock-gate button[type="submit"]').click()
+  await expect(page.locator('.public-share-page .pg-title')).toHaveText('همهٔ بلوک‌ها', { timeout: 15_000 })
+  await expect(page.locator('.public-share-page .callout')).toBeVisible()
+  await expect(page.locator('.public-share-page .toggle')).toBeVisible()
+  await expect(page.locator('.public-share-page .katex').first()).toBeVisible()
 })

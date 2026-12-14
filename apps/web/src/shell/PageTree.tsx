@@ -216,7 +216,7 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
       <span className="ic">
         <PageIcon page={p} />
       </span>
-      <span className="ntitle" dir="auto">
+      <span className="ntitle" dir={p.titleDir ?? 'auto'}>
         {label(p)}
       </span>
       <span className="acts">
@@ -253,7 +253,7 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
         <span className="ic">
           <PageIcon page={p} />
         </span>
-        <span className="ntitle" dir="auto" title={[...path, label(p)].join(' / ')}>
+        <span className="ntitle" dir={p.titleDir ?? 'auto'} title={[...path, label(p)].join(' / ')}>
           {path.length > 0 && <i className="cmp-path">{(path.length > 2 ? '… / ' : '') + path.slice(-2).join(' / ')} / </i>}
           {label(p)}
         </span>
@@ -332,7 +332,7 @@ export function TreeRow(props: RowProps) {
         <span className="ic">
           <PageIcon page={page} />
         </span>
-        <span className="ntitle" dir="auto">
+        <span className="ntitle" dir={page.titleDir ?? 'auto'}>
           {page.title || (folder ? t('Untitled folder') : t('Untitled'))}
         </span>
         {count > 0 && <span className="tree-count">{String(count).padStart(2, '0')}</span>}

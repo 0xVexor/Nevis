@@ -140,7 +140,7 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
                   <h2>{t('Continue where you left off')}</h2>
                   <button type="button" className="home-return-page" onClick={() => onOpen(last.id)} onContextMenu={event => context(event, last)}>
                     <span className="home-return-meta">{showIcons && <PageIcon page={last} />}<time>{ago(last.updatedAt)}</time></span>
-                    <b dir="auto">{title(last)}</b><span className="home-return-excerpt" dir="auto">{excerpt(last.content) || t('Empty page')}</span>
+                    <b dir={last.titleDir ?? 'auto'}>{title(last)}</b><span className="home-return-excerpt" dir={last.excerptDir ?? 'auto'}>{excerpt(last.content) || t('Empty page')}</span>
                     <span className="home-return-open">{t('Continue writing')}<Icon name="arrow-right" className="ds-flip" size={14} /></span>
                   </button>
                 </section>}
@@ -156,9 +156,9 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
                         onClick={() => onOpen(page.id)} onContextMenu={(event) => context(event, page)}
                         icon={showIcons ? <span className="home-page-mark"><PageIcon page={page} /></span> : undefined}
                         trailing={<span className="home-page-end"><time dateTime={new Date(page.updatedAt).toISOString()}>{ago(page.updatedAt)}</time><Icon name="arrow-right" size={16} className="ds-flip" /></span>}>
-                        <span className="home-page-title" dir="auto">{title(page)}</span>
-                        <span className="home-page-excerpt" dir="auto">{excerpt(page.content) || (page.kind === 'board' ? t('Drawing') : t('Empty page'))}</span>
-                        {page.parentId && byId.has(page.parentId) && <span className="home-page-location" dir="auto">{title(byId.get(page.parentId)!)}</span>}
+                        <span className="home-page-title" dir={page.titleDir ?? 'auto'}>{title(page)}</span>
+                        <span className="home-page-excerpt" dir={page.excerptDir ?? 'auto'}>{excerpt(page.content) || (page.kind === 'board' ? t('Drawing') : t('Empty page'))}</span>
+                        {page.parentId && byId.has(page.parentId) && <span className="home-page-location" dir={byId.get(page.parentId)!.titleDir ?? 'auto'}>{title(byId.get(page.parentId)!)}</span>}
                       </Row>
                     ))}
                   </div>
@@ -167,7 +167,7 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
               <aside className="home-aside" aria-label={t('Workspace overview')}>
                 <Section title={t('Favorites')}>
                   {favorites.length ? <div className="home-favorite-list">{favorites.map(page => (
-                    <Row as="button" key={page.id} className="home-favorite" text={title(page)} onClick={() => onOpen(page.id)} onContextMenu={event => context(event, page)} icon={showIcons ? <PageIcon page={page} /> : undefined}>{title(page)}</Row>
+                    <Row as="button" key={page.id} className="home-favorite" text={title(page)} onClick={() => onOpen(page.id)} onContextMenu={event => context(event, page)} icon={showIcons ? <PageIcon page={page} /> : undefined}><span dir={page.titleDir ?? 'auto'}>{title(page)}</span></Row>
                   ))}</div> : <p className="home-note">{t('Favorite a page to keep it here.')}</p>}
                 </Section>
                 <Section title={t('Open tasks')} action={<Button variant="ghost" size="sm" onClick={onTasks}>{t('View all')}</Button>}>
@@ -179,8 +179,8 @@ export function HomeScreen({ pages, tasks, due, now, showIcons, onCheck, onOpen,
                         { label: 'Open source page', icon: <Icon name="file" />, onSelect: () => onOpen(task.pageId) },
                       ], event)
                     }}>
-                      <Checkbox checked={task.checked} onChange={(next) => onCheck(task, next)}><span dir="auto">{task.text || t('Untitled')}</span></Checkbox>
-                      <button type="button" className="home-task-source" onClick={() => onOpen(task.pageId)} aria-label={t('Open {page}', { page: byId.get(task.pageId)?.title || t('Untitled') })}><span dir="auto">{byId.get(task.pageId)?.title || t('Untitled')}</span></button>
+                      <Checkbox checked={task.checked} onChange={(next) => onCheck(task, next)}><span dir={task.dir ?? 'auto'}>{task.text || t('Untitled')}</span></Checkbox>
+                      <button type="button" className="home-task-source" onClick={() => onOpen(task.pageId)} aria-label={t('Open {page}', { page: byId.get(task.pageId)?.title || t('Untitled') })}><span dir={byId.get(task.pageId)?.titleDir ?? 'auto'}>{byId.get(task.pageId)?.title || t('Untitled')}</span></button>
                     </motion.div>
                   ))}</AnimatePresence></div> : <p className="home-note">{t('No open tasks. Checklist items from your pages appear here.')}</p>}
                 </Section>

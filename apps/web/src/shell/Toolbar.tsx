@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import type { ChainedCommands } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -65,7 +64,9 @@ function B({ editor, label, name, icon, on, run, primary }: { editor: Editor; la
   )
 }
 
-export function Toolbar({ editor, diagram }: { editor: Editor; diagram?: { from: number; to: number; code: string } | null }) {
+export interface TitleDirectionTarget { active: boolean; dir: 'auto' | 'rtl' | 'ltr'; setDir: (dir: 'auto' | 'rtl' | 'ltr') => void }
+
+export function Toolbar({ editor, diagram, titleTarget }: { editor: Editor; diagram?: { from: number; to: number; code: string } | null; titleTarget?: TitleDirectionTarget }) {
   const { open, close, menu } = useMenu()
   // re-render on every transaction so the active states (bold, heading, …) follow the selection
   const [, tick] = useState(0)
@@ -131,10 +132,16 @@ export function Toolbar({ editor, diagram }: { editor: Editor; diagram?: { from:
     menuItem('Add image from link', 'link', () => insertImageFromUrl(editor)),
     ...(is('image') ? [{ kind: 'sep' } as MenuItem, menuItem('Remove image', 'trash', run((c) => c.deleteSelection()), undefined, { danger: true })] : []),
   ]
-  const dir = editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir
+  const titleOn = !!titleTarget?.active
+  const dir = titleOn ? titleTarget.dir : (editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir)
+  const applyDir = (next: 'auto' | 'rtl' | 'ltr') => {
+    if (titleOn) titleTarget.setDir(next)
+    else editor.chain().focus().setDirection(next).run()
+  }
   const dirItems = (): MenuItem[] => [
-    menuItem('Line direction: left-to-right', 'arrow-right', run((c) => c.setDirection('ltr')), dir === 'ltr'),
-    menuItem('Line direction: right-to-left', 'arrow-left', run((c) => c.setDirection('rtl')), dir === 'rtl'),
+    menuItem('Line direction: left-to-right', 'arrow-right', () => applyDir('ltr'), dir === 'ltr'),
+    menuItem('Line direction: right-to-left', 'arrow-left', () => applyDir('rtl'), dir === 'rtl'),
+    menuItem('Auto direction', 'text-direction', () => applyDir('auto'), !dir || dir === 'auto'),
   ]
   const align: 'left' | 'center' | 'right' | undefined = editor.getAttributes('paragraph').textAlign ?? editor.getAttributes('heading').textAlign
   const alignItems = (): MenuItem[] => [
@@ -166,7 +173,7 @@ export function Toolbar({ editor, diagram }: { editor: Editor; diagram?: { from:
       act('Align table left', 'align-left', (c) => c.setTableAlign('left')),
       act('Center table', 'align-center', (c) => c.setTableAlign('center')),
       act('Align table right', 'align-right', (c) => c.setTableAlign('right')),
-      act('Full-width table', 'maximize', (c) => c.setTableAlign(null).setTableWidth(100)),
+      act('Full-width table', 'maximize', (c) => c.setTableAlign('').setTableWidth(100)),
       { kind: 'sep' },
       act('Delete table', 'trash', (c) => c.deleteTable(), { danger: true }),
     ]

@@ -32,58 +32,73 @@ struct DocumentScreen: View {
                     .allowsHitTesting(false)
 
                 let corner: CGFloat = drag != 0 ? 44 : 0
-                ZStack(alignment: .bottom) {
-                    EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
-                        .ignoresSafeArea(.container, edges: .bottom)
-
-                    if editable && !editing && !busy && (!library.isPageLocked(id) || library.isPageUnlockedInSession(id)) {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    Task {
-                                        do {
-                                            _ = try await action("edit")
-                                        } catch {
-                                            self.error = error.localizedDescription
+                VStack(spacing: 0) {
+                    if !library.isPageLocked(id) || library.isPageUnlockedInSession(id) {
+                        DSNavigationBar(onBack: { leave(targetX: Persian.active ? -width : width) }) {
+                            if !busy && editable {
+                                if editing {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        Task {
+                                            do { _ = try await action("done") }
+                                            catch { self.error = error.localizedDescription }
                                         }
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.bold))
+                                            Text(phrase("Done", "پایان"))
+                                                .font(.subheadline.weight(.semibold))
+                                        }
+                                        .foregroundStyle(prefs.accentColor)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 36)
+                                        .background(
+                                            prefs.accentColor.opacity(0.14),
+                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                .strokeBorder(prefs.accentColor.opacity(0.32), lineWidth: 0.7)
+                                        )
                                     }
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "pencil")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(prefs.accentColor)
-                                            .frame(width: 26, height: 26)
-                                            .background(
-                                                prefs.accentColor.opacity(0.12),
-                                                in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
-                                            )
-                                        Text(phrase("Edit", "ویرایش"))
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
+                                    .buttonStyle(.plain)
+                                } else {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        Task {
+                                            do { _ = try await action("edit") }
+                                            catch { self.error = error.localizedDescription }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "pencil")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(prefs.accentColor)
+                                            Text(phrase("Edit", "ویرایش"))
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 36)
+                                        .background(
+                                            Paper.card.opacity(0.92),
+                                            in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous)
+                                                .strokeBorder(Paper.border, lineWidth: 0.7)
+                                        )
                                     }
-                                    .padding(.leading, 7)
-                                    .padding(.trailing, 13)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        Paper.card,
-                                        in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous)
-                                            .strokeBorder(Paper.border, lineWidth: 0.8)
-                                    )
-                                    .shadow(color: .black.opacity(0.12), radius: 14, y: 5)
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
-                                Spacer()
                             }
-                            .padding(.horizontal, 18)
-                            .padding(.bottom, 16)
                         }
                     }
+
+                    ZStack(alignment: .bottom) {
+                        EditorSurface(web: library.workspace.web, drag: $drag, reduceMotion: prefs.reduceMotion, isBusy: { busy }, leave: { finalX in leave(targetX: finalX) })
+                            .ignoresSafeArea(.container, edges: .bottom)
 
                     if library.isPageLocked(id) && !library.isPageUnlockedInSession(id) {
                         VStack(spacing: 14) {
@@ -146,6 +161,7 @@ struct DocumentScreen: View {
                         ProgressView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .allowsHitTesting(false)
+                    }
                     }
                 }
                 .background {
@@ -213,6 +229,7 @@ struct DocumentScreen: View {
     }
 
     private func action(_ name: String) async throws -> Bool { try await library.workspace.call(name, "", as: Bool.self) }
+
     private func leave(targetX: CGFloat) {
         guard !busy else { return }
         busy = true

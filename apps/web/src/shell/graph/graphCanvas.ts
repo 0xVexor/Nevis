@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied canvas renderer extracted from GraphView.tsx.
 export const MAX_ALL = 3000
 export const LABEL_ZOOM = 1.25
 export const MAX_LABELS = 250
@@ -139,11 +138,13 @@ export function paintGraphScene(
     const P = [-dx, dx, -dy, dy]
     const Q = [ax + pad, W + pad - ax, ay + pad, H + pad - ay]
     for (let i = 0; i < 4; i++) {
-      if (P[i] === 0) {
-        if (Q[i] < 0) return false
+      const p = P[i]!
+      const qVal = Q[i]!
+      if (p === 0) {
+        if (qVal < 0) return false
       } else {
-        const r = Q[i] / P[i]
-        if (P[i] < 0) {
+        const r = qVal / p
+        if (p < 0) {
           if (r > t1) return false
           if (r > t0) t0 = r
         } else {
@@ -164,8 +165,8 @@ export function paintGraphScene(
       if (curved) ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) * 0.12, (ay + by) / 2 + (bx - ax) * 0.12, bx, by)
       else ctx.lineTo(bx, by)
     } else if (clip(ax, ay, bx, by)) {
-      ctx.moveTo(seg[0], seg[1])
-      ctx.lineTo(seg[2], seg[3])
+      ctx.moveTo(seg[0]!, seg[1]!)
+      ctx.lineTo(seg[2]!, seg[3]!)
     }
   }
 
@@ -175,13 +176,15 @@ export function paintGraphScene(
   let nq = 0
   let drawn = 0
   for (let e = 0; e < edges.length; e += 2) {
-    const a = nodes[edges[e]]
-    const b = nodes[edges[e + 1]]
+    const ei = edges[e]!
+    const ej = edges[e + 1]!
+    const a = nodes[ei]!
+    const b = nodes[ej]!
     const ax = sx(a),
       ay = sy(a),
       bx = sx(b),
       by = sy(b)
-    const on = focusIdx >= 0 ? edges[e] === focusIdx || edges[e + 1] === focusIdx : q ? matches.has(edges[e]) || matches.has(edges[e + 1]) : false
+    const on = focusIdx >= 0 ? ei === focusIdx || ej === focusIdx : q ? matches.has(ei) || matches.has(ej) : false
     if (overlay && !on) continue
     if (on) {
       hot.push(e)
@@ -195,13 +198,13 @@ export function paintGraphScene(
       quiet[o + 3] = by
       quiet[o + 4] = 1
     } else if (clip(ax, ay, bx, by)) {
-      quiet[o] = seg[0]
-      quiet[o + 1] = seg[1]
-      quiet[o + 2] = seg[2]
-      quiet[o + 3] = seg[3]
+      quiet[o] = seg[0]!
+      quiet[o + 1] = seg[1]!
+      quiet[o + 2] = seg[2]!
+      quiet[o + 3] = seg[3]!
       quiet[o + 4] = 0
     } else continue
-    drawn += Math.abs(quiet[o + 2] - quiet[o]) + Math.abs(quiet[o + 3] - quiet[o + 1])
+    drawn += Math.abs(quiet[o + 2]! - quiet[o]!) + Math.abs(quiet[o + 3]! - quiet[o + 1]!)
     nq++
   }
 
@@ -209,8 +212,8 @@ export function paintGraphScene(
   ctx.beginPath()
   for (let i = 0; i < nq; i += stride) {
     const o = i * 5
-    ctx.moveTo(quiet[o], quiet[o + 1])
-    ctx.lineTo(quiet[o + 2], quiet[o + 3])
+    ctx.moveTo(quiet[o]!, quiet[o + 1]!)
+    ctx.lineTo(quiet[o + 2]!, quiet[o + 3]!)
   }
   ctx.strokeStyle = line
   ctx.lineWidth = straight ? 0.8 : 1
@@ -220,8 +223,8 @@ export function paintGraphScene(
   if (hot.length) {
     ctx.beginPath()
     for (const e of hot) {
-      const a = nodes[edges[e]]
-      const b = nodes[edges[e + 1]]
+      const a = nodes[edges[e]!]!
+      const b = nodes[edges[e + 1]!]!
       link(sx(a), sy(a), sx(b), sy(b), false)
     }
     ctx.strokeStyle = accent
@@ -231,8 +234,8 @@ export function paintGraphScene(
     if (focusIdx >= 0) {
       ctx.beginPath()
       for (const e of hot) {
-        const a = nodes[edges[e]]
-        const b = nodes[edges[e + 1]]
+        const a = nodes[edges[e]!]!
+        const b = nodes[edges[e + 1]!]!
         const ax = sx(a),
           ay = sy(a),
           bx = sx(b),
@@ -256,7 +259,7 @@ export function paintGraphScene(
 
   const labels: number[] = []
   for (let i = 0; i < nodes.length; i++) {
-    const n = nodes[i]
+    const n = nodes[i]!
     const x = sx(n),
       y = sy(n)
     if (!inView(x, y)) continue
@@ -286,7 +289,7 @@ export function paintGraphScene(
   }
 
   for (const i of labels) {
-    const n = nodes[i]
+    const n = nodes[i]!
     const bold = i === curIdx || i === focusIdx
     ctx.globalAlpha = dimming && !lit(i) ? 0.18 : 1
     const label = n.title.length > 28 ? n.title.slice(0, 27) + '…' : n.title

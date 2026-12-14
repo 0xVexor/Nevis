@@ -133,3 +133,11 @@
 .layout-column ul[data-type='taskList'] { padding-inline: 0.2em; }
 .tiptap .table-col-guide { position: absolute; inset-block: 0; inline-size: 3px; border-radius: 2px; background: var(--ds-accent); pointer-events: none; z-index: 3; }
 .tiptap.resize-cursor,.tiptap.resize-cursor td, .tiptap.resize-cursor th { cursor: var(--cursor-ew, col-resize); }
+
+/* shared/static checklist rendering (PublicShareView & Print) */
+.tiptap ul[data-type='taskList'] li.share-task { display: flex; gap: 10px; align-items: flex-start; list-style: none; }
+.share-task-box { flex: none; margin-top: 5px; inline-size: 18px; block-size: 18px; border-radius: calc(var(--ds-r-sm) * 0.8); }
+.share-task-box[data-checked='true'] { background-color: var(--ds-accent); border-color: var(--ds-accent); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); background-position: center; background-size: 13px; background-repeat: no-repeat; }
+.share-task[data-checked='true'] .share-task-body { color: var(--ds-text-3); text-decoration: line-through; }
+.share-task-body { flex: 1; min-width: 0; }
+.share-task-body > p { margin: 1px 0; }

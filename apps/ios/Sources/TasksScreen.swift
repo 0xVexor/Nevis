@@ -3,6 +3,7 @@ import SwiftUI
 struct TasksScreen: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
     let onOpen: (String, Bool) -> Void
 
     enum StatusFilter: String, CaseIterable {
@@ -105,22 +106,25 @@ struct TasksScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                header
-                if scopedTotal > 0 { progressCard }
-                if library.writable { quickAddBar }
-                sourceChips
-                statusPills
-                taskList
+        VStack(spacing: 0) {
+            DSNavigationBar(onBack: { dismiss() })
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    header
+                    if scopedTotal > 0 { progressCard }
+                    if library.writable { quickAddBar }
+                    sourceChips
+                    statusPills
+                    taskList
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 28)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(Paper.backdrop.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
+        .nevisNavigationContainer()
         .sheet(item: $reminderTarget) { task in
             TaskReminderSheet(task: task, reminderManager: reminderManager, sheetDetent: $reminderDetent)
                 .tint(prefs.accentColor)
@@ -482,12 +486,12 @@ struct TasksScreen: View {
             .disabled(!library.writable)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.text)
+                Text(WritingDirection.bidi(item.text, override: item.dir))
                     .font(.subheadline.weight(item.checked ? .regular : .medium))
                     .foregroundStyle(item.checked ? .secondary : .primary)
                     .strikethrough(item.checked, color: .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentDirection(item.text)
+                    .contentDirection(item.text, override: item.dir)
 
                 if source == .all {
                     Button {
@@ -496,9 +500,10 @@ struct TasksScreen: View {
                         HStack(spacing: 4) {
                             Image(systemName: item.isInbox ? "tray" : "doc.text")
                                 .font(.system(size: 10))
-                            Text(item.sourceLabel)
+                            Text(WritingDirection.bidi(item.sourceLabel, override: item.isInbox ? nil : item.pageTitleDir))
                                 .font(.caption2.weight(.medium))
                                 .lineLimit(1)
+                                .contentDirection(item.sourceLabel, override: item.isInbox ? nil : item.pageTitleDir)
                         }
                         .foregroundStyle(prefs.accentColor)
                         .padding(.horizontal, 7)

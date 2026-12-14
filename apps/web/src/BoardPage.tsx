@@ -40,12 +40,37 @@ export function BoardPage({ ws, id, title }: { ws: Workspace; id: string; title:
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   useEffect(() => setName(title), [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const run = (targetDoc: DocHandle | null = doc.current) => {
+    queue.current = queue.current.then(async () => {
+      const scene = latest.current, h = targetDoc ?? doc.current
+      const sig = scene && signature(scene.elements as never) // taken before any await: edits made while saving stay unsaved
+      if (!scene || !h || sig === saved.current) return setSave('saved')
+      const out = writeScene({ type: 'excalidraw', version: 2, source: 'nevis', elements: (scene.elements as readonly { isDeleted?: boolean }[]).filter(e => !e.isDeleted), appState: { viewBackgroundColor: String((scene.appState as { viewBackgroundColor?: string }).viewBackgroundColor ?? '#ffffff') }, files: {} }, 64 * 1024 * 1024)
+      if (!out.ok) return setSave('error')
+      try {
+        const ref = await ws.rt.attachments.add(new Blob([out.json], { type: 'application/json' }), 'drawing.json', 'application/json')
+        const el = drawingOf(h)
+        h.ydoc.transact(() => { el.setAttribute('sceneBlob', ref.blob as never); el.setAttribute('scene', '' as never) })
+        await h.flush()
+        saved.current = sig!
+        ws.search.dirty([id], true)
+        setSave('saved')
+      } catch (e) { console.error('board save', e); setSave('error') }
+    })
+    return queue.current
+  }
   useEffect(() => {
     let live = true, handle: DocHandle | null = null
+    latest.current = null
+    saved.current = ''
     setLoaded(undefined)
+    const flush = () => { window.clearTimeout(timer.current); timer.current = 0; void run() }
+    const hidden = () => document.visibilityState === 'hidden' && flush()
+    window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', hidden)
     void (async () => {
-      const h = await ws.openDoc(id); handle = h; doc.current = h
-      if (!live) return
+      const h = await ws.openDoc(id)
+      if (!live) { void ws.closeDoc(id); return }
+      handle = h; doc.current = h
       const el = drawingOf(h)
       const hash = String(el.getAttribute('sceneBlob') ?? ''), inline = String(el.getAttribute('scene') ?? '')
       let json = inline
@@ -58,33 +83,15 @@ export function BoardPage({ ws, id, title }: { ws: Workspace; id: string; title:
       else if (r.status === 'empty') { saved.current = ''; setLoaded({ status: 'empty' }) }
       else setLoaded({ status: 'unreadable' })
     })().catch(() => { if (live) setLoaded({ status: 'unreadable' }) })
-    return () => { live = false; if (handle) void ws.closeDoc(id); doc.current = null }
-  }, [ws, id, attempt])
-
-  const run = () => {
-    queue.current = queue.current.then(async () => {
-      const scene = latest.current, h = doc.current
-      const sig = scene && signature(scene.elements as never) // taken before any await: edits made while saving stay unsaved
-      if (!scene || !h || sig === saved.current) return setSave('saved')
-      const out = writeScene({ type: 'excalidraw', version: 2, source: 'nevis', elements: (scene.elements as readonly { isDeleted?: boolean }[]).filter(e => !e.isDeleted), appState: { viewBackgroundColor: String((scene.appState as { viewBackgroundColor?: string }).viewBackgroundColor ?? '#ffffff') }, files: {} }, 64 * 1024 * 1024)
-      if (!out.ok) return setSave('error')
-      try {
-          const ref = await ws.rt.attachments.add(new Blob([out.json], { type: 'application/json' }), 'drawing.json', 'application/json')
-          const el = drawingOf(h)
-        h.ydoc.transact(() => { el.setAttribute('sceneBlob', ref.blob as never); el.setAttribute('scene', '' as never) })
-          await h.flush()
-        saved.current = sig!
-        setSave('saved')
-      } catch (e) { console.error('board save', e); setSave('error') }
-    })
-    return queue.current
-  }
-  useEffect(() => {
-    const flush = () => { window.clearTimeout(timer.current); timer.current = 0; void run() }
-    const hidden = () => document.visibilityState === 'hidden' && flush()
-    window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', hidden)
-    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hidden); window.clearTimeout(timer.current); timer.current = 0; void run() }
-  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      live = false
+      window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hidden)
+      window.clearTimeout(timer.current); timer.current = 0
+      const closingHandle = handle ?? doc.current
+      doc.current = null
+      void run(closingHandle).finally(() => { if (closingHandle) void ws.closeDoc(id) })
+    }
+  }, [ws, id, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
   const changed = (elements: readonly never[], appState: never, files: never) => {
     latest.current = { elements, appState, files } as SceneData
     if (signature(elements as never) === saved.current) return

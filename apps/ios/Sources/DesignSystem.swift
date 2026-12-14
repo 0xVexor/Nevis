@@ -1,4 +1,120 @@
 import SwiftUI
+import UIKit
+
+struct DSBackButton: View {
+    @EnvironmentObject private var prefs: AppPreferences
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: "chevron.backward")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 36, height: 36)
+                .background(Paper.card.opacity(0.92), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(phrase("Back", "بازگشت"))
+    }
+}
+
+struct DSCloseButton: View {
+    @EnvironmentObject private var prefs: AppPreferences
+    let disabled: Bool
+    let action: () -> Void
+
+    init(disabled: Bool = false, action: @escaping () -> Void) {
+        self.disabled = disabled
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 36, height: 36)
+                .background(Paper.card.opacity(0.92), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(phrase("Close", "بستن"))
+    }
+}
+
+struct EnableInteractivePopGesture: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            configure()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            configure()
+        }
+
+        private func configure() {
+            guard let nav = navigationController,
+                  let pop = nav.interactivePopGestureRecognizer else { return }
+            pop.isEnabled = true
+            pop.delegate = self
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+
+struct DSNavigationBar<Trailing: View>: View {
+    let title: String?
+    let onBack: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+
+    init(title: String? = nil, onBack: @escaping () -> Void, @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }) {
+        self.title = title
+        self.onBack = onBack
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            DSBackButton(action: onBack)
+            if let title, !title.isEmpty {
+                Text(title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+}
+
+extension View {
+    func nevisNavigationContainer() -> some View {
+        self
+            .navigationBarBackButtonHidden(true)
+            .toolbar(.hidden, for: .navigationBar)
+            .background(EnableInteractivePopGesture())
+    }
+}
 
 struct DesignSegmentedTabs<T: Hashable>: View {
     @EnvironmentObject private var prefs: AppPreferences

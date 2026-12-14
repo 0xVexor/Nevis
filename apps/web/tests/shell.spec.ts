@@ -23,6 +23,17 @@ type W = { __ws: { status: () => Promise<{ outbox: number; unsaved: number }>; w
 
 test('search and the synced workspace label fit at the minimum sidebar width', async ({ page }) => {
   await signUpAndOpen(page)
+  const mainNav = await page.locator('nav.side .side-scroll > button.row.plain').evaluateAll(els =>
+    els.map(el => el.getAttribute('data-testid')),
+  )
+  expect(mainNav).toEqual(['open-palette', 'nav-home', 'nav-templates', 'nav-all', 'nav-graph', 'nav-more'])
+  await page.getByTestId('nav-more').click()
+  await expect(page.getByTestId('nav-tasks')).toBeVisible()
+  await expect(page.getByTestId('nav-cards')).toBeVisible()
+  await expect(page.getByTestId('nav-databases')).toBeVisible()
+  await expect(page.getByTestId('nav-drawings')).toBeVisible()
+  await page.keyboard.press('Escape')
+
   await page.evaluate(() => localStorage.setItem('nevis.railW', '168'))
   for (const lang of ['fa', 'en']) {
     for (const sidebar of ['default', 'compact']) {

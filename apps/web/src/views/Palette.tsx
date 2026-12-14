@@ -130,8 +130,8 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
         return {
           id: 'page-' + page.id,
           icon: <Icon name={locked ? 'lock' : page.type === 'database' ? 'table' : ws.isFolder(page.id) ? 'folder' : 'file-text'} />,
-          title: <b dir="auto">{page.title || t('Untitled')}</b>,
-          detail: <small dir="auto">{locked ? t('Locked page') : ws.search.excerptOf(page.id).slice(0, 100)}</small>,
+          title: <b dir={page.titleDir ?? 'auto'}>{page.title || t('Untitled')}</b>,
+          detail: <small dir={locked ? undefined : (ws.search.excerptDirOf(page.id) ?? 'auto')}>{locked ? t('Locked page') : ws.search.excerptOf(page.id).slice(0, 100)}</small>,
           onChoose: () => onOpen(page.id),
         }
       }),

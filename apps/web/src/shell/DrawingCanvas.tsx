@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter checks are not applied to copied code.
 // The Excalidraw canvas used by both the page "Drawing" block (in a modal) and Board pages (inline).
 // Loaded on demand only: it pulls in the whole library.
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
@@ -85,6 +84,7 @@ function addTriangle(api: ExcalidrawImperativeAPI) {
       roundness: null,
     },
   ])
+  if (!triangle) return
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), triangle],
     appState: { selectedElementIds: { [triangle.id]: true } },

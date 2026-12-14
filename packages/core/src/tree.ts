@@ -27,6 +27,8 @@ export interface PageRow {
   favorite?: boolean
   /** a cover: `{kind:'gradient',id}` as JSON text, empty = none */
   cover?: string
+  /** explicit title direction ('rtl' | 'ltr'), omitted when auto */
+  titleDir?: 'rtl' | 'ltr'
 }
 
 export interface PageNode { page: PageRow; children: PageNode[]; depth: number }

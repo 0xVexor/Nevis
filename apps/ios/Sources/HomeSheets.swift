@@ -83,10 +83,10 @@ struct TrashScreen: View {
                             HStack(spacing: 12) {
                                 PageIconView(icon: prefs.showIcons ? item.icon : nil, fallback: "doc.text", boxSize: 34, cornerRadius: prefs.smallRadius)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name)
+                                    Text(WritingDirection.bidi(item.name, override: item.titleDir))
                                         .font(.subheadline.weight(.semibold))
                                         .lineLimit(1)
-                                        .contentDirection(item.name)
+                                        .contentDirection(item.name, override: item.titleDir)
                                     if item.trashedAt > 0 {
                                         Text(Date(timeIntervalSince1970: item.trashedAt / 1000), style: .relative)
                                             .font(.caption2)
@@ -178,6 +178,7 @@ struct TrashScreen: View {
 struct NewActionSheet: View {
     @EnvironmentObject private var prefs: AppPreferences
     let onNewPage: () -> Void
+    let onTodoList: () -> Void
     let onDailyNote: () -> Void
     let onVoiceNote: () -> Void
 
@@ -185,6 +186,8 @@ struct NewActionSheet: View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
                 row(phrase("New page", "صفحهٔ جدید"), subtitle: phrase("Blank document", "سند خالی"), icon: "doc.text", action: onNewPage)
+                Divider().padding(.leading, 56)
+                row(phrase("To-do list", "فهرست کارها"), subtitle: phrase("Today · This week · Later", "امروز · این هفته · بعداً"), icon: "checklist", action: onTodoList)
                 Divider().padding(.leading, 56)
                 row(phrase("Today's note", "یادداشت امروز"), subtitle: phrase("Daily journal & plan", "برنامه و یادداشت روزانه"), icon: "calendar", action: onDailyNote)
                 Divider().padding(.leading, 56)
@@ -268,15 +271,7 @@ struct WorkspaceMenuSheet: View {
 
                 Spacer()
 
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
-                        .background(Paper.card, in: Circle())
-                        .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
+                DSCloseButton { dismiss() }
             }
 
             VStack(spacing: 0) {

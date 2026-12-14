@@ -168,3 +168,32 @@ test('folders stay folders, accept moved pages and open their contents in Files'
   await reopen(page)
   expect(await page.evaluate(folder => (window as unknown as W).__ws.isFolder(folder), folder)).toBe(true)
 })
+
+test('toggle allows exiting with Enter and tapping below a trailing toggle creates a line outside it', async ({ page }) => {
+  await start(page)
+  const pm = page.locator('.ProseMirror')
+  await pm.click()
+  await page.keyboard.type('/toggle')
+  await expect(page.locator('.slash-menu .ds-menu-item').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(pm.locator('.toggle')).toHaveCount(1)
+  await page.keyboard.type('عنوان بازشو')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('متن داخل بازشو')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('خارج از بازشو')
+  await expect(pm.locator('> p', { hasText: 'خارج از بازشو' })).toBeVisible()
+
+  // Even when a toggle is the last block in the doc, clicking below it creates a paragraph outside.
+  const id2 = await page.evaluate(async () => {
+    const ws = (window as unknown as W).__ws
+    return ws.newTemplatePage('تاگل انتهایی', { type: 'doc', content: [{ type: 'toggle', attrs: { open: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'فقط یک تاگل' }] }] }] })
+  })
+  await page.evaluate(id => { location.hash = '#/page/' + id }, id2)
+  await expect(pm.locator('.toggle')).toHaveCount(1)
+  const box = (await pm.locator('.toggle').boundingBox())!
+  await page.mouse.click(box.x + 20, box.y + box.height + 28)
+  await page.keyboard.type('خط بعد از تاگل')
+  await expect(pm.locator('> p', { hasText: 'خط بعد از تاگل' })).toBeVisible()
+})

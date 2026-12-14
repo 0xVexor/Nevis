@@ -53,7 +53,7 @@ export function RowPage({ ws, dbId, id, peek = false }: { ws: Workspace; dbId: s
     let ed: Editor | null = null, handle: DocHandle | null = null, dead = false
     setEditor(null)
     void ws.openDoc(id).then(h => {
-      if (dead) return
+      if (dead) { void ws.closeDoc(id); return }
       handle = h
       if (h.needsUpdate || !host.current) return
       ed = createWorkspaceEditor(ws, h.ydoc, host.current)

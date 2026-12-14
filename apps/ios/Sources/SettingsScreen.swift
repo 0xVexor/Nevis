@@ -58,15 +58,7 @@ struct SettingsSheet: View {
                     Text(phrase("Settings", "تنظیمات"))
                         .font(.title2.bold())
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
-                            .background(Paper.card, in: Circle())
-                            .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                    }
-                    .buttonStyle(.plain)
+                    DSCloseButton { dismiss() }
                 }
 
                 settingsSection(phrase("Appearance", "ظاهر")) {

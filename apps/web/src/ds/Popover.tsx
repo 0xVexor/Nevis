@@ -63,7 +63,7 @@ export function Popover({ anchor, onClose, children, align = 'start' }: { anchor
     }
     const key = (e: KeyboardEvent) => {
       if (!onTop()) return
-      if (e.key === 'Escape') return dismiss()
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); return }
       // items of a closed submenu are hidden, so only what is on screen is reachable by the arrow keys
       const items = [...(ref.current?.querySelectorAll<HTMLElement>('.ds-menu-item:not(:disabled), [data-menu-item]') ?? [])].filter((item) => item.offsetParent !== null)
       if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return

@@ -7,10 +7,13 @@ export interface DocTaskTarget {
   ordinal?: number
 }
 
+export type TextDirection = 'rtl' | 'ltr'
+
 export interface ExtractedDocTask {
   blockId: string
   text: string
   checked: boolean
+  dir?: TextDirection
 }
 
 type PMNodeLike = {
@@ -18,6 +21,24 @@ type PMNodeLike = {
   text?: string
   attrs?: Record<string, unknown>
   content?: PMNodeLike[]
+}
+
+const explicitDir = (dir: unknown): TextDirection | undefined => (dir === 'rtl' || dir === 'ltr' ? dir : undefined)
+
+function firstNonEmptyBlockDir(node: PMNodeLike | null | undefined, inherited?: TextDirection): TextDirection | undefined {
+  if (!node) return undefined
+  const nodeDir = explicitDir(node.attrs?.dir) ?? inherited
+  if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'codeBlock') {
+    return inlineTextOf(node).trim() ? nodeDir : undefined
+  }
+  for (const c of node.content ?? []) {
+    const found = firstNonEmptyBlockDir(c, nodeDir)
+    if (found !== undefined) return found
+    if ((c.type === 'paragraph' || c.type === 'heading' || c.type === 'codeBlock') && inlineTextOf(c).trim()) {
+      return undefined
+    }
+  }
+  return undefined
 }
 
 function inlineTextOf(node: PMNodeLike | null | undefined): string {
@@ -31,34 +52,45 @@ function inlineTextOf(node: PMNodeLike | null | undefined): string {
 /** Extracts non-empty checklist items from a projected ProseMirror JSON document. */
 export function collectDocTasks(docJson: PMNodeLike | null | undefined): ExtractedDocTask[] {
   const out: ExtractedDocTask[] = []
-  const walk = (n: PMNodeLike | null | undefined) => {
+  const walk = (n: PMNodeLike | null | undefined, inherited?: TextDirection) => {
     if (!n) return
+    const nodeDir = explicitDir(n.attrs?.dir) ?? inherited
     if (n.type === 'taskItem') {
-      const text = (n.content ?? [])
-        .filter(c => c.type === 'paragraph')
+      const paras = (n.content ?? []).filter(c => c.type === 'paragraph')
+      const text = paras
         .map(inlineTextOf)
         .join(' ')
         .trim()
       if (text) {
+        const paraDir = paras.map(p => explicitDir(p.attrs?.dir)).find(Boolean)
+        const dir = paraDir ?? nodeDir
         out.push({
           blockId: typeof n.attrs?.blockId === 'string' ? n.attrs.blockId : '',
           text,
           checked: n.attrs?.checked === true,
+          ...(dir ? { dir } : {}),
         })
       }
       return
     }
-    for (const c of n.content ?? []) walk(c)
+    for (const c of n.content ?? []) walk(c, nodeDir)
   }
   walk(docJson)
   return out
 }
 
+/** Builds a short plain-text preview excerpt and optional explicit first-block direction. */
+export function extractDocPreviewInfo(docJson: unknown, maxChars = 180): { text: string; dir?: TextDirection } {
+  if (!docJson || typeof docJson !== 'object') return { text: '' }
+  const root = schema.nodeFromJSON(docJson)
+  const text = root.textBetween(0, Math.min(maxChars + 40, root.content.size), ' ').slice(0, maxChars)
+  const dir = firstNonEmptyBlockDir(docJson as PMNodeLike)
+  return { text, ...(dir ? { dir } : {}) }
+}
+
 /** Builds a short plain-text preview excerpt from a projected ProseMirror JSON document. */
 export function extractDocPreview(docJson: unknown, maxChars = 180): string {
-  if (!docJson || typeof docJson !== 'object') return ''
-  const root = schema.nodeFromJSON(docJson)
-  return root.textBetween(0, Math.min(maxChars + 40, root.content.size), ' ').slice(0, maxChars)
+  return extractDocPreviewInfo(docJson, maxChars).text
 }
 
 /** Toggles a checklist item's `checked` attribute in one Yjs transaction (matched by `blockId` or fallback `ordinal`). */

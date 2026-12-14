@@ -29,16 +29,7 @@ struct AccountSheet: View {
                     Text(signedIn ? phrase("Account & Workspaces", "حساب و فضاهای کاری") : phrase("Nevis Cloud", "حساب ابری نویس"))
                         .font(.title2.bold())
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
-                            .background(Paper.card, in: Circle())
-                            .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(busy)
+                    DSCloseButton(disabled: busy) { dismiss() }
                 }
 
                 if let error {
@@ -193,6 +184,10 @@ struct AccountSheet: View {
                         password = ""
                         signedIn = true
                         try await load()
+                        if library.space == nil, spaces.count == 1 {
+                            try await library.select(spaces[0])
+                            dismiss()
+                        }
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -324,6 +319,20 @@ struct AccountSheet: View {
                 }
                 .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
+            }
+
+            sectionCard(phrase("Device", "دستگاه")) {
+                workspaceRow(
+                    id: "__local__",
+                    icon: "iphone",
+                    monogram: nil,
+                    title: phrase("On my iPhone", "روی آیفون من"),
+                    subtitle: phrase("Offline workspace on this device", "فضای آفلاین روی این دستگاه"),
+                    selected: library.space == nil
+                ) {
+                    switchingId = "__local__"
+                    perform { try await library.select(nil); dismiss() }
+                }
             }
 
             Button(role: .destructive) {
@@ -477,16 +486,7 @@ private struct WorkspaceManageSheet: View {
 
                 Spacer()
 
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
-                        .background(Paper.card, in: Circle())
-                        .overlay(Circle().strokeBorder(Paper.border, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
-                .disabled(busy)
+                DSCloseButton(disabled: busy) { dismiss() }
             }
 
             if let error {

@@ -45,7 +45,7 @@ final class Library: ObservableObject {
         let taskData = try await candidate.call("tasks", "", as: TasksPayload.self)
         let cardData = try await candidate.call("flashcards", "", as: FlashcardsPayload.self)
         if space != nil { _ = try? await workspace.call("sync", "", as: Bool.self) }
-        _ = try await workspace.call("stop", "", as: Bool.self)
+        _ = try? await workspace.call("stop", "", as: Bool.self)
         workspace = candidate
         attachSyncEvents(to: candidate)
         space = selected
@@ -57,6 +57,8 @@ final class Library: ObservableObject {
         flashcards = cardData.cards
         reviewTimes = cardData.times
         syncCardReminders()
+        startFailed = false
+        ready = true
         if let lastPrefs { _ = try? await candidate.call("settings", lastPrefs, as: Bool.self) }
         if selected != nil {
             Task { @MainActor in
@@ -251,8 +253,22 @@ final class Library: ObservableObject {
         let openTaskItems = tasks.filter { !$0.checked }
         let doneTasksCount = tasks.count - openTaskItems.count
         let dueCards = flashcards.filter(\.due)
-        let cardList = (dueCards.isEmpty ? flashcards : dueCards).prefix(12).map {
-            WidgetCardItem(id: $0.id, question: $0.question, answer: $0.answer, deckTitle: $0.deckTitle, due: $0.due)
+        let cardList = (dueCards.isEmpty ? flashcards : dueCards).prefix(12).map { card in
+            let answerText = card.answer
+                .components(separatedBy: "\n")
+                .enumerated()
+                .map { i, line in
+                    let d = (card.answerDirs?.indices.contains(i) == true ? card.answerDirs?[i] : nil) ?? card.answerDir
+                    return WritingDirection.bidi(line, override: d)
+                }
+                .joined(separator: "\n")
+            return WidgetCardItem(
+                id: card.id,
+                question: WritingDirection.bidi(card.question, override: card.questionDir),
+                answer: answerText,
+                deckTitle: WritingDirection.bidi(card.deckTitle, override: card.pageTitleDir),
+                due: card.due
+            )
         }
         let accent = UserDefaults.standard.string(forKey: "nevis.accent") ?? "#087f74"
         let prev = WidgetSnapshot.load()
@@ -266,8 +282,8 @@ final class Library: ObservableObject {
             dueCardsCount: dueCards.count,
             totalCardsCount: flashcards.count,
             activeDays14: activeDays14,
-            recentNotes: pages.prefix(4).map { WidgetNoteItem(id: $0.id, title: $0.name, modified: $0.modified) },
-            openTasks: openTaskItems.prefix(4).map { WidgetTaskItem(id: $0.id, text: $0.text, pageId: $0.pageId, pageTitle: $0.pageTitle) },
+            recentNotes: pages.prefix(4).map { WidgetNoteItem(id: $0.id, title: WritingDirection.bidi($0.name, override: $0.titleDir), modified: $0.modified) },
+            openTasks: openTaskItems.prefix(4).map { WidgetTaskItem(id: $0.id, text: WritingDirection.bidi($0.text, override: $0.dir), pageId: $0.pageId, pageTitle: WritingDirection.bidi($0.pageTitle, override: $0.pageTitleDir)) },
             cards: Array(cardList),
             cardIndex: prev?.cardIndex ?? 0,
             showingAnswer: prev?.showingAnswer ?? false,
@@ -435,6 +451,14 @@ final class Library: ObservableObject {
         }
 
         let pageId = try await workspace.call("createDailyNote", ["parent": folderId, "title": title] as [String: Any], as: String.self)
+        try await refresh()
+        await syncInBackground()
+        return pageId
+    }
+
+    func createTodoList(persian: Bool) async throws -> String {
+        let title = persian ? "فهرست تازه" : "New list"
+        let pageId = try await workspace.call("createTodoList", ["parent": "", "title": title] as [String: Any], as: String.self)
         try await refresh()
         await syncInBackground()
         return pageId

@@ -18,7 +18,7 @@ export function Backlinks({ ws, id }: { ws: Workspace; id: string }) {
           const p = pages.get(src)
           return (
             <Row as="button" key={src} className="pg-link" data-testid="backlink" text={p?.title || t('Untitled')} icon={<span className="pg-link-ic">{iconNode(p?.icon, 16, <Icon name="page" size={16} />)}</span>} onClick={() => go({ name: 'page', id: src })}>
-              <span dir="auto">{p?.title || t('Untitled')}</span>
+              <span dir={p?.titleDir ?? 'auto'}>{p?.title || t('Untitled')}</span>
             </Row>
           )
         })}

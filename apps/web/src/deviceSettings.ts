@@ -306,9 +306,11 @@ export function reloadSettings() {
   subs.forEach((f) => f())
 }
 
-window.addEventListener('storage', event => {
-  if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
-})
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
+  })
+}
 
 export const useSettings = () => useSyncExternalStore(subscribe, getSettings)
 
@@ -452,8 +454,10 @@ export function apply(s: Settings = state) {
   void applyBackground(root, s.bg, s.bgStrength)
 }
 
-apply()
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (apply(), subs.forEach((f) => f())))
+if (typeof document !== 'undefined') apply()
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => (apply(), subs.forEach((f) => f())))
+}
 
 // Names the rest of the app already uses.
 export type DeviceSettings = Settings
