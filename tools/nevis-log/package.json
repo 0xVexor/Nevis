@@ -5,5 +5,5 @@
   "type": "module",
   "scripts": { "start": "tsx src/cli.ts", "typecheck": "tsc -p tsconfig.json" },
   "dependencies": { "@nevis/core": "workspace:*", "@nevis/protocol": "workspace:*", "yjs": "13.6.33" },
-  "devDependencies": { "@types/node": "24.10.1", "tsx": "4.23.15" }
+  "devDependencies": { "@types/node": "24.19.5", "tsx": "4.23.15" }
 }

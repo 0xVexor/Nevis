@@ -64,8 +64,8 @@ export function Topbar(p: TopbarProps) {
           <span key={c.id} className={'crumb' + (i === shown.length - 1 ? ' last' : '')} onContextMenu={e => p.onMenu(c.id, contextMenuAnchor(e))}>
             <span className="crumb-sep"><Icon name="chevron-right" size={13} /></span>
             {c.kind === 'folder'
-              ? <span className="crumb-folder" dir="auto" title={c.title || t('Folder')}><Icon name="folder" size={14} /><span>{c.title || t('Folder')}</span></span>
-              : <button onClick={() => p.onOpen(c.id)} dir="auto" title={c.title || t('Untitled')}><span className="ic">{iconNode(c.icon, 14)}</span><span className="crumb-t">{c.title || t('Untitled')}</span></button>}
+              ? <span className="crumb-folder" dir={c.titleDir ?? 'auto'} title={c.title || t('Folder')}><Icon name="folder" size={14} /><span>{c.title || t('Folder')}</span></span>
+              : <button onClick={() => p.onOpen(c.id)} dir={c.titleDir ?? 'auto'} title={c.title || t('Untitled')}><span className="ic">{iconNode(c.icon, 14)}</span><span className="crumb-t">{c.title || t('Untitled')}</span></button>}
           </span>
         ))}
       </nav>

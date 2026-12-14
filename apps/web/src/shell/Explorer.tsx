@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import { Button, FileIcon, Icon, IconButton, Menu, SearchField, type MenuItem as MenuSpec } from '../ds'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Page } from './model'
@@ -98,9 +97,9 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     setRenaming(null)
     setQ('')
   }
-  const back = () => hist.back.length && (setHist((h) => ({ back: h.back.slice(0, -1), fwd: [cwd, ...h.fwd] })), setCwd(hist.back[hist.back.length - 1]), setSel(new Set()))
-  const forward = () => hist.fwd.length && (setHist((h) => ({ back: [...h.back, cwd], fwd: h.fwd.slice(1) })), setCwd(hist.fwd[0]), setSel(new Set()))
-  const up = () => go(path.length ? (path[path.length - 1].parentId ?? null) : null)
+  const back = () => hist.back.length && (setHist((h) => ({ back: h.back.slice(0, -1), fwd: [cwd, ...h.fwd] })), setCwd(hist.back[hist.back.length - 1]!), setSel(new Set()))
+  const forward = () => hist.fwd.length && (setHist((h) => ({ back: [...h.back, cwd], fwd: h.fwd.slice(1) })), setCwd(hist.fwd[0]!), setSel(new Set()))
+  const up = () => go(path.length ? (path[path.length - 1]!.parentId ?? null) : null)
 
   const subCount = (p: Page) => (p.kind === 'folder' ? 0 : kids(p.id).length) // pages can hold subpages too
   // folders and pages with subpages are entered; a page with subpages is opened itself with Ctrl (double-click / Enter) or from the menu
@@ -224,7 +223,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     onChange()
     setSel(new Set())
     onToast(
-      ids.length === 1 ? t('“{title}” moved to trash', { title: byId.get(ids[0])?.title || t('Untitled') }) : t('{n} items moved to trash', { n: ids.length }),
+      ids.length === 1 ? t('“{title}” moved to trash', { title: byId.get(ids[0]!)?.title || t('Untitled') }) : t('{n} items moved to trash', { n: ids.length }),
       () => (ids.forEach((id) => ops.restore(id)), onChange()),
     )
   }
@@ -272,23 +271,25 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     const mod = e.ctrlKey || e.metaKey
     const ids = [...sel]
     const idx = items.findIndex((p) => p.id === (anchor ?? ids[0]))
+    const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase()
     if (e.key === 'Delete') (e.preventDefault(), remove(ids))
-    else if (e.key === 'F2' && ids.length === 1) (e.preventDefault(), startRename(ids[0]))
-    else if (e.key === 'Enter' && ids.length === 1) (e.preventDefault(), open(byId.get(ids[0])!, mod))
+    else if (e.key === 'F2' && ids.length === 1) (e.preventDefault(), startRename(ids[0]!))
+    else if (e.key === 'Enter' && ids.length === 1) (e.preventDefault(), open(byId.get(ids[0]!)!, mod))
     else if (e.altKey && e.key === 'ArrowLeft') (e.preventDefault(), back())
     else if (e.altKey && e.key === 'ArrowRight') (e.preventDefault(), forward())
     else if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowUp')) (e.preventDefault(), up())
-    else if (mod && e.key.toLowerCase() === 'a') (e.preventDefault(), setSel(new Set(items.map((p) => p.id))))
-    else if (mod && e.key.toLowerCase() === 'c') (e.preventDefault(), doCopy(ids))
-    else if (mod && e.key.toLowerCase() === 'x') (e.preventDefault(), doCut(ids))
-    else if (mod && e.key.toLowerCase() === 'v') (e.preventDefault(), paste())
-    else if (mod && e.key.toLowerCase() === 'd') (e.preventDefault(), duplicate(ids))
+    else if (mod && letter === 'a') (e.preventDefault(), setSel(new Set(items.map((p) => p.id))))
+    else if (mod && letter === 'c') (e.preventDefault(), doCopy(ids))
+    else if (mod && letter === 'x') (e.preventDefault(), doCut(ids))
+    else if (mod && letter === 'v') (e.preventDefault(), paste())
+    else if (mod && letter === 'd') (e.preventDefault(), duplicate(ids))
     else if (e.key === 'Escape') setSel(new Set())
     else if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key) && items.length) {
       e.preventDefault()
       const step = mode === 'grid' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? 5 : 1
       const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1
       const next = items[Math.min(items.length - 1, Math.max(0, (idx < 0 ? (dir > 0 ? -1 : items.length) : idx) + dir * step))]
+      if (!next) return
       if (e.shiftKey && anchor) setSel(new Set(items.slice(Math.min(idx, items.indexOf(next)), Math.max(idx, items.indexOf(next)) + 1).map((p) => p.id)))
       else (setSel(new Set([next.id])), setAnchor(next.id))
     }
@@ -496,7 +497,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
           {clip && <span className="ds-badge">{clip.ids.length}</span>}
         </Button>
         <span className="fx-div" />
-        <Button variant="ghost" size="sm" icon={<Icon name="pencil" size={16} />} disabled={ids.length !== 1} onClick={() => startRename(ids[0])}>
+        <Button variant="ghost" size="sm" icon={<Icon name="pencil" size={16} />} disabled={ids.length !== 1} onClick={() => { if (ids[0]) startRename(ids[0]) }}>
           {t('Rename')}
         </Button>
         <Button variant="ghost" size="sm" icon={<Icon name="copy" size={16} />} disabled={!ids.length} onClick={() => duplicate(ids)}>

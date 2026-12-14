@@ -113,6 +113,8 @@ struct PageRoute: Identifiable {
 struct PageSummary: Codable, Identifiable {
     let id, title, preview: String
     let icon: String?
+    let titleDir: String?
+    let previewDir: String?
     let modified: Double
     var name: String { title.isEmpty ? phrase("Untitled", "بدون عنوان") : title }
     var emoji: String? {

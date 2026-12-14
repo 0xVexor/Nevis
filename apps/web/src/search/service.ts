@@ -8,10 +8,10 @@ import { extractPage, type Hit, type PageLinkRef, type PageTask, type SearchDoc 
 const INDEX_KEY = 'derived_search'
 const PAGES_KEY = 'derived_pages'
 /** The cached page metadata is rebuilt when its representation or extraction semantics change. */
-const SHAPE = 3
+const SHAPE = 4
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-interface PageInfo { title: string; links: PageLinkRef[]; tasks: PageTask[]; /** the first ~160 characters of the text */ excerpt?: string; /** when this device last saw the page change (0 = not known) */ at?: number; /** the flashcards of the page (toggle blocks) */ cards?: RawCard[]; /** words in the text */ words?: number; /** the drawing blocks of the page */ drawings?: { blockId: string; filled: boolean }[] }
+interface PageInfo { title: string; links: PageLinkRef[]; tasks: PageTask[]; /** the first ~160 characters of the text */ excerpt?: string; excerptDir?: 'rtl' | 'ltr'; /** when this device last saw the page change (0 = not known) */ at?: number; /** the flashcards of the page (toggle blocks) */ cards?: RawCard[]; /** words in the text */ words?: number; /** the drawing blocks of the page */ drawings?: { blockId: string; filled: boolean }[] }
 
 export class SearchService {
   private worker: Worker
@@ -25,6 +25,7 @@ export class SearchService {
   private pages: PageRow[] = []
   /** the index answers (false while the first build runs: callers fall back to titles) */
   ready = false
+  revision = 0
   /** pages indexed / pages to index during a build */
   progress = { done: 0, total: 0 }
   rebuilt = false
@@ -62,7 +63,7 @@ export class SearchService {
   /** The page list changed (titles, new pages, trash): anything not indexed under its current title is refreshed. */
   setPages(pages: PageRow[]) { this.pages = pages; this.schedule(300) }
   /** Documents whose body changed (a local edit, or ops that arrived). */
-  dirty(ids: string[]) { for (const id of ids) this.dirtyDocs.add(id); this.schedule(1000) }
+  dirty(ids: string[], immediate = false) { for (const id of ids) this.dirtyDocs.add(id); this.schedule(immediate ? 0 : 1000) }
 
   private schedule(ms: number) {
     if (this.timer) clearTimeout(this.timer)
@@ -90,12 +91,12 @@ export class SearchService {
       const batch = todo.slice(i, i + 40)
       const docs: SearchDoc[] = []
       for (const p of batch) {
-        let text = '', links: PageLinkRef[] = [], tasks: PageTask[] = [], cards: RawCard[] = [], drawings: { blockId: string; filled: boolean }[] = []
+        let text = '', links: PageLinkRef[] = [], tasks: PageTask[] = [], cards: RawCard[] = [], drawings: { blockId: string; filled: boolean }[] = [], excerptDir: 'rtl' | 'ltr' | undefined
         if (p.type !== 'database') {
-          try { const json = project(await this.store.run(tx => loadDoc(tx, p.id))); const ex = extractPage(json); text = ex.text; links = ex.links; tasks = ex.tasks; drawings = ex.drawings; cards = extractCards(p.id, json) } catch { /* unreadable page: indexed by title only */ }
+          try { const json = project(await this.store.run(tx => loadDoc(tx, p.id))); const ex = extractPage(json); text = ex.text; links = ex.links; tasks = ex.tasks; drawings = ex.drawings; excerptDir = ex.excerptDir; cards = extractCards(p.id, json) } catch { /* unreadable page: indexed by title only */ }
         }
         const prev = this.info.get(p.id)
-        this.info.set(p.id, { title: p.title, links, tasks, cards, drawings, words: text.trim() ? text.trim().split(/\s+/).length : 0, excerpt: text.replace(/\s+/g, ' ').trim().slice(0, 160), at: dirty.has(p.id) || p.title !== prev?.title ? Date.now() : (prev?.at ?? 0) })
+        this.info.set(p.id, { title: p.title, links, tasks, cards, drawings, words: text.trim() ? text.trim().split(/\s+/).length : 0, excerpt: text.replace(/\s+/g, ' ').trim().slice(0, 160), ...(excerptDir ? { excerptDir } : {}), at: dirty.has(p.id) || p.title !== prev?.title ? Date.now() : (prev?.at ?? 0) })
         docs.push({ id: p.id, title: p.title, body: text })
       }
       await this.call({ t: 'add', docs })
@@ -108,6 +109,7 @@ export class SearchService {
 
   private finish(changed: boolean) {
     this.ready = true
+    if (changed) this.revision++
     this.progress = { done: 0, total: 0 }
     this.onChange()
     if (changed) { if (this.saveTimer) clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => void this.save(), 5000) }
@@ -129,6 +131,7 @@ export class SearchService {
   /** The first characters of a page's text, and when this device last saw it change (0 = not known). */
   wordsOf(id: string): number { return this.info.get(id)?.words ?? 0 }
   excerptOf(id: string): string { return this.info.get(id)?.excerpt ?? '' }
+  excerptDirOf(id: string): 'rtl' | 'ltr' | undefined { return this.info.get(id)?.excerptDir }
   touchedAt(id: string): number { return this.info.get(id)?.at ?? 0 }
 
   /** Pages that link to `id`: by the target's id, so a rename of `id` changes nothing here. */

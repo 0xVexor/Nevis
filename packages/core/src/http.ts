@@ -12,38 +12,65 @@ export interface HttpNetOptions {
   offline?: () => boolean
 }
 
+interface ServerErrorPayload {
+  error?: { code?: string; message?: string; retryable?: boolean; [k: string]: unknown }
+}
+
+interface PullOpPayload {
+  seq: number
+  by: string
+  rt: number
+  env: unknown
+}
+
+interface PullResponsePayload {
+  head: number
+  more: boolean
+  ops: PullOpPayload[]
+}
+
+function buildHeaders(token?: string, extra?: Record<string, string>): Record<string, string> {
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Nevis-Proto': '1', ...extra }
+}
+
 export function httpNet(o: HttpNetOptions = {}): Net {
   const base = (o.base ?? '').replace(/\/+$/, '')
   const f = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a))
-  const call = async (method: string, path: string, body?: string, signal?: AbortSignal) => {
+  const call = async <T>(method: string, path: string, body?: string, signal?: AbortSignal): Promise<T> => {
     if (o.offline?.()) throw new NetError(0, 'offline', true)
     let res: Response
     try {
       const timeout = AbortSignal.timeout(signal ? 40_000 : 20_000)
-      res = await f(base + path, { method, headers: { ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), 'Nevis-Proto': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+      res = await f(base + path, {
+        method,
+        headers: buildHeaders(o.token, body ? { 'Content-Type': 'application/json' } : undefined),
+        body,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      })
     } catch (e) {
       if (signal?.aborted) throw e
       throw new NetError(0, 'unreachable', true)
     }
     const text = await res.text()
-    let json: any = null
-    try { json = JSON.parse(text) } catch { /* not JSON */ }
+    let json: (T & ServerErrorPayload) | null = null
+    try { json = JSON.parse(text) as T & ServerErrorPayload } catch { /* not JSON */ }
     if (!res.ok) {
       const e = json?.error
       throw new NetError(res.status, e?.code ?? `http_${res.status}`, e?.retryable ?? res.status >= 500, e?.message ?? text.slice(0, 200))
     }
-    return json
+    return json as T
   }
   return {
     async push(ws, envs): Promise<PushResult> {
-      return call('POST', `/v1/ws/${ws}/ops`, `{"ops":[${envs.join(',')}]}`)
+      return call<PushResult>('POST', `/v1/ws/${ws}/ops`, `{"ops":[${envs.join(',')}]}`)
     },
     async candidates(ws, min) {
-      return (await call('GET', `/v1/ws/${ws}/snapshots/candidates?min=${min}`)).docs.map((d: { doc: string }) => d.doc)
+      const res = await call<{ docs: { doc: string }[] }>('GET', `/v1/ws/${ws}/snapshots/candidates?min=${min}`)
+      return res.docs.map(d => d.doc)
     },
     async pull(ws, after, limit, opts): Promise<PullResult> {
-      const j = await call('GET', `/v1/ws/${ws}/ops?after=${after}&limit=${limit}${opts?.wait ? `&wait=${opts.wait}` : ''}${opts?.compact ? '&compact=1' : ''}`, undefined, opts?.signal)
-      return { head: j.head, more: j.more, ops: j.ops.map((o: any) => ({ seq: o.seq, by: o.by, rt: o.rt, env: JSON.stringify(o.env) })) }
+      const j = await call<PullResponsePayload>('GET', `/v1/ws/${ws}/ops?after=${after}&limit=${limit}${opts?.wait ? `&wait=${opts.wait}` : ''}${opts?.compact ? '&compact=1' : ''}`, undefined, opts?.signal)
+      return { head: j.head, more: j.more, ops: j.ops.map(op => ({ seq: op.seq, by: op.by, rt: op.rt, env: JSON.stringify(op.env) })) }
     },
   }
 }
@@ -55,14 +82,14 @@ export function httpBlobNet(o: HttpNetOptions = {}): BlobNet {
   const send = async (method: string, path: string, init: { body?: Blob; headers?: Record<string, string> } = {}): Promise<Response> => {
     if (o.offline?.()) throw new NetError(0, 'offline', true)
     try {
-      return await f(base + path, { method, body: init.body, headers: { ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}), 'Nevis-Proto': '1', ...init.headers } })
+      return await f(base + path, { method, body: init.body, headers: buildHeaders(o.token, init.headers) })
     } catch {
       throw new NetError(0, 'unreachable', true)
     }
   }
   const failure = async (res: Response): Promise<NetError> => {
-    let e: any = null
-    try { e = ((await res.json()) as any)?.error } catch { /* not JSON */ }
+    let e: ServerErrorPayload['error']
+    try { e = ((await res.json()) as ServerErrorPayload)?.error } catch { /* not JSON */ }
     const { code, message, retryable, ...details } = e ?? {}
     return new NetError(res.status, code ?? `http_${res.status}`, retryable ?? res.status >= 500, message ?? `HTTP ${res.status}`, details)
   }
@@ -76,7 +103,7 @@ export function httpBlobNet(o: HttpNetOptions = {}): BlobNet {
     async put(ws, hash, piece, offset, total) {
       const res = await send('PUT', `/v1/ws/${ws}/blobs/${hash}?offset=${offset}&total=${total}`, { body: piece, headers: { 'Content-Type': 'application/octet-stream' } })
       if (!res.ok) throw await failure(res)
-      const j = (await res.json()) as any
+      const j = (await res.json()) as { complete?: boolean; received?: number }
       return { complete: !!j.complete, received: Number(j.received) }
     },
     async get(ws, hash, start, end) {
@@ -91,7 +118,8 @@ export function httpBlobNet(o: HttpNetOptions = {}): BlobNet {
     async reportRefs(ws, cursor, refs) {
       const res = await send('POST', `/v1/ws/${ws}/blobs/refs`, { body: new Blob([JSON.stringify({ cursor, refs })]), headers: { 'Content-Type': 'application/json' } })
       if (!res.ok) throw await failure(res)
-      return { applied: !!((await res.json()) as any).applied }
+      const j = (await res.json()) as { applied?: boolean }
+      return { applied: !!j.applied }
     },
   }
 }

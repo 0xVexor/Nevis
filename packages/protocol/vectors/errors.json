@@ -178,5 +178,29 @@
   "code": "resync_required",
   "retryable": false,
   "note": "M13: part of the log was pruned; resync with compact=1"
+ },
+ {
+  "status": 400,
+  "code": "bad_email",
+  "retryable": false,
+  "note": "the e-mail address is not one plain address"
+ },
+ {
+  "status": 400,
+  "code": "bad_token",
+  "retryable": false,
+  "note": "an e-mailed link (verify or reset) is wrong, used or expired"
+ },
+ {
+  "status": 403,
+  "code": "waitlist_only",
+  "retryable": false,
+  "note": "REGISTRATION=waitlist: sign-up needs the e-mailed invitation"
+ },
+ {
+  "status": 409,
+  "code": "email_taken",
+  "retryable": false,
+  "note": "another account has verified this address"
  }
 ]

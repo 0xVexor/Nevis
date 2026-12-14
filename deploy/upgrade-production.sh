@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Update the manual production installation, optionally appending invitation codes.
+# Update the manual production installation, optionally appending invitation codes (INVITE_FILE needs REGISTRATION=invite).
+# The health check accepts REGISTRATION=invite or waitlist: any other mode (open, closed) stops the upgrade and rolls back.
 set -Eeuo pipefail
 
 if [[ ( $# != 3 && $# != 4 ) || $(id -u) != 0 || $(hostname -s) != vexor-server ]]; then
@@ -78,7 +79,7 @@ docker compose -f "$compose" up -d --force-recreate app
 ready=false
 for attempt in {1..30}; do
   if curl -fsS --max-time 4 "$domain/v1/health" -o "$workdir/health" &&
-    grep -q '"ok":true' "$workdir/health" && grep -q '"registration":"invite"' "$workdir/health" &&
+    grep -q '"ok":true' "$workdir/health" && grep -Eq '"registration":"(invite|waitlist)"' "$workdir/health" &&
     curl -fsS --max-time 4 "$domain/?release=$version" -o "$workdir/index.html" &&
     grep -Fq "$web_entry" "$workdir/index.html" &&
     curl -fsS --max-time 4 "$domain/$web_entry" -o /dev/null; then

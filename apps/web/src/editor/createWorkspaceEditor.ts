@@ -1,11 +1,19 @@
-import { createEditor } from '@nevis/editor'
+import { createEditor, type PageRef } from '@nevis/editor'
 import type * as Y from 'yjs'
-import type { Workspace } from '../workspace'
+import type { SyncRuntime } from '../runtime'
 import { referenceEditorExtensions } from './extensions'
 import { t } from '../i18n'
 
+export interface EditorWorkspaceHost {
+  rt: Pick<SyncRuntime, 'attachments'>
+  pageList: () => PageRef[]
+  notify: (message: string) => void
+  newPage: (parent: string, title: string) => Promise<string>
+  onOpenPage?: ((id: string) => void) | null
+}
+
 /** Every document surface uses the same controls and the workspace's attachment store. */
-export function createWorkspaceEditor(ws: Workspace, doc: Y.Doc, host: HTMLElement, ownFindBar = true, onRecordVoice?: () => void) {
+export function createWorkspaceEditor(ws: EditorWorkspaceHost, doc: Y.Doc, host: HTMLElement, ownFindBar = true, onRecordVoice?: () => void) {
   return createEditor(doc, host, {
     pages: () => ws.pageList(),
     onOpenPage: id => ws.onOpenPage?.(id),

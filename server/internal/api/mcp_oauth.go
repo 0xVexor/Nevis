@@ -21,11 +21,15 @@ import (
 func (s *Server) publicOrigin(r *http.Request) string {
 	scheme := "https"
 	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
-		scheme = strings.Split(proto, ",")[0]
+		scheme = strings.TrimSpace(strings.Split(proto, ",")[0])
 	} else if r.TLS == nil && (strings.HasPrefix(r.Host, "127.0.0.1") || strings.HasPrefix(r.Host, "localhost")) {
 		scheme = "http"
 	}
-	return scheme + "://" + r.Host
+	host := r.Host
+	if fh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); fh != "" {
+		host = fh
+	}
+	return scheme + "://" + host
 }
 
 func randomHex(nBytes int) string {

@@ -38,7 +38,7 @@ export function Tasks({ ws }: { ws: Workspace }) {
   const items = raw.map(({ page: pageId, task }) => {
     const index = pageIndexes.get(pageId) ?? 0
     pageIndexes.set(pageId, index + 1)
-    return { key: `${pageId}:${task.blockId || index}`, text: task.text, checked: task.checked, page: pages.get(pageId), blockId: task.blockId ?? '', pageId, index }
+    return { key: `${pageId}:${task.blockId || index}`, text: task.text, checked: task.checked, dir: task.dir, page: pages.get(pageId), blockId: task.blockId ?? '', pageId, index }
   }).filter(item => item.text).sort((a, b) => (createdAt.get(a.pageId) ?? 0) - (createdAt.get(b.pageId) ?? 0) || a.pageId.localeCompare(b.pageId) || a.index - b.index)
   const num = (n: number) => n.toLocaleString(locale())
   const counts = new Map<string, number>()
@@ -77,14 +77,14 @@ export function Tasks({ ws }: { ws: Workspace }) {
         ...(x.pageId === inboxId ? [{ label: 'Delete', danger: true, icon: <Icon name="trash" />, onSelect: () => void ws.removeTask(x.pageId, x.blockId) }] : []),
       ], e)}
       layout={motionOf.reduced ? false : 'position'} initial={motionOf.reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={motionOf.reduced ? undefined : { opacity: 0, height: 0 }} transition={{ ...motionOf.transition, layout: motionOf.spring }}>
-      <Checkbox checked={x.checked} onChange={next => toggle(x, next)} className="tk-check"><span className="tk-text" dir="auto">{x.text}</span></Checkbox>
+      <Checkbox checked={x.checked} onChange={next => toggle(x, next)} className="tk-check"><span className="tk-text" dir={x.dir ?? 'auto'}>{x.text}</span></Checkbox>
       {x.pageId === inboxId && <IconButton label={t('Delete')} className="tk-del" onClick={() => void ws.removeTask(x.pageId, x.blockId)}><Icon name="trash" size={16} /></IconButton>}
-      {current.kind === 'all' && <button type="button" className="tk-from" dir="auto" onClick={() => setSource(x.pageId === inboxId ? { kind: 'inbox' } : { kind: 'page', id: x.pageId })} title={t('Show only this list')}>{x.pageId === inboxId ? t('Inbox') : x.page?.title || t('Untitled')}</button>}
+      {current.kind === 'all' && <button type="button" className="tk-from" dir={x.page?.titleDir ?? 'auto'} onClick={() => setSource(x.pageId === inboxId ? { kind: 'inbox' } : { kind: 'page', id: x.pageId })} title={t('Show only this list')}>{x.pageId === inboxId ? t('Inbox') : x.page?.title || t('Untitled')}</button>}
     </motion.div>
   )
-  const sourceButton = (id: Source, icon: ReactNode, name: string, count: number) => (
+  const sourceButton = (id: Source, icon: ReactNode, name: string, count: number, nameDir?: 'rtl' | 'ltr') => (
     <button key={id.kind === 'page' ? id.id : id.kind} type="button" className="tk-source" aria-current={(current.kind === id.kind && (id.kind !== 'page' || (current.kind === 'page' && current.id === id.id))) || undefined} onClick={() => { setSource(id); setShowDone(false) }} onContextMenu={id.kind === 'page' && pageMenu ? e => pageMenu(id.id, contextMenuAnchor(e)) : undefined}>
-      <span className="tk-source-ic">{icon}</span><span className="tk-source-name" dir="auto">{name}</span>{count > 0 && <span className="ds-badge">{num(count)}</span>}
+      <span className="tk-source-ic">{icon}</span><span className="tk-source-name" dir={nameDir ?? 'auto'}>{name}</span>{count > 0 && <span className="ds-badge">{num(count)}</span>}
     </button>
   )
   const sourcesNav = (
@@ -92,10 +92,10 @@ export function Tasks({ ws }: { ws: Workspace }) {
       {sourceButton(ALL, <Icon name="checklist" size={17} />, t('All tasks'), allOpen)}
       {sourceButton({ kind: 'inbox' }, <Icon name="inbox" size={17} />, t('Inbox'), counts.get(inboxId) ?? 0)}
       <h2 className="tk-sources-title">{t('Lists')}</h2>
-      {lists.map(p => sourceButton({ kind: 'page', id: p.id }, <PageIcon page={p} />, p.title || t('Untitled'), counts.get(p.id) ?? 0))}
+      {lists.map(p => sourceButton({ kind: 'page', id: p.id }, <PageIcon page={p} />, p.title || t('Untitled'), counts.get(p.id) ?? 0, p.titleDir))}
       <button type="button" className="tk-source tk-source-new" data-testid="new-list" onClick={newList}><span className="tk-source-ic"><Icon name="plus" size={16} /></span><span className="tk-source-name">{t('New list')}</span></button>
       {sources.length > 0 && <h2 className="tk-sources-title">{t('In pages')}</h2>}
-      {sources.map(p => sourceButton({ kind: 'page', id: p.id }, <PageIcon page={p} />, p.title || t('Untitled'), counts.get(p.id) ?? 0))}
+      {sources.map(p => sourceButton({ kind: 'page', id: p.id }, <PageIcon page={p} />, p.title || t('Untitled'), counts.get(p.id) ?? 0, p.titleDir))}
     </nav>
   )
   const title = current.kind === 'all' ? t('All tasks') : current.kind === 'inbox' ? t('Inbox') : page?.title || t('Untitled')
@@ -105,7 +105,7 @@ export function Tasks({ ws }: { ws: Workspace }) {
         {host && createPortal(sourcesNav, host)}
         <section className="tk-main" aria-labelledby="tk-title">
           <header className="tk-main-head">
-            <div className="tk-main-title"><h2 id="tk-title" dir="auto">{title}</h2><p>{total ? t('{done} of {total} done', { done: num(shown.filter(x => x.checked).length), total: num(total) }) : t('Nothing here yet')}</p></div>
+            <div className="tk-main-title"><h2 id="tk-title" dir={page?.titleDir ?? 'auto'}>{title}</h2><p>{total ? t('{done} of {total} done', { done: num(shown.filter(x => x.checked).length), total: num(total) }) : t('Nothing here yet')}</p></div>
             {page && <Button variant="ghost" size="sm" icon={<Icon name="arrow-up-right" size={15} className="ds-flip" />} onClick={() => go({ name: 'page', id: page.id })}>{t('Open page')}</Button>}
           </header>
           {total > 0 && <div className="ds-progress tk-progress" role="progressbar" aria-label={t('Tasks done')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: pct + '%' }} /></div>}

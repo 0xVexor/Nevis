@@ -37,11 +37,15 @@ enum ServerError: LocalizedError {
 
 final class ServerClient {
     static let shared = ServerClient()
-    private let base = URL(string: "https://nevis.manaz.pro")!
+    private let base: URL
     private let service = "pro.manaz.nevis.native.session"
     private let account = "device-token"
     private let session: URLSession
-    init(session: URLSession? = nil) {
+    init(session: URLSession? = nil, baseURL: URL? = nil) {
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "NevisServerURL") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = configured.flatMap { $0.isEmpty ? nil : URL(string: $0) } ?? URL(string: "https://nevis.manaz.pro")!
+        self.base = baseURL ?? fallback
         self.session = session ?? URLSession(configuration: .ephemeral, delegate: RejectRedirects(), delegateQueue: nil)
     }
 

@@ -5,7 +5,13 @@
 /* the paper every drawing sits on: a whiteboard's dots, in the theme's ink */
 .dr-thumb, .dr-latest-board { display: grid; place-items: center; overflow: hidden; background-color: var(--ds-bg); background-image: radial-gradient(circle at 1px 1px, var(--ds-dot-grid) 1px, transparent 0); background-size: 14px 14px; }
 .dr-thumb img, .dr-latest-board img { inline-size: 100%; block-size: 100%; padding: var(--ds-s3); object-fit: contain; }
+.dr-pic, .dr-svg { display: flex; align-items: center; justify-content: center; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; }
+.dr-pic { box-sizing: border-box; overflow: hidden; padding: var(--ds-s3); }
+.dr-latest-board .dr-pic { padding: var(--ds-s5); }
+.dr-svg svg { display: block; inline-size: 100%; block-size: 100%; max-inline-size: 100%; max-block-size: 100%; transition: transform var(--ds-slow) var(--ds-ease); }
+.dr-latest-board:hover .dr-pic svg { transform: scale(1.02); }
 .dr-blank { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border: 1px dashed var(--ds-line-strong); border-radius: 50%; color: var(--ds-text-3); }
+.dr-blank .dr-svg:empty { display: none; }
 
 /* the last edited drawing, large, with what continuing means */
 .dr-latest { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr); overflow: hidden; margin-block-end: var(--ds-s8); border: 1px solid var(--ds-line); border-radius: var(--ds-r-lg); background: var(--ds-raised); }

@@ -62,12 +62,48 @@ export function reviewTimes(events: EventRow[]): number[] {
 }
 
 // ---- cards in a page -------------------------------------------------------------------------------------------------------------
-export interface PMLike { type?: string; text?: string; content?: PMLike[] }
-export interface RawCard { id: string; pageId: string; question: string; answer: string }
+export type TextDir = 'rtl' | 'ltr'
+export const explicitDir = (dir: unknown): TextDir | undefined => (dir === 'rtl' || dir === 'ltr' ? dir : undefined)
+
+export interface PMLike { type?: string; text?: string; attrs?: Record<string, unknown>; content?: PMLike[] }
+export interface RawCard {
+  id: string
+  pageId: string
+  question: string
+  answer: string
+  questionDir?: TextDir
+  answerDir?: TextDir
+  answerDirs?: (TextDir | null)[]
+}
 
 const textOf = (n: PMLike | undefined): string => (!n ? '' : (n.text ?? (n.content ?? []).map(textOf).join(n.type === 'paragraph' || n.type === 'heading' ? '' : ' ')))
 const ATOMS = new Set(['image', 'mathBlock', 'mathInline', 'mermaid', 'pageLink', 'codeBlock', 'file', 'drawing'])
 const hasContent = (n: PMLike | undefined): boolean => !!textOf(n).trim() || ATOMS.has(n?.type ?? '') || (n?.content ?? []).some(hasContent)
+
+const resolveBlockDir = (n: PMLike | undefined, inherited?: TextDir): TextDir | undefined => {
+  if (!n) return inherited
+  const direct = explicitDir(n.attrs?.dir)
+  if (direct) return direct
+  if (inherited) return inherited
+  for (const child of n.content ?? []) {
+    const childDir = resolveBlockDir(child, undefined)
+    if (childDir) return childDir
+  }
+  return undefined
+}
+
+const answerDirections = (rest: PMLike[], inherited?: TextDir): (TextDir | null)[] => {
+  const flat: { text: string; dir: TextDir | null }[] = []
+  for (const block of rest) {
+    const dir = resolveBlockDir(block, inherited) ?? null
+    for (const line of textOf(block).split('\n')) flat.push({ text: line, dir })
+  }
+  const start = flat.findIndex(line => line.text.trim().length > 0)
+  if (start < 0) return []
+  let end = flat.length - 1
+  while (end > start && flat[end]!.text.trim().length === 0) end--
+  return flat.slice(start, end + 1).map(line => line.dir)
+}
 
 /** A card's identity: a UUID-shaped id from the page and the normalized question, so it survives edits elsewhere and letter variants. */
 export function cardId(pageId: string, question: string): string {
@@ -84,14 +120,28 @@ export function cardId(pageId: string, question: string): string {
 /** Every toggle with a question and a non-empty body is a card. Two toggles with the same question on one page share one card. */
 export function extractCards(pageId: string, doc: PMLike | null | undefined): RawCard[] {
   const out: RawCard[] = []
-  const walk = (n: PMLike | undefined) => {
+  const walk = (n: PMLike | undefined, inherited?: TextDir) => {
     if (!n) return
+    const nodeDir = explicitDir(n.attrs?.dir) ?? inherited
     if (n.type === 'toggle') {
       const [head, ...rest] = n.content ?? []
       const question = textOf(head).trim()
-      if (question && rest.some(hasContent)) out.push({ id: cardId(pageId, question), pageId, question, answer: rest.map(textOf).join('\n').trim() })
+      if (question && rest.some(hasContent)) {
+        const questionDir = explicitDir(head?.attrs?.dir) ?? nodeDir
+        const dirs = answerDirections(rest, nodeDir)
+        const hasExplicitAnswer = dirs.some((d): d is TextDir => d !== null)
+        const answerDir = dirs.find((d): d is TextDir => d !== null)
+        out.push({
+          id: cardId(pageId, question),
+          pageId,
+          question,
+          answer: rest.map(textOf).join('\n').trim(),
+          ...(questionDir ? { questionDir } : {}),
+          ...(hasExplicitAnswer ? { answerDir, answerDirs: dirs } : {}),
+        })
+      }
     }
-    ;(n.content ?? []).forEach(walk)
+    ;(n.content ?? []).forEach(child => walk(child, nodeDir))
   }
   walk(doc ?? undefined)
   return out.filter((c, i) => out.findIndex(x => x.id === c.id) === i)

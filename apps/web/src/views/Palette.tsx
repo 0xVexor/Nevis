@@ -80,7 +80,7 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
     }))
     const settings: SearchCommand[] = [
       { id: 'settings', label: 'Settings', group: 'Settings', keywords: 'preferences options تنظیمات', icon: <Icon name="settings" />, run: () => go({ name: 'settings' }) },
-      ...SETTINGS_TABS.map(tab => ({
+      ...SETTINGS_TABS.filter(tab => tab.id !== 'admin').map(tab => ({
         id: 'settings-' + tab.id, label: t('Settings') + ' › ' + t(tab.title), icon: tab.icon, group: 'Settings',
         keywords: [tab.id, tab.label, tab.title, tab.hint, t(tab.hint)].join(' '),
         run: () => go({ name: 'settings', tab: tab.id }),
@@ -130,8 +130,8 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
         return {
           id: 'page-' + page.id,
           icon: <Icon name={locked ? 'lock' : page.type === 'database' ? 'table' : ws.isFolder(page.id) ? 'folder' : 'file-text'} />,
-          title: <b dir="auto">{page.title || t('Untitled')}</b>,
-          detail: <small dir="auto">{locked ? t('Locked page') : ws.search.excerptOf(page.id).slice(0, 100)}</small>,
+          title: <b dir={page.titleDir ?? 'auto'}>{page.title || t('Untitled')}</b>,
+          detail: <small dir={locked ? undefined : (ws.search.excerptDirOf(page.id) ?? 'auto')}>{locked ? t('Locked page') : ws.search.excerptOf(page.id).slice(0, 100)}</small>,
           onChoose: () => onOpen(page.id),
         }
       }),

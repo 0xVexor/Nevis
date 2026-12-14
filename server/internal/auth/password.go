@@ -77,6 +77,11 @@ func NewToken() string {
 	return "nvs_" + base64.RawURLEncoding.EncodeToString(randomBytes(32))
 }
 
+// NewSecret is a one-time link secret (an invitation, an e-mail check, a password reset): 256 random bits, URL safe.
+func NewSecret() string {
+	return base64.RawURLEncoding.EncodeToString(randomBytes(32))
+}
+
 // NewID is a random UUID (version 4).
 func NewID() string {
 	b := randomBytes(16)

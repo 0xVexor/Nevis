@@ -36,10 +36,12 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const [rating, setRating] = useState(false)
   const ratingRef = useRef(false)
   const started = useRef(0)
+  const rootRef = useRef<HTMLDivElement>(null)
   const reload = useCallback(() => ws.reviewData().then(result => { setData(result); setLoadError(false) }), [ws])
   useEffect(() => { void reload().catch(() => setLoadError(true)) }, [reload, ws.data])
   const cards = ws.search.cards()
   const titleOf = useMemo(() => new Map(ws.data.pages.map(p => [p.id, p.title])), [ws.data])
+  const titleDirOf = useMemo(() => new Map(ws.data.pages.map(p => [p.id, p.titleDir])), [ws.data])
   const now = Date.now()
   const recs = data?.recs ?? new Map<string, Rec>()
   const dueOf = (list: RawCard[]) => list.filter(c => isDue(recs.get(c.id), now))
@@ -70,8 +72,18 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     }
   }, [card, ws, reload])
   useEffect(() => {
+    const active = document.activeElement as HTMLElement | null
+    if (!active || active === document.body || !rootRef.current?.contains(active)) {
+      if (!active?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], .ds-pop, .ds-menu')) {
+        rootRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [data !== null, deck, pos, shown])
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, button, [contenteditable="true"], [role="dialog"]')) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], .ds-pop, .palette-overlay, .ds-menu')) return
+      if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey && target?.closest?.('.fc-source, .fc-deck button, .fc-top button, .fc-done button')) return
       if (deck === null) { if (due.length && commandMatches(e, 'Start review')) { e.preventDefault(); start(ALL) }; return }
       if (commandMatches(e, 'End the session')) { e.preventDefault(); if (!ratingRef.current) setDeck(null); return }
       if (!card) return
@@ -103,7 +115,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     for (let off = perDay.has(dayKey(now)) ? 0 : 1; perDay.has(dayKey(now - off * DAY)); off++) streak++
     return (
       <Screen title={t('Flashcards')} description={t('Every toggle block is a card: its title asks, its content answers')}>
-        <div data-testid="flashcards">
+        <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} data-testid="flashcards">
           {cards.length === 0 ? (
             <div className="ds-empty ds-empty--framed" data-testid="no-cards"><Icon name="toggle" /><b>{t('No cards yet')}</b><span>{t('Add a toggle to any page with /toggle. Write the question as its title and the answer inside.')}</span></div>
           ) : (
@@ -111,7 +123,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
               <section className="fc-today" aria-labelledby="fc-today">
                 <div className="fc-stack" data-empty={!due.length || undefined} aria-hidden="true">
                   <span className="fc-stack-card" /><span className="fc-stack-card" />
-                  <span className="fc-stack-card fc-stack-top">{due.length > 0 && next ? <><small dir="auto">{titleOf.get(next.pageId) || t('Untitled')}</small><b dir="auto">{next.question}</b></> : <Icon name="check-circle" size={28} />}</span>
+                  <span className="fc-stack-card fc-stack-top">{due.length > 0 && next ? <><small dir={titleDirOf.get(next.pageId) ?? 'auto'}>{titleOf.get(next.pageId) || t('Untitled')}</small><b dir={next.questionDir ?? 'auto'}>{next.question}</b></> : <Icon name="check-circle" size={28} />}</span>
                 </div>
                 <div className="fc-today-text">
                   <h2 id="fc-today" data-testid="fc-due">{due.length === 0 ? t('You are up to date') : due.length === 1 ? t('1 card is waiting') : t('{n} cards are waiting', { n: num(due.length) })}</h2>
@@ -134,7 +146,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
                         { label: 'Open source page', icon: <Icon name="file" />, onSelect: () => go({ name: 'page', id: d.id }) },
                       ], e)}>
                         <span className="fc-deck-ic"><Icon name="cards" /></span>
-                        <span className="ds-list-main"><b dir="auto">{d.title}</b><small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small></span>
+                        <span className="ds-list-main"><b dir={titleDirOf.get(d.id) ?? 'auto'}>{d.title}</b><small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small></span>
                         <span className="ds-progress fc-meter" role="progressbar" aria-label={t('Learned')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: pct + '%' }} /></span>
                         <span className="fc-due" data-zero={!d.due || undefined}>{d.due ? t('{n} due', { n: num(d.due) }) : t('Up to date')}</span>
                         <Button size="sm" variant={d.due ? 'default' : 'ghost'} onClick={() => start(d.id)}>{t('Review')}</Button>
@@ -163,10 +175,10 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const rec = card ? recs.get(card.id) : undefined
   const deckTitle = deck === ALL ? t('All decks') : titleOf.get(deck) || t('Untitled')
   return (
-    <div className="fc-review" data-testid="fc-review">
+    <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} className="fc-review" data-testid="fc-review">
       <div className="fc-top">
         <Button variant="ghost" size="sm" icon={<Icon name="arrow-left" size={16} className="ds-flip" />} disabled={rating} onClick={() => setDeck(null)}>{t('Decks')}</Button>
-        <b className="fc-top-title" dir="auto">{deckTitle}</b>
+        <b className="fc-top-title" dir={deck !== ALL ? (titleDirOf.get(deck) ?? 'auto') : 'auto'}>{deckTitle}</b>
         {card && <span className="fc-top-count">{t('{n} of {m}', { n: num(done + 1), m: num(total) })}</span>}
       </div>
       <div className="ds-progress fc-top-progress" role="progressbar" aria-label={t('Session progress')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: pct + '%' }} /></div>
@@ -179,9 +191,9 @@ export function Flashcards({ ws }: { ws: Workspace }) {
       ) : (
         <div className="fc-stage">
           <motion.article key={`${pos}`} className="fc-card" aria-live="polite" initial={motionOf.reduced ? false : { opacity: 0, x: document.documentElement.dir === 'rtl' ? -28 : 28 }} animate={{ opacity: 1, x: 0 }} transition={motionOf.spring}>
-            <button type="button" className="fc-source" onClick={() => go({ name: 'page', id: card.pageId })} dir="auto" title={t('Open the page')}>{titleOf.get(card.pageId) || t('Untitled')}<Icon name="arrow-up-right" size={13} className="ds-flip" /></button>
-            <h2 className="fc-q" dir="auto" data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
-            <AnimatePresence initial={false}>{shown && <motion.div key="answer" className="fc-a-wrap" initial={motionOf.reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={motionOf.reduced ? undefined : { opacity: 0, height: 0 }} transition={motionOf.transition}><div className="fc-a tiptap" data-testid="fc-answer">{card.answer.split('\n').map((l, i) => <p key={i} dir="auto">{l}</p>)}</div></motion.div>}</AnimatePresence>
+            <button type="button" className="fc-source" onClick={() => go({ name: 'page', id: card.pageId })} dir={titleDirOf.get(card.pageId) ?? 'auto'} title={t('Open the page')}>{titleOf.get(card.pageId) || t('Untitled')}<Icon name="arrow-up-right" size={13} className="ds-flip" /></button>
+            <h2 className="fc-q" dir={card.questionDir ?? 'auto'} data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
+            <AnimatePresence initial={false}>{shown && <motion.div key="answer" className="fc-a-wrap" initial={motionOf.reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={motionOf.reduced ? undefined : { opacity: 0, height: 0 }} transition={motionOf.transition}><div className="fc-a tiptap" data-testid="fc-answer" dir={card.answerDir ?? undefined}>{card.answer.split('\n').map((l, i) => <p key={i} dir={card.answerDirs?.[i] ?? card.answerDir ?? 'auto'}>{l}</p>)}</div></motion.div>}</AnimatePresence>
           </motion.article>
           {!shown ? (
             <Button variant="primary" className="fc-show" data-testid="fc-show" onClick={() => setShown(true)}>{t('Show answer')}<kbd className="ds-kbd">{commandHint('Show the answer')}</kbd></Button>

@@ -18,12 +18,14 @@ interface Entry { route: Name; label: string; icon: string; testid: string; badg
 const MAIN: Entry[] = [
   { route: 'home', label: 'Home', icon: 'home', testid: 'nav-home' },
   { route: 'templates', label: 'Templates', icon: 'templates', testid: 'nav-templates' },
+  { route: 'all', label: 'All pages', icon: 'table', testid: 'nav-all' },
+  { route: 'graph', label: 'Graph', icon: 'graph', testid: 'nav-graph' },
+]
+const MORE: Entry[] = [
   { route: 'tasks', label: 'Tasks', icon: 'tasks', testid: 'nav-tasks' },
   { route: 'cards', label: 'Flashcards', icon: 'cards', testid: 'nav-cards', badge: 'cards' },
   { route: 'databases', label: 'Databases', icon: 'database', testid: 'nav-databases' },
   { route: 'drawings', label: 'Drawings', icon: 'pencil', testid: 'nav-drawings' },
-  { route: 'graph', label: 'Graph', icon: 'graph', testid: 'nav-graph' },
-  { route: 'all', label: 'All pages', icon: 'table', testid: 'nav-all' },
 ]
 const FOOT: Entry[] = [
   { route: 'settings', label: 'Settings', icon: 'settings', testid: 'nav-settings' },
@@ -59,6 +61,7 @@ export interface RailProps {
 export function Rail(p: RailProps) {
   const [pinned, setPinned] = useState(false) // the icon column opened from the logo
   const [newMenu, setNewMenu] = useState<DOMRect | null>(null)
+  const moreMenu = useMenu()
   const workspaceMenu = useMenu()
   const expanded = p.iconsOnly && pinned
   const labelled = !p.iconsOnly || expanded
@@ -104,6 +107,39 @@ export function Rail(p: RailProps) {
           <span className="ic"><Icon name="search" /></span><span className="ntitle">{t('Search…')}</span><kbd dir="ltr">{p.searchHint}</kbd>
         </button>
         {MAIN.map(row)}
+        <button
+          type="button"
+          aria-label={t('More')}
+          aria-haspopup="menu"
+          aria-expanded={moreMenu.isOpen}
+          aria-description={p.dueCards > 0 ? String(p.dueCards) : undefined}
+          data-testid="nav-more"
+          title={p.dueCards > 0 ? `${t('More')} (${p.dueCards})` : t('More')}
+          className={'row plain' + (MORE.some(e => e.route === p.route.name) ? ' cur' : '')}
+          onClick={event =>
+            moreMenu.isOpen
+              ? moreMenu.close()
+              : moreMenu.open(
+                  MORE.map(e => {
+                    const count = e.badge === 'cards' ? p.dueCards : 0
+                    return {
+                      label: e.label,
+                      icon: <Icon name={e.icon} size={16} />,
+                      testid: e.testid,
+                      checked: p.route.name === e.route,
+                      hint: count > 0 ? String(count) : undefined,
+                      onSelect: () => p.onGo(e.route),
+                    }
+                  }),
+                  event.currentTarget,
+                )
+          }
+        >
+          <span className="ic"><Icon name="more-horizontal" /></span>
+          <span className="ntitle">{t('More')}</span>
+          {p.dueCards > 0 && <span className="ds-badge" aria-hidden="true">{p.dueCards > 99 ? '99+' : p.dueCards}</span>}
+        </button>
+        {moreMenu.menu}
       </div>
       <SideTip />
       <div className="side-foot">

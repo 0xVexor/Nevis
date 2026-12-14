@@ -36,7 +36,11 @@ type credentials struct {
 	Counter     any    `json:"counter"`
 	RecoveryKey string `json:"recoveryKey"`
 	NewPassword string `json:"newPassword"`
+	Email       string `json:"email"`
+	Token       string `json:"token"`
 }
+
+func rateLimited(retry int) *apierr.Error { return apierr.RateLimited(retry) }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
@@ -120,6 +124,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	inviteHash := ""
 	switch s.registration() {
 	case "closed":
 		fail(w, 403, "registration_closed", "this server does not take new accounts", false)
@@ -127,6 +132,19 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	case "invite":
 		if !s.InviteCodes[in.Invite] {
 			fail(w, 400, "bad_invite", "the invite code is wrong", false)
+			return
+		}
+	case "waitlist": // the invitation from the e-mail; it also proves the address
+		if strings.TrimSpace(in.Invite) == "" {
+			fail(w, 403, "waitlist_only", "join the waitlist: you get an e-mail when your account is ready", false)
+			return
+		}
+		inviteHash = auth.SHA256Hex(strings.TrimSpace(in.Invite))
+	}
+	email := ""
+	if strings.TrimSpace(in.Email) != "" && inviteHash == "" {
+		if email = NormalizeEmail(in.Email); email == "" {
+			fail(w, 400, "bad_email", "the e-mail address is not valid", false)
 			return
 		}
 	}
@@ -157,16 +175,37 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recovery := auth.NewRecoveryKey()
-	a := store.Account{ID: auth.NewID(), Username: username, PassHash: hash, RecoveryHash: auth.RecoveryHash(recovery)}
+	a := store.Account{ID: auth.NewID(), Username: username, PassHash: hash, RecoveryHash: auth.RecoveryHash(recovery), Email: email}
+	if inviteHash != "" {
+		invited, err := s.st.InvitationEmail(r.Context(), inviteHash)
+		if err != nil {
+			fail(w, 400, "bad_invite", "the invitation is wrong, used or expired", false)
+			return
+		}
+		a.Email, a.EmailVerified = invited, s.Now().UnixMilli()
+	}
 	d, token := s.newDevice(a.ID, in)
-	if err := s.st.CreateAccount(r.Context(), a, d, auth.SHA256Hex(token)); err != nil {
+	if err := s.st.CreateAccount(r.Context(), a, d, auth.SHA256Hex(token), inviteHash); err != nil {
 		if errors.Is(err, store.ErrUsernameTaken) {
 			fail(w, 409, "username_taken", "this user name is taken", false)
+			return
+		}
+		if errors.Is(err, store.ErrBadInvite) {
+			fail(w, 400, "bad_invite", "the invitation is wrong, used or expired", false)
+			return
+		}
+		if errors.Is(err, store.ErrEmailTaken) {
+			fail(w, 409, "email_taken", "another account uses this e-mail address", false)
 			return
 		}
 		s.Log.Error("signup", "err", err)
 		fail(w, 500, "internal", "could not create the account", true)
 		return
+	}
+	if a.Email != "" && a.EmailVerified == 0 {
+		if err := s.sendVerify(r, a.ID, a.Email); err != nil {
+			s.Log.Error("verify link", "err", err) // the account exists; the user can ask for a new link
+		}
 	}
 	s.sessionResponse(w, &a, d, token, map[string]any{"recoveryKey": recovery})
 }
@@ -195,12 +234,18 @@ func (s *Server) signin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
-	username := strings.ToLower(strings.TrimSpace(clip(in.Username, 40)))
+	username := strings.ToLower(strings.TrimSpace(clip(in.Username, 254)))
 	if e := s.guard(ip, username); e != nil {
 		failErr(w, e)
 		return
 	}
-	a, err := s.st.AccountByName(r.Context(), username)
+	var a *store.Account
+	var err error
+	if strings.Contains(username, "@") { // a verified e-mail address works in place of the user name
+		a, err = s.st.AccountByEmail(r.Context(), NormalizeEmail(username))
+	} else {
+		a, err = s.st.AccountByName(r.Context(), username)
+	}
 	stored := dummyHash
 	if err == nil {
 		stored = a.PassHash
@@ -294,5 +339,5 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Principal) 
 		fail(w, 401, "unauthorized", "the account is gone", false)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"account": map[string]any{"id": a.ID, "username": a.Username, "createdAt": a.CreatedAt}, "device": map[string]any{"id": p.DeviceID}, "usedBytes": a.UsedBytes, "quotaBytes": s.QuotaBytes})
+	writeJSON(w, 200, map[string]any{"account": map[string]any{"id": a.ID, "username": a.Username, "createdAt": a.CreatedAt, "email": a.Email, "emailVerified": a.EmailVerified > 0, "admin": s.isAdmin(p)}, "device": map[string]any{"id": p.DeviceID}, "usedBytes": a.UsedBytes, "quotaBytes": s.QuotaBytes})
 }

@@ -12,6 +12,7 @@ export interface Page {
   icon?: string
   cover?: Cover
   titleDir?: 'rtl' | 'ltr'
+  excerptDir?: 'rtl' | 'ltr'
   tags?: string[]
   status?: PageStatus
   favorite: boolean
@@ -29,4 +30,4 @@ export interface Page {
   dbHost?: string
 }
 
-export interface Task { pageId: string; index: number; text: string; checked: boolean; depth: number }
+export interface Task { pageId: string; index: number; text: string; checked: boolean; depth: number; dir?: 'rtl' | 'ltr' }

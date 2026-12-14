@@ -17,7 +17,9 @@ const ORDER: Record<string, number> = { todo: 1, doing: 2, done: 3 }
 /** Every page as a table: filter by text, tag and status; sort by any column; change the status in place. */
 export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]; onOpen: (id: string) => void; onStatus: (id: string, s: PageStatus | undefined) => void; onClose: () => void }) {
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const key = (e: KeyboardEvent) => {
+      if (!e.defaultPrevented && e.key === 'Escape' && !document.querySelector('[role="dialog"], .ds-pop, .ds-menu')) onClose()
+    }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
@@ -154,7 +156,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
                 <td>
                   <button type="button" className="pt-title" onClick={(e) => (e.stopPropagation(), open(p.id))}>
                     <span className="pt-ic">{iconNode(p.icon, 16, <Icon name="file-text" size={16} />)}</span>
-                    <span dir="auto">{p.title || t('Untitled')}</span>
+                    <span dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>
                   </button>
                 </td>
                 <td className="pt-path pt-col-path" dir="auto" title={path || undefined}>

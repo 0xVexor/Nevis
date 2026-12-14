@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { appReady, createNew } from './shell-helpers'
+import { appReady, createNew, openRailMore } from './shell-helpers'
 
 // The old Tasks screen on the new data: every checklist item of every page; ticking one changes the PAGE itself.
 test('a task is listed with its page; ticking it in Tasks ticks the item in the page; Completed folds it away', async ({ page }) => {
@@ -17,7 +17,7 @@ test('a task is listed with its page; ticking it in Tasks ticks the item in the 
   await page.keyboard.type('نان')
   await page.keyboard.press('Enter'); await page.keyboard.type('شیر')
   await page.waitForTimeout(1500)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   await expect(page.getByTestId('task-row')).toHaveCount(2, { timeout: 30_000 })
   await page.getByTestId('task-row').filter({ hasText: 'نان' }).locator('.ds-check').click()
   await page.waitForTimeout(1500)
@@ -80,7 +80,7 @@ test('adding a task preserves the draft on failure and ignores duplicate submits
   await page.getByTestId('auth-submit').click()
   await page.getByTestId('ws-new').click()
   await appReady(page)
-  await page.getByTestId('nav-tasks').click()
+  await openRailMore(page, 'nav-tasks')
   const input = page.getByTestId('task-add')
   await input.fill('Keep this task')
   await page.evaluate(() => {

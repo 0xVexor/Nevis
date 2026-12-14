@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied from the old app, where this ran as written; the new tsconfig's stricter index checks are not applied to copied code.
 import { commandMatches } from '../../shortcutCommands'
 import { PageIcon } from '../PageIcon'
 import { dirOf, Button, ChipButton, Icon, IconButton, SearchField, Stats, Tag, useMenu } from '../../ds'
@@ -121,15 +120,15 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
     idx.forEach(([a, b], i) => ((pairs[i * 2] = a), (pairs[i * 2 + 1] = b)))
     void layoutAsync(pages.length, pairs).then((l) => {
       if (!live) return
-      const nodes = pages.map((p, i): N => ({ id: p.id, title: p.title || t('Untitled'), x: l.xy[i * 2], y: l.xy[i * 2 + 1], deg: deg.get(p.id) ?? 0 }))
+      const nodes = pages.map((p, i): N => ({ id: p.id, title: p.title || t('Untitled'), x: l.xy[i * 2]!, y: l.xy[i * 2 + 1]!, deg: deg.get(p.id) ?? 0 }))
       const off = new Int32Array(pages.length + 1)
-      for (let e = 0; e < pairs.length; e++) off[pairs[e] + 1]++
-      for (let i = 0; i < pages.length; i++) off[i + 1] += off[i]
+      for (let e = 0; e < pairs.length; e++) off[pairs[e]! + 1]!++
+      for (let i = 0; i < pages.length; i++) off[i + 1]! += off[i]!
       const at = off.slice(0, pages.length)
       const nb = new Int32Array(pairs.length)
       for (let e = 0; e < pairs.length; e += 2) {
-        nb[at[pairs[e]]++] = pairs[e + 1]
-        nb[at[pairs[e + 1]]++] = pairs[e]
+        nb[at[pairs[e]!]!++] = pairs[e + 1]!
+        nb[at[pairs[e + 1]!]!++] = pairs[e]!
       }
       setScene({ nodes, edges: pairs, byId, w: l.w, h: l.h, gap: Math.sqrt((l.w * l.h) / Math.max(pages.length, 1)) * 0.9, adj: { off, nb } })
     })
@@ -150,7 +149,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
   const near = useMemo(() => {
     const s = new Set<number>()
     if (!scene || focusIdx < 0) return s
-    for (let k = scene.adj.off[focusIdx]; k < scene.adj.off[focusIdx + 1]; k++) s.add(scene.adj.nb[k])
+    for (let k = scene.adj.off[focusIdx]!; k < scene.adj.off[focusIdx + 1]!; k++) s.add(scene.adj.nb[k]!)
     return s
   }, [scene, focusIdx])
   // tags of the drawn pages, most used first: the chips that filter the map
@@ -173,8 +172,8 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
     if (!scene || selIdx < 0) return { to, from }
     const e = scene.edges
     for (let i = 0; i < e.length; i += 2) {
-      if (e[i] === selIdx && e[i + 1] !== selIdx) to.push(scene.nodes[e[i + 1]])
-      else if (e[i + 1] === selIdx) from.push(scene.nodes[e[i]])
+      if (e[i] === selIdx && e[i + 1] !== selIdx) to.push(scene.nodes[e[i + 1]!]!)
+      else if (e[i + 1] === selIdx) from.push(scene.nodes[e[i]!]!)
     }
     const byTitle = (a: N, b: N) => a.title.localeCompare(b.title)
     return { to: to.sort(byTitle), from: from.sort(byTitle) }
@@ -416,6 +415,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
     const i = scene?.byId.get(id) ?? -1
     if (i < 0 || !scene) return
     const n = scene.nodes[i]
+    if (!n) return
     const k = Math.max(target.current.k, base.current * 1.8)
     moveTo({ k, x: size.current.w / 2 - n.x * k, y: size.current.h / 2 - n.y * k })
     moved.current = true
@@ -446,7 +446,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
     let best = -1
     let bestD = Infinity
     for (let i = 0; i < s.nodes.length; i++) {
-      const n = s.nodes[i]
+      const n = s.nodes[i]!
       const d = Math.hypot(v.x + n.x * v.k - mx, v.y + n.y * v.k - my)
       if (d <= baseRadius(n.deg) * grow + 4 && d < bestD) ((best = i), (bestD = d))
     }
@@ -454,7 +454,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
   }
 
   const rootPage = (root ?? currentId) ? pageById.get((root ?? currentId)!) : undefined
-  const found = q ? [...matches].slice(0, 6).map((i) => nodes[i]) : []
+  const found = q ? [...matches].slice(0, 6).map((i) => nodes[i]).filter((n): n is N => n !== undefined) : []
   const num = (n: number) => n.toLocaleString(locale())
   const nodeMenu = (id: string, event: MouseEvent) => openMenu([
     { label: 'Open page', icon: <Icon name="arrow-up-right" className="ds-flip" />, onSelect: () => onOpen(id) },
@@ -533,10 +533,10 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
                 const i = nodeAt(e.nativeEvent.offsetX, e.nativeEvent.offsetY)
                 if (hoverRef.current ? hoverRef.current.idx === i : i < 0 && !hover) return
                 const near = new Set<number>()
-                if (i >= 0 && scene) for (let k = scene.adj.off[i]; k < scene.adj.off[i + 1]; k++) near.add(scene.adj.nb[k])
+                if (i >= 0 && scene) for (let k = scene.adj.off[i]!; k < scene.adj.off[i + 1]!; k++) near.add(scene.adj.nb[k]!)
                 hoverRef.current = { idx: i, near }
                 redraw() // painted before React has re-rendered the side card
-                setHover(i >= 0 ? scene!.nodes[i].id : null)
+                setHover(i >= 0 ? scene!.nodes[i]!.id : null)
                 return
               }
               const dx = e.clientX - d.x
@@ -555,7 +555,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
               drag.current = null
               if (d && !d.moved) {
                 const i = nodeAt(e.nativeEvent.offsetX, e.nativeEvent.offsetY)
-                setSel(i >= 0 ? scene!.nodes[i].id : null)
+                setSel(i >= 0 ? scene!.nodes[i]!.id : null)
               }
             }}
             onPointerLeave={() => ((drag.current = null), (hoverRef.current = { idx: -1, near: NO_SET }), redraw(), setHover(null))}

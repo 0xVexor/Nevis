@@ -65,8 +65,6 @@ struct Home: View {
 
                 VStack(spacing: 0) {
                     homeTopBar
-                        .background(Paper.backdrop.opacity(0.94).ignoresSafeArea(edges: .top))
-                        .zIndex(2)
                     Group {
                         if !library.ready {
                             if !library.startFailed {
@@ -82,34 +80,55 @@ struct Home: View {
                                     Image(systemName: "exclamationmark.icloud")
                                         .font(.largeTitle)
                                         .foregroundStyle(.secondary)
-                                    Button(phrase("Reload workspace", "بازکردن دوبارهٔ فضای کاری")) {
-                                        Task { await library.start() }
+                                    if let msg = library.problem, !msg.isEmpty {
+                                        Text(msg)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center)
+                                            .padding(.horizontal, 28)
                                     }
-                                    .buttonStyle(.borderedProminent)
+                                    HStack(spacing: 10) {
+                                        Button(phrase("Reload workspace", "بازکردن دوبارهٔ فضای کاری")) {
+                                            Task { await library.start() }
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        Button(phrase("Sign in", "ورود به حساب")) {
+                                            account = true
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         } else {
-                            TabView(selection: $tab) {
-                                home.tag(0)
-                                HomePagesTab(
-                                    search: $search,
-                                    showTrash: $showTrash,
-                                    actionPage: $actionPage,
-                                    onOpen: { open($0) }
-                                )
-                                .tag(1)
-                                FilesScreen { id, editing in
-                                    presentDocument(id: id, editing: editing)
-                                }
-                                .tag(2)
-                            }
-                            .tabViewStyle(.page(indexDisplayMode: .never))
-                            .clipped()
+                            HorizontalTabPager(
+                                selection: $tab,
+                                isRTL: Persian.active,
+                                reduceMotion: prefs.reduceMotion,
+                                pages: [
+                                    tabPage(home),
+                                    tabPage(HomePagesTab(
+                                        search: $search,
+                                        showTrash: $showTrash,
+                                        actionPage: $actionPage,
+                                        onOpen: { open($0) }
+                                    )),
+                                    tabPage(FilesScreen { id, editing in
+                                        presentDocument(id: id, editing: editing)
+                                    }),
+                                ]
+                            )
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
+                    .mask(
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 8)
+                            Color.black
+                        }
+                    )
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
             }
@@ -176,6 +195,17 @@ struct Home: View {
                     showNewSheet = false
                     open(nil)
                 },
+                onTodoList: {
+                    showNewSheet = false
+                    Task {
+                        do {
+                            let id = try await library.createTodoList(persian: Persian.active)
+                            presentDocument(id: id, editing: true)
+                        } catch {
+                            library.problem = error.localizedDescription
+                        }
+                    }
+                },
                 onDailyNote: {
                     showNewSheet = false
                     Task {
@@ -195,7 +225,7 @@ struct Home: View {
             )
             .tint(prefs.accentColor)
             .preferredColorScheme(prefs.colorScheme)
-            .presentationDetents([.height(250)])
+            .presentationDetents([.height(312)])
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $actionPage) { page in
@@ -267,9 +297,13 @@ struct Home: View {
                     showLaunchSplash = false
                 }
             }
+            maybePromptFirstSignIn()
             guard ready, let url = pendingURL else { return }
             pendingURL = nil
             handleDeepLink(url)
+        }
+        .onChange(of: showLaunchSplash) { shown in
+            if !shown { maybePromptFirstSignIn() }
         }
         .onAppear {
             if prefs.reduceMotion {
@@ -311,44 +345,12 @@ struct Home: View {
         }
 
             if showLaunchSplash {
-                ZStack {
-                    Paper.canvas.ignoresSafeArea()
-                    RadialGradient(
-                        colors: [prefs.accentColor.opacity(0.14), prefs.accentColor.opacity(0.03), .clear],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: 280
-                    )
-                    .ignoresSafeArea()
-
-                    VStack(spacing: 14) {
-                        ZStack {
-                            QuillFeatherShape()
-                                .trim(from: 0, to: featherProgress)
-                                .stroke(prefs.accentColor, style: StrokeStyle(lineWidth: 5.25, lineCap: .round, lineJoin: .round))
-                            QuillShaftShape()
-                                .trim(from: 0, to: shaftProgress)
-                                .stroke(prefs.accentColor, style: StrokeStyle(lineWidth: 5.25, lineCap: .round, lineJoin: .round))
-                        }
-                        .frame(width: 84, height: 84)
-                        .scaleEffect(splashAnimated ? 1 : 0.86)
-                        .opacity(splashAnimated ? 1 : 0)
-
-                        HStack(spacing: 0) {
-                            Text(phrase("Nevis", "نویس"))
-                                .font(.system(size: 26, weight: .semibold, design: .default))
-                                .foregroundStyle(.primary)
-                            Text(".")
-                                .font(.system(size: 32, weight: .bold, design: .default))
-                                .foregroundStyle(prefs.accentColor)
-                        }
-                        .opacity(wordmarkShown ? 1 : 0)
-                        .offset(y: wordmarkShown ? 0 : 6)
-                    }
-                }
-                .transition(.opacity)
-                .zIndex(20)
-                .allowsHitTesting(false)
+                LaunchSplashOverlay(
+                    featherProgress: featherProgress,
+                    shaftProgress: shaftProgress,
+                    splashAnimated: splashAnimated,
+                    wordmarkShown: wordmarkShown
+                )
             }
 
             if let draft = document {
@@ -374,80 +376,27 @@ struct Home: View {
     }
 
     private var homeTopBar: some View {
-        HStack(spacing: 10) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showWorkspaceMenu = true
-            } label: {
-                HStack(spacing: 7) {
-                    Image("Quill")
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .foregroundStyle(prefs.accentColor)
-                        .frame(width: 19, height: 19)
-                    Text(library.space?.name ?? phrase("On my iPhone", "روی آیفون من"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(Paper.card.opacity(0.9), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 8) {
-                if library.writable {
-                    topBarIconButton("mic", label: phrase("Voice note", "یادداشت صوتی")) {
-                        showQuickVoice.toggle()
-                    }
-                    topBarIconButton("calendar.badge.plus", label: phrase("Today's note", "یادداشت امروز")) {
-                        Task {
-                            do {
-                                let id = try await library.openTodayNote(persian: Persian.active)
-                                presentDocument(id: id, editing: true)
-                            } catch {
-                                library.problem = error.localizedDescription
-                            }
-                        }
+        HomeTopBar(
+            onWorkspaceMenu: { showWorkspaceMenu = true },
+            onQuickVoice: { showQuickVoice.toggle() },
+            onTodayNote: {
+                Task {
+                    do {
+                        let id = try await library.openTodayNote(persian: Persian.active)
+                        presentDocument(id: id, editing: true)
+                    } catch {
+                        library.problem = error.localizedDescription
                     }
                 }
-                topBarIconButton("point.3.connected.trianglepath.dotted", label: phrase("Graph", "گراف")) {
-                    showGraph = true
+            },
+            onGraph: { showGraph = true },
+            onSearch: {
+                withAnimation(prefs.reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.76)) {
+                    tab = 1
                 }
-                topBarIconButton("magnifyingglass", label: phrase("Search pages", "جست‌وجوی صفحه‌ها")) {
-                    withAnimation(prefs.reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.76)) {
-                        tab = 1
-                    }
-                }
-                topBarIconButton("gearshape", label: phrase("Settings", "تنظیمات")) {
-                    settings = true
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-    }
-
-    private func topBarIconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(width: 36, height: 36)
-                .background(Paper.card.opacity(0.9), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+            },
+            onSettings: { settings = true }
+        )
     }
 
     private var home: some View {
@@ -507,101 +456,12 @@ struct Home: View {
                         }
                     }
                 }
-                .padding(.top, 6)
 
-                Button { open(latest) } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image("Quill")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
-                            .foregroundStyle(prefs.accentColor)
-                            .frame(width: 92, height: 92)
-                            .opacity(0.08)
-                            .padding(.top, 14)
-                            .padding(.trailing, 14)
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 8) {
-                                Label(phrase("Continue writing", "ادامهٔ نوشتن"), systemImage: "bookmark.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(prefs.accentColor)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(prefs.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                                Spacer()
-                                if let latest {
-                                    Text(Date(timeIntervalSince1970: latest.modified / 1000), style: .relative)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-
-                            HStack(spacing: 10) {
-                                if prefs.showIcons, let icon = latest?.icon, !icon.isEmpty {
-                                    PageIconView(icon: icon, fallback: "doc.text.fill", boxSize: 34, cornerRadius: prefs.smallRadius)
-                                }
-                                Text(title)
-                                    .font(.title2.bold())
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentDirection(title)
-                            }
-
-                            if let preview = latest?.preview, !preview.isEmpty {
-                                Text(preview)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(3)
-                                    .lineSpacing(3)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentDirection(preview)
-                            } else {
-                                Text(phrase("Your calm desk for notes, ideas, and structured thinking.", "میز آرام یادداشت‌ها، ایده‌ها و نوشته‌های شما."))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            HStack {
-                                if recentWeekCount > 0 {
-                                    HStack(spacing: 5) {
-                                        Circle().fill(prefs.accentColor).frame(width: 6, height: 6)
-                                        Text(phrase("\(recentWeekCount) active this week", "\(recentWeekCount) سند فعال این هفته"))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                HStack(spacing: 6) {
-                                    Text(library.pages.isEmpty ? phrase("New page", "صفحهٔ جدید") : phrase("Keep writing", "ادامه بده"))
-                                        .font(.subheadline.weight(.semibold))
-                                    Image(systemName: "arrow.forward")
-                                        .font(.caption.weight(.bold))
-                                }
-                                .foregroundStyle(prefs.accentColor)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(prefs.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous).strokeBorder(prefs.accentColor.opacity(0.24), lineWidth: 0.7))
-                            }
-                            .padding(.top, 4)
-                        }
-                        .padding(18)
-                    }
-                    .background(
-                        LinearGradient(
-                            colors: [Paper.card, prefs.accentColor.opacity(0.025)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: prefs.cardRadius))
-                    .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius).strokeBorder(Paper.border, lineWidth: 0.8))
-                    .shadow(color: .black.opacity(0.04), radius: 12, y: 5)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("continue")
+                HomeContinueCard(
+                    latest: latest,
+                    title: title,
+                    recentWeekCount: recentWeekCount
+                ) { open(latest) }
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     if library.writable {
@@ -651,85 +511,31 @@ struct Home: View {
                 HomeActivityCard()
 
                 if !recents.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(phrase("Recent pages", "صفحه‌های اخیر"))
-                                .font(.headline)
-                            Spacer()
-                            Button {
-                                UISelectionFeedbackGenerator().selectionChanged()
-                                tab = 1
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(phrase("See all", "همه"))
-                                    Image(systemName: Persian.active ? "chevron.left" : "chevron.right")
-                                        .font(.caption2.weight(.bold))
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(prefs.accentColor)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(prefs.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: prefs.smallRadius, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        VStack(spacing: 0) {
-                            let visibleRecents = Array(recents.prefix(5))
-                            ForEach(Array(visibleRecents.enumerated()), id: \.element.id) { index, page in
-                                Button { open(page) } label: {
-                                    HStack(spacing: 12) {
-                                        PageIconView(icon: prefs.showIcons ? page.icon : nil, fallback: "doc.text.fill", boxSize: 38, cornerRadius: prefs.smallRadius)
-
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(page.name)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                .contentDirection(page.name)
-
-                                            if !page.preview.isEmpty {
-                                                Text(page.preview)
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(1)
-                                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                                    .contentDirection(page.preview)
-                                            }
-                                        }
-
-                                        Text(Date(timeIntervalSince1970: page.modified / 1000), style: .relative)
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.secondary)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 4)
-                                            .background(Paper.backdrop, in: RoundedRectangle(cornerRadius: max(5, prefs.smallRadius * 0.65), style: .continuous))
-
-                                        Image(systemName: Persian.active ? "chevron.left" : "chevron.right")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 11)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                if index < visibleRecents.count - 1 {
-                                    Divider().padding(.leading, 64)
-                                }
-                            }
-                        }
-                        .background(Paper.card, in: RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: prefs.cardRadius, style: .continuous).strokeBorder(Paper.border, lineWidth: 0.7))
-                    }
+                    HomeRecentPagesCard(
+                        recents: recents,
+                        onSeeAll: { tab = 1 },
+                        onOpen: { open($0) }
+                    )
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .padding(.top, 10)
             .padding(.bottom, 116)
         }
+    }
+
+    private func tabPage<V: View>(_ content: V) -> AnyView {
+        AnyView(
+            content
+                .environmentObject(library)
+                .environmentObject(prefs)
+                .environment(\.layoutDirection, Persian.active ? .rightToLeft : .leftToRight)
+                .environment(\.locale, Persian.active ? Locale(identifier: "fa_IR") : .current)
+                .environment(\.font, prefs.appFont)
+                .scrollIndicators(.hidden)
+                .preferredColorScheme(prefs.colorScheme)
+                .tint(prefs.accentColor)
+        )
     }
 
     private func pageActionItems(_ page: PageSummary) -> [DSActionItem] {
@@ -864,6 +670,20 @@ struct Home: View {
             }
         default:
             break
+        }
+    }
+
+    private func maybePromptFirstSignIn() {
+        guard !showLaunchSplash, library.ready,
+              !ServerClient.shared.hasSession, library.space == nil,
+              library.pages.isEmpty, library.treeNodes.isEmpty,
+              document == nil, pendingURL == nil,
+              !UserDefaults.standard.bool(forKey: "nevis.onboardedSignIn") else { return }
+        UserDefaults.standard.set(true, forKey: "nevis.onboardedSignIn")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if !ServerClient.shared.hasSession && library.space == nil && document == nil {
+                account = true
+            }
         }
     }
 

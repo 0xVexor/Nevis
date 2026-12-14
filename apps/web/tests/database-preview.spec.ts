@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Workspace } from '../src/workspace'
-import { appReady, createNew } from './shell-helpers'
+import { appReady, createNew, openRailMore } from './shell-helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('create consecutive databases from the directory and the rail', async ({ page }) => {
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   const create = page.getByTestId('databases').locator('.ds-screen-acts button')
   await create.click()
   await page.getByTestId('db-title').fill('First')
@@ -24,19 +24,19 @@ test('create consecutive databases from the directory and the rail', async ({ pa
     const id = location.hash.split('/').at(-1)!
     await ws.mutate([id], client => client.setFields(id, { sortKey: 'm19abc123456' }))
   })
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   await create.click()
   await expect(page.getByTestId('db-title')).toHaveValue('')
   expect(page.url()).not.toBe(first)
   await createNew(page, 'new-database')
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   await expect(page.locator('[data-db-row]')).toHaveCount(3)
 })
 
 test('database preview shows live metadata and opens an exact row', async ({ page }) => {
   await createNew(page, 'new-database')
   await page.getByTestId('db-title').fill('Books')
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   const preview = page.getByTestId('database-preview')
   await expect(preview).toContainText('Books')
   await expect(preview).toContainText('هنوز موردی نیست')
@@ -49,7 +49,7 @@ test('database preview shows live metadata and opens an exact row', async ({ pag
     const db = [...(window as any).__ws.data.databases.values()][0] as any
     return { db: db.id, row: db.rows[0].id }
   })
-  await page.getByTestId('nav-databases').click()
+  await openRailMore(page, 'nav-databases')
   await expect(preview).toContainText('The book')
   await preview.getByRole('button', { name: 'The book' }).click()
   await expect(page).toHaveURL(new RegExp(`#/row/${ids.db}/${ids.row}$`))

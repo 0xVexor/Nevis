@@ -3,6 +3,7 @@ import SwiftUI
 struct GraphScreen: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var prefs: AppPreferences
+    @Environment(\.dismiss) private var dismiss
     let onOpen: (String, Bool) -> Void
 
     @State private var selectedId: String?
@@ -61,6 +62,7 @@ struct GraphScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            DSNavigationBar(title: phrase("Graph", "گراف دانش"), onBack: { dismiss() })
             controlsBar
 
             GeometryReader { geo in
@@ -275,8 +277,7 @@ struct GraphScreen: View {
             }
         }
         .background(Paper.backdrop.ignoresSafeArea())
-        .navigationTitle(phrase("Graph", "گراف دانش"))
-        .navigationBarTitleDisplayMode(.inline)
+        .nevisNavigationContainer()
         .task {
             await library.loadGraph()
             recomputeLayout()
@@ -343,10 +344,10 @@ struct GraphScreen: View {
             HStack(spacing: 12) {
                 PageIconView(icon: prefs.showIcons ? (node.icon.isEmpty ? nil : node.icon) : nil, fallback: "doc.text", boxSize: 38, cornerRadius: prefs.smallRadius)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(node.name)
+                    Text(WritingDirection.bidi(node.name, override: node.titleDir))
                         .font(.subheadline.weight(.bold))
                         .lineLimit(1)
-                        .contentDirection(node.name)
+                        .contentDirection(node.name, override: node.titleDir)
                     Text(degree == 0 ? phrase("No links", "بدون پیوند") : phrase("\(degree) connections", "\(degree) پیوند"))
                         .font(.caption)
                         .foregroundStyle(.secondary)

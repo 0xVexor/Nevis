@@ -1,8 +1,12 @@
-import { paletteItems, shownItem } from '../../web/src/editor/slash'
 import { LANGS } from '../../../packages/editor/src/blocks/code'
-import { iconSvg } from '../../web/src/editor/menuIcons'
 import { editLink } from '../../web/src/editor/linkPrompt'
+import { iconSvg } from '../../web/src/editor/menuIcons'
+import { paletteItems, shownItem, type CommandItem } from '../../web/src/editor/slash'
 import { t } from '../../web/src/i18n'
+import type { WorkspaceEditor } from './types'
+
+type PanelMode = 'insert' | 'convert' | 'layout' | 'more' | 'table' | 'lang'
+type AlignValue = 'left' | 'center' | 'right' | 'justify'
 
 const textKinds = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Quote', 'Code block']
 const lists = ['Bulleted list', 'Numbered list', 'Checklist']
@@ -44,17 +48,30 @@ const svgs = {
   close: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   tick: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
 }
-const kindBadges = {
-  'Text': 'T', 'Heading 1': 'H1', 'Heading 2': 'H2', 'Heading 3': 'H3',
-  'Quote': '❝', 'Code block': '</>', 'Bulleted list': '•', 'Numbered list': '1.', 'Checklist': '☑',
+const kindBadges: Record<string, string> = {
+  Text: 'T', 'Heading 1': 'H1', 'Heading 2': 'H2', 'Heading 3': 'H3',
+  Quote: '❝', 'Code block': '</>', 'Bulleted list': '•', 'Numbered list': '1.', Checklist: '☑',
 }
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text ?? '' })
-const haptic = (kind = 'light') => window.webkit?.messageHandlers?.haptic?.postMessage(kind)?.catch?.(() => {})
-const activeKind = ed => {
-  for (const [node, title] of [['taskList','Checklist'], ['orderedList','Numbered list'], ['bulletList','Bulleted list'], ['codeBlock','Code block'], ['blockquote','Quote']]) if (ed.isActive(node)) return title
-  return ed.isActive('heading') ? 'Heading ' + ed.getAttributes('heading').level : 'Text'
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  node.className = cls
+  if (text !== undefined) node.textContent = text
+  return node
 }
-const activeDir = ed => {
+
+function haptic(kind = 'light'): void {
+  void Promise.resolve(window.webkit?.messageHandlers?.haptic?.postMessage(kind)).catch(() => {})
+}
+
+function activeKind(ed: WorkspaceEditor): string {
+  for (const [node, title] of [['taskList', 'Checklist'], ['orderedList', 'Numbered list'], ['bulletList', 'Bulleted list'], ['codeBlock', 'Code block'], ['blockquote', 'Quote']] as const) {
+    if (ed.isActive(node)) return title
+  }
+  return ed.isActive('heading') ? 'Heading ' + String(ed.getAttributes('heading').level) : 'Text'
+}
+
+function activeDir(ed: WorkspaceEditor): 'rtl' | 'ltr' | 'auto' {
   const { $from } = ed.state.selection
   for (let d = $from.depth; d >= 0; d--) {
     const dir = $from.node(d).attrs?.dir
@@ -62,15 +79,31 @@ const activeDir = ed => {
   }
   return 'auto'
 }
-const listItemType = ed => ed.isActive('taskList') ? 'taskItem' : 'listItem'
-let editor, panel, container, detachViewport, onPanelClose
-function resetMainPadding() {
+
+const listItemType = (ed: WorkspaceEditor) => (ed.isActive('taskList') ? 'taskItem' : 'listItem')
+
+export interface TitleDirectionTarget {
+  isActive: () => boolean
+  getDir: () => 'auto' | 'rtl' | 'ltr'
+  setDir: (dir: 'auto' | 'rtl' | 'ltr') => void
+}
+
+let editor: WorkspaceEditor | null = null
+let titleTarget: TitleDirectionTarget | null = null
+let sheetOnTitle = false
+let panel: PanelMode | null = null
+let container: HTMLElement | null = null
+let detachViewport: (() => void) | null = null
+let onPanelClose: (() => void) | null = null
+
+function resetMainPadding(): void {
   const mainHost = document.querySelector('main')
   if (mainHost && !panel && !document.querySelector('.ds-menu--command, .floating-menu')) {
     mainHost.style.paddingBottom = ''
   }
 }
-function ensureTargetAbove(menuEl) {
+
+function ensureTargetAbove(menuEl: HTMLElement): void {
   const mainHost = document.querySelector('main')
   if (!mainHost || !menuEl || !editor || editor.isDestroyed) return
   const adjust = () => {
@@ -80,7 +113,7 @@ function ensureTargetAbove(menuEl) {
     mainHost.style.paddingBottom = needed + 'px'
     requestAnimationFrame(() => {
       if (!menuEl.isConnected || !editor || editor.isDestroyed) return
-      let targetRect = null
+      let targetRect: { top: number; bottom: number } | null = null
       const { from, head } = editor.state.selection
       const domAt = editor.view.domAtPos(from).node
       const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
@@ -99,7 +132,8 @@ function ensureTargetAbove(menuEl) {
   requestAnimationFrame(adjust)
   setTimeout(adjust, 220)
 }
-function closePanel() {
+
+function closePanel(): void {
   panel = null
   document.getElementById('picker')?.remove()
   window.webkit?.messageHandlers?.sheetColor?.postMessage('')
@@ -107,14 +141,16 @@ function closePanel() {
   resetMainPadding()
   onPanelClose?.()
 }
-function command(fn) {
+
+function command(fn: (ed: WorkspaceEditor) => void): void {
   if (!editor?.isEditable) return
   const ed = editor
   const run = () => { if (!ed.isDestroyed && ed.isEditable) { haptic('light'); closePanel(); fn(ed) } }
   if (ed.view.composing) ed.view.dom.addEventListener('compositionend', () => requestAnimationFrame(run), { once: true })
   else run()
 }
-function button(label, content, action, html = false, keepFocus = true) {
+
+function button(label: string, content: string, action: () => void, html = false, keepFocus = true): HTMLButtonElement {
   const b = el('button', '', html ? '' : content)
   if (html) b.innerHTML = content
   b.type = 'button'
@@ -126,34 +162,60 @@ function button(label, content, action, html = false, keepFocus = true) {
   b.onclick = action
   return b
 }
-function sheetRow(label, action) {
+
+function sheetRow(label: string, action: () => void): HTMLButtonElement {
   return button(label, '', action, false, false)
 }
-function moveLine(ed, dir) {
+
+function moveLine(ed: WorkspaceEditor, dir: -1 | 1): void {
   const { $from, head } = ed.state.selection
-  if (dir > 0 && ed.isActive('codeBlock') && !ed.state.doc.textBetween(head, $from.end()).includes('\n')) {
-    const after = $from.depth ? $from.after(1) : ed.state.doc.content.size
-    if (after >= ed.state.doc.content.size) {
-      ed.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
-      return
-    }
-    ed.chain().focus().setTextSelection(Math.min(ed.state.doc.content.size, after + 1)).run()
-    return
-  }
-  try {
-    const cur = ed.view.coordsAtPos(head)
-    for (let step = 22; step <= 88; step += 22) {
-      const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top + dir * step })
-      if (hit && hit.pos !== head) {
-        ed.chain().focus().setTextSelection(hit.pos).run()
+  if (dir > 0) {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top + step })
+        if (hit && hit.pos > head) {
+          ed.chain().focus().setTextSelection(hit.pos).run()
+          return
+        }
+      }
+    } catch {}
+    for (let d = $from.depth; d >= 1; d--) {
+      const name = $from.node(d).type.name
+      if (name === 'toggle' || name === 'callout' || name === 'codeBlock' || name === 'blockquote') {
+        const after = $from.after(d)
+        if (after >= ed.state.doc.content.size) {
+          ed.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
+          return
+        }
+        const nextNode = ed.state.doc.nodeAt(after)
+        const target = nextNode?.isTextblock ? after + 1 : after
+        ed.chain().focus().setTextSelection(Math.min(ed.state.doc.content.size, target)).run()
         return
       }
     }
-  } catch {}
+    if ($from.end() >= ed.state.doc.content.size - 2 && ($from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0)) {
+      const end = ed.state.doc.content.size
+      ed.chain().focus().insertContentAt(end, { type: 'paragraph' }).setTextSelection(end + 1).run()
+      return
+    }
+  } else {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top - step })
+        if (hit && hit.pos < head) {
+          ed.chain().focus().setTextSelection(hit.pos).run()
+          return
+        }
+      }
+    } catch {}
+  }
   const nextPos = Math.max(1, Math.min(ed.state.doc.content.size, head + dir * 2))
   ed.chain().focus().setTextSelection(nextPos).run()
 }
-function choose(mode, item) {
+
+function choose(mode: 'insert' | 'convert' | 'layout', item: CommandItem): void {
   command(ed => {
     if (mode === 'insert') {
       const cursor = ed.state.selection.$from
@@ -171,7 +233,8 @@ function choose(mode, item) {
     item.run(ed.chain().focus(), ed).run()
   })
 }
-function syncViewport() {
+
+function syncViewport(): void {
   const vv = window.visualViewport
   if (!vv) return
   if (document.body.classList.contains('editing-kb')) {
@@ -181,43 +244,60 @@ function syncViewport() {
   }
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0)
 }
-function dismissSlashMenus() {
+
+function dismissSlashMenus(): void {
   for (const m of document.querySelectorAll('.ds-menu--command, .floating-menu')) m.remove()
   editor?.view?.dom?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 }
-function show(mode) {
+
+function show(mode: PanelMode): void {
   haptic('selection')
   if (panel === mode) { closePanel(); return }
   closePanel()
   dismissSlashMenus()
   panel = mode
-  if (editor) {
-    editor.commands.blur()
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (container) container.hidden = true
-    document.body.classList.remove('editing-kb')
-    document.documentElement.style.removeProperty('--vv-h')
-  }
+  const ed = editor
+  if (!ed) return
+  ed.commands.blur()
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  if (container) container.hidden = true
+  document.body.classList.remove('editing-kb')
+  document.documentElement.style.removeProperty('--vv-h')
+
   const box = el('section', 'picker')
   box.id = 'picker'
   const grabber = el('div', 'picker-grabber')
   const heading = el('header', 'picker-header')
   const fa = document.documentElement.lang === 'fa'
-  const layoutTitle = fa ? 'چیدمان متن' : 'Text layout'
-  const tableTitle = fa ? 'عملیات جدول' : 'Table actions'
-  const langTitle = fa ? 'زبان بلوک کد' : 'Code language'
-  const moreTitle = fa ? 'ابزارهای بیشتر' : 'More tools'
-  heading.append(el('span', 'picker-title', mode === 'table' ? tableTitle : mode === 'lang' ? langTitle : mode === 'more' ? moreTitle : mode === 'layout' ? layoutTitle : t(mode === 'insert' ? 'Insert block' : 'Block type')))
+  const titles: Record<PanelMode, string> = {
+    table: fa ? 'عملیات جدول' : 'Table actions',
+    lang: fa ? 'زبان بلوک کد' : 'Code language',
+    more: fa ? 'ابزارهای بیشتر' : 'More tools',
+    layout: fa ? 'چیدمان متن' : 'Text layout',
+    insert: t('Insert block'),
+    convert: t('Block type'),
+  }
+  heading.append(el('span', 'picker-title', titles[mode]))
   const closeBtn = button(t('Close'), svgs.close, () => {
-    const ed = editor
+    const active = editor
+    const wasTitle = sheetOnTitle
     closePanel()
-    ed?.commands.focus()
+    if (wasTitle) document.getElementById('title')?.focus()
+    else active?.commands.focus()
   }, true)
   closeBtn.className = 'picker-close'
   heading.append(closeBtn)
   const scroll = el('div', 'picker-scroll')
+
+  const presentBox = () => {
+    box.append(scroll)
+    document.body.append(box)
+    window.webkit?.messageHandlers?.sheetColor?.postMessage(getComputedStyle(box).backgroundColor)
+    ensureTargetAbove(box)
+  }
+
   if (mode === 'lang') {
-    const curLang = String(editor.getAttributes('codeBlock')?.language ?? '')
+    const curLang = String(ed.getAttributes('codeBlock')?.language ?? '')
     for (const [id, rawLabel] of LANGS) {
       const label = id ? rawLabel : 'Auto'
       const desc = id ? id : 'Plain text / Automatic'
@@ -236,14 +316,13 @@ function show(mode) {
       }
       scroll.append(row)
     }
-    box.append(grabber, heading, scroll)
-    document.body.append(box)
-    window.webkit?.messageHandlers?.sheetColor?.postMessage(getComputedStyle(box).backgroundColor)
-    ensureTargetAbove(box)
+    box.append(grabber, heading)
+    presentBox()
     return
   }
+
   if (mode === 'table') {
-    const actions = [
+    const actions: { title: string; desc: string; svg: string; danger?: boolean; run: (e: WorkspaceEditor) => boolean }[] = [
       { title: fa ? 'افزودن ردیف بالا' : 'Add row above', desc: fa ? 'درج یک سطر جدید بالای سطر فعلی' : 'Insert a row above', svg: svgs.rowAbove, run: e => e.chain().focus().addRowBefore().run() },
       { title: fa ? 'افزودن ردیف پایین' : 'Add row below', desc: fa ? 'درج یک سطر جدید پایین سطر فعلی' : 'Insert a row below', svg: svgs.rowBelow, run: e => e.chain().focus().addRowAfter().run() },
       { title: fa ? 'افزودن ستون قبل' : 'Add column before', desc: fa ? 'درج ستون جدید در کنار ستون فعلی' : 'Insert column before', svg: svgs.colBefore, run: e => e.chain().focus().addColumnBefore().run() },
@@ -263,75 +342,113 @@ function show(mode) {
       row.append(icon, copy)
       scroll.append(row)
     }
-    box.append(grabber, heading, scroll)
-    document.body.append(box)
-    window.webkit?.messageHandlers?.sheetColor?.postMessage(getComputedStyle(box).backgroundColor)
-    ensureTargetAbove(box)
+    box.append(grabber, heading)
+    presentBox()
     return
   }
+
   if (mode === 'more') {
-    const itemType = listItemType(editor)
-    scroll.append(el('h3', '', t('Alignment')))
-    const alignRow = el('div', 'align-grid')
-    const alignIcons = { left: svgs.alignLeft, center: svgs.alignCenter, right: svgs.alignRight, justify: svgs.alignJustify }
-    const hasExplicitAlign = ['left', 'center', 'right', 'justify'].some(a => editor.isActive({ textAlign: a }))
-    const fallbackAlign = activeDir(editor) === 'rtl' || (activeDir(editor) === 'auto' && fa) ? 'right' : 'left'
-    for (const align of ['left', 'center', 'right', 'justify']) {
-      const label = t({ left: 'Align left', center: 'Align center', right: 'Align right', justify: 'Justify' }[align])
-      const isPressed = editor.isActive({ textAlign: align }) || (!hasExplicitAlign && align === fallbackAlign)
-      const b = button(label, alignIcons[align], () => command(ed => ed.chain().focus().setTextAlign(align).run()), true, false)
-      b.className = 'align-chip'
-      b.setAttribute('aria-pressed', String(isPressed))
-      alignRow.append(b)
-    }
-    scroll.append(alignRow)
-    const moreActions = [
-      { title: t('Underline'), desc: fa ? 'زیرخط کشیدن زیر متن' : 'Underline selected text', svg: svgs.underline, active: editor.isActive('underline'), run: e => e.chain().focus().toggleUnderline().run() },
-      { title: t('Strikethrough'), desc: fa ? 'خط زدن روی متن' : 'Cross out selected text', svg: svgs.strike, active: editor.isActive('strike'), run: e => e.chain().focus().toggleStrike().run() },
-      { title: t('Inline code'), desc: fa ? 'تبدیل به کد درون‌خطی' : 'Format as inline code', svg: svgs.code, active: editor.isActive('code'), run: e => e.chain().focus().toggleCode().run() },
-      { title: t('Indent'), desc: fa ? 'افزایش تورفتگی مورد' : 'Indent list item', svg: svgs.indent, disabled: !editor.can().sinkListItem(itemType), run: e => e.chain().focus().sinkListItem(itemType).run() },
-      { title: t('Outdent'), desc: fa ? 'کاهش تورفتگی مورد' : 'Outdent list item', svg: svgs.outdent, disabled: !editor.can().liftListItem(itemType), run: e => e.chain().focus().liftListItem(itemType).run() },
-      { title: t('Undo'), desc: fa ? 'بازگشت به تغییر قبلی' : 'Undo last change', svg: svgs.undo, disabled: !editor.can().undo(), run: e => e.chain().focus().undo().run() },
-      { title: t('Redo'), desc: fa ? 'اجرای دوباره تغییر' : 'Redo last change', svg: svgs.redo, disabled: !editor.can().redo(), run: e => e.chain().focus().redo().run() },
+    const dirTitle = t('Direction')
+    scroll.append(el('h3', '', dirTitle))
+    const currentDirection = sheetOnTitle ? (titleTarget?.getDir() ?? 'auto') : activeDir(ed)
+    const dirActions: { value: 'auto' | 'rtl' | 'ltr'; title: string; desc: string; svg: string }[] = [
+      { value: 'rtl', title: t('Right-to-left (RTL)'), desc: fa ? 'چیدمان راست‌به‌چپ برای این عنوان یا خط' : 'Force right-to-left text direction', svg: svgs.rtl },
+      { value: 'ltr', title: t('Left-to-right (LTR)'), desc: fa ? 'چیدمان چپ‌به‌راست برای این عنوان یا خط' : 'Force left-to-right text direction', svg: svgs.ltr },
+      { value: 'auto', title: t('Auto direction'), desc: fa ? 'تشخیص خودکار بر اساس نخستین حرف' : 'Detect direction from text', svg: svgs.layout },
     ]
-    for (const act of moreActions) {
-      const row = sheetRow(act.title, () => command(act.run))
-      row.className = act.active ? 'command-row is-active' : 'command-row'
-      if (act.disabled) row.disabled = true
+    for (const act of dirActions) {
+      const active = currentDirection === act.value
+      const row = sheetRow(act.title, () => {
+        if (sheetOnTitle && titleTarget) {
+          haptic('light')
+          closePanel()
+          titleTarget.setDir(act.value)
+          document.getElementById('title')?.focus()
+        } else {
+          command(e => e.chain().focus().setDirection(act.value).run())
+        }
+      })
+      row.className = active ? 'command-row is-active' : 'command-row'
       const icon = el('span', 'command-icon')
       icon.innerHTML = act.svg
       const copy = el('span', 'command-copy')
       copy.append(el('strong', '', act.title), el('small', '', act.desc))
       row.append(icon, copy)
+      if (active) {
+        const check = el('span', 'check')
+        check.innerHTML = svgs.tick
+        row.append(check)
+      }
       scroll.append(row)
     }
-    box.append(grabber, heading, scroll)
-    document.body.append(box)
-    window.webkit?.messageHandlers?.sheetColor?.postMessage(getComputedStyle(box).backgroundColor)
-    ensureTargetAbove(box)
+    if (!sheetOnTitle) {
+      const itemType = listItemType(ed)
+      scroll.append(el('h3', '', t('Alignment')))
+      const alignRow = el('div', 'align-grid')
+      const alignIcons: Record<AlignValue, string> = { left: svgs.alignLeft, center: svgs.alignCenter, right: svgs.alignRight, justify: svgs.alignJustify }
+      const alignLabels: Record<AlignValue, string> = { left: 'Align left', center: 'Align center', right: 'Align right', justify: 'Justify' }
+      const aligns: AlignValue[] = ['left', 'center', 'right', 'justify']
+      const hasExplicitAlign = aligns.some(a => ed.isActive({ textAlign: a }))
+      const fallbackAlign: AlignValue = activeDir(ed) === 'rtl' || (activeDir(ed) === 'auto' && fa) ? 'right' : 'left'
+      for (const align of aligns) {
+        const label = t(alignLabels[align])
+        const isPressed = ed.isActive({ textAlign: align }) || (!hasExplicitAlign && align === fallbackAlign)
+        const b = button(label, alignIcons[align], () => command(e => e.chain().focus().setTextAlign(align).run()), true, false)
+        b.className = 'align-chip'
+        b.setAttribute('aria-pressed', String(isPressed))
+        alignRow.append(b)
+      }
+      scroll.append(alignRow)
+      const moreActions: { title: string; desc: string; svg: string; active?: boolean; disabled?: boolean; run: (e: WorkspaceEditor) => boolean }[] = [
+        { title: t('Underline'), desc: fa ? 'زیرخط کشیدن زیر متن' : 'Underline selected text', svg: svgs.underline, active: ed.isActive('underline'), run: e => e.chain().focus().toggleUnderline().run() },
+        { title: t('Strikethrough'), desc: fa ? 'خط زدن روی متن' : 'Cross out selected text', svg: svgs.strike, active: ed.isActive('strike'), run: e => e.chain().focus().toggleStrike().run() },
+        { title: t('Inline code'), desc: fa ? 'تبدیل به کد درون‌خطی' : 'Format as inline code', svg: svgs.code, active: ed.isActive('code'), run: e => e.chain().focus().toggleCode().run() },
+        { title: t('Indent'), desc: fa ? 'افزایش تورفتگی مورد' : 'Indent list item', svg: svgs.indent, disabled: !ed.can().sinkListItem(itemType), run: e => e.chain().focus().sinkListItem(itemType).run() },
+        { title: t('Outdent'), desc: fa ? 'کاهش تورفتگی مورد' : 'Outdent list item', svg: svgs.outdent, disabled: !ed.can().liftListItem(itemType), run: e => e.chain().focus().liftListItem(itemType).run() },
+        { title: t('Undo'), desc: fa ? 'بازگشت به تغییر قبلی' : 'Undo last change', svg: svgs.undo, disabled: !ed.can().undo(), run: e => e.chain().focus().undo().run() },
+        { title: t('Redo'), desc: fa ? 'اجرای دوباره تغییر' : 'Redo last change', svg: svgs.redo, disabled: !ed.can().redo(), run: e => e.chain().focus().redo().run() },
+      ]
+      for (const act of moreActions) {
+        const row = sheetRow(act.title, () => command(act.run))
+        row.className = act.active ? 'command-row is-active' : 'command-row'
+        if (act.disabled) row.disabled = true
+        const icon = el('span', 'command-icon')
+        icon.innerHTML = act.svg
+        const copy = el('span', 'command-copy')
+        copy.append(el('strong', '', act.title), el('small', '', act.desc))
+        row.append(icon, copy)
+        scroll.append(row)
+      }
+    }
+    box.append(grabber, heading)
+    presentBox()
     return
   }
-  const groups = mode === 'layout' ? [[t('Direction'), directions]] : [[t('Text'), textKinds], [t('Lists'), lists], [t('Blocks'), structures]]
+
+  const groups: [string, string[]][] = mode === 'layout' ? [[t('Direction'), directions]] : [[t('Text'), textKinds], [t('Lists'), lists], [t('Blocks'), structures]]
   const tabs = el('nav', 'picker-tabs')
-  const sections = []
-  function select(index) {
-    sections.forEach((section, at) => { section.hidden = at !== index; tabs.children[at].setAttribute('aria-pressed', String(at === index)) })
+  const sections: HTMLElement[] = []
+  function select(index: number) {
+    sections.forEach((section, at) => {
+      section.hidden = at !== index
+      tabs.children[at]?.setAttribute('aria-pressed', String(at === index))
+    })
     scroll.scrollTop = 0
   }
-  const currentDir = activeDir(editor)
+  const currentDir = activeDir(ed)
   for (const [label, names] of groups) {
-    const section = el('section')
+    const section = el('section', '')
     const index = sections.length
     sections.push(section)
     tabs.append(button(label, label, () => { haptic('selection'); select(index) }))
     scroll.append(section)
     if (mode === 'layout') section.append(el('h3', '', label))
-    const items = paletteItems('', editor, undefined, names)
+    const items = paletteItems('', ed, undefined, names)
     for (const name of names) {
       const item = items.find(i => i.title === name)
       if (!item) continue
       const display = shownItem(item)
-      const isCurrent = (mode === 'convert' && activeKind(editor) === name) ||
+      const isCurrent = (mode === 'convert' && activeKind(ed) === name) ||
         (mode === 'layout' && ((currentDir === 'auto' && name === 'Auto direction') || (currentDir === 'rtl' && name === 'Right-to-left (RTL)') || (currentDir === 'ltr' && name === 'Left-to-right (LTR)')))
       const row = sheetRow(display.title, () => choose(mode, item))
       row.className = isCurrent ? 'command-row is-active' : 'command-row'
@@ -352,11 +469,12 @@ function show(mode) {
   if (mode === 'layout') {
     scroll.append(el('h3', '', t('Alignment')))
     const alignRow = el('div', 'align-grid')
-    for (const align of ['left','center','right','justify']) {
-      const label = t({ left:'Align left', center:'Align center', right:'Align right', justify:'Justify' }[align])
-      const b = button(label, label, () => command(ed => ed.chain().focus().setTextAlign(align).run()))
+    const alignLabels: Record<AlignValue, string> = { left: 'Align left', center: 'Align center', right: 'Align right', justify: 'Justify' }
+    for (const align of ['left', 'center', 'right', 'justify'] as const) {
+      const label = t(alignLabels[align])
+      const b = button(label, label, () => command(e => e.chain().focus().setTextAlign(align).run()))
       b.className = 'align-chip'
-      b.setAttribute('aria-pressed', String(editor.isActive({ textAlign: align })))
+      b.setAttribute('aria-pressed', String(ed.isActive({ textAlign: align })))
       alignRow.append(b)
     }
     scroll.append(alignRow)
@@ -364,23 +482,29 @@ function show(mode) {
   box.append(grabber, heading)
   if (mode !== 'layout') {
     box.append(tabs)
-    select(mode === 'convert' && lists.includes(activeKind(editor)) ? 1 : 0)
+    select(mode === 'convert' && lists.includes(activeKind(ed)) ? 1 : 0)
   }
-  box.append(scroll)
-  document.body.append(box)
-  window.webkit?.messageHandlers?.sheetColor?.postMessage(getComputedStyle(box).backgroundColor)
-  ensureTargetAbove(box)
+  presentBox()
 }
+
 export const toolbar = {
-  hide() {
-    detachViewport?.(); detachViewport = null
-    document.body.classList.remove('editing-kb'); document.documentElement.style.removeProperty('--vv-h')
-    closePanel(); container?.remove(); container = null; editor = null
+  hide(): void {
+    detachViewport?.()
+    detachViewport = null
+    document.body.classList.remove('editing-kb')
+    document.documentElement.style.removeProperty('--vv-h')
+    closePanel()
+    container?.remove()
+    container = null
+    editor = null
+    titleTarget = null
+    sheetOnTitle = false
   },
-  attach(ed, editing) {
+  attach(ed: WorkspaceEditor, editing: boolean, nextTitleTarget?: TitleDirectionTarget): void {
     this.hide()
     if (!editing) return
     editor = ed
+    titleTarget = nextTitleTarget ?? null
     container = el('aside', 'dock')
     const bar = el('div', 'tools')
     bar.setAttribute('role', 'toolbar')
@@ -398,17 +522,29 @@ export const toolbar = {
     const italic = button(t('Italic'), svgs.italic, () => command(e => e.chain().focus().toggleItalic().run()), true)
     const link = button(t('Link'), svgs.link, () => command(e => { void editLink(e) }), true)
     const check = button(t('Checklist'), svgs.check, () => command(e => e.chain().focus().toggleTaskList().run()), true)
-    const voiceBtn = button(document.documentElement.lang === 'fa' ? 'ضبط صدا' : 'Voice note', svgs.mic, () => {
+    const fa = document.documentElement.lang === 'fa'
+    const voiceBtn = button(fa ? 'ضبط صدا' : 'Voice note', svgs.mic, () => {
       haptic('selection')
       window.webkit?.messageHandlers?.recordVoice?.postMessage({})
     }, true)
-    const fa = document.documentElement.lang === 'fa'
     const lineUp = button(fa ? 'خط بالا' : 'Line up', svgs.up, () => { haptic('selection'); moveLine(ed, -1) }, true)
     const lineDown = button(fa ? 'خط پایین' : 'Line down', svgs.down, () => { haptic('selection'); moveLine(ed, 1) }, true)
-    const rtlBtn = button(t('Right-to-left (RTL)'), svgs.rtl, () => command(e => e.chain().focus().setDirection('rtl').run()), true)
-    const ltrBtn = button(t('Left-to-right (LTR)'), svgs.ltr, () => command(e => e.chain().focus().setDirection('ltr').run()), true)
-    const layout = button(fa ? 'چیدمان متن' : 'Text layout', svgs.layout, () => show('layout'), true)
-    const moreBtn = button(fa ? 'ابزارهای بیشتر' : 'More tools', svgs.more, () => show('more'), true)
+    const applySideDir = (side: 'rtl' | 'ltr') => {
+      if (titleTarget?.isActive()) {
+        haptic('light')
+        const next = titleTarget.getDir() === side ? 'auto' : side
+        titleTarget.setDir(next)
+        update()
+        return
+      }
+      command(e => e.chain().focus().setDirection(activeDir(e) === side ? 'auto' : side).run())
+    }
+    const rtlBtn = button(t('Right-to-left (RTL)'), svgs.rtl, () => applySideDir('rtl'), true)
+    const ltrBtn = button(t('Left-to-right (LTR)'), svgs.ltr, () => applySideDir('ltr'), true)
+    const moreBtn = button(fa ? 'ابزارهای بیشتر' : 'More tools', svgs.more, () => {
+      sheetOnTitle = !!titleTarget?.isActive()
+      show('more')
+    }, true)
     const tablePill = button(fa ? 'عملیات جدول' : 'Table actions', svgs.more, () => {
       tablePill.hidden = true
       show('table')
@@ -418,7 +554,7 @@ export const toolbar = {
     const mainHost = document.querySelector('main') || document.body
     mainHost.append(tablePill)
     const titleEl = document.getElementById('title')
-    let blurTimer = 0
+    let blurTimer: ReturnType<typeof setTimeout> | undefined
     const showDock = () => {
       clearTimeout(blurTimer)
       if (!container || ed.isDestroyed || !ed.isEditable) return
@@ -441,7 +577,7 @@ export const toolbar = {
         const active = document.activeElement
         if (ed.isFocused || active === titleEl || container.contains(active) || panel || document.getElementById('quick-dialog')) return
         hideDock()
-      }, 90)
+      }, 110)
     }
 
     strip.append(insert, convert, lineUp, lineDown, bold, italic, link, check, voiceBtn, rtlBtn, ltrBtn, moreBtn)
@@ -451,12 +587,12 @@ export const toolbar = {
       titleEl?.blur()
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       hideDock()
-      window.dispatchEvent(new CustomEvent('nevis:done-editing'))
     }, true)
     hide.className = 'hide-kb'
     bar.append(strip, hide)
     container.append(bar)
     document.body.append(container)
+
     const positionTablePill = () => {
       if (!ed.isFocused || !ed.isActive('table') || ed.isDestroyed || !ed.isEditable || panel) {
         tablePill.hidden = true
@@ -475,22 +611,26 @@ export const toolbar = {
       tablePill.style.left = Math.max(20, Math.min(mainHost.clientWidth - 46, r.right - mr.left - 34)) + 'px'
     }
     onPanelClose = positionTablePill
+
     const update = () => {
+      const onTitle = !!titleTarget?.isActive()
       const kind = activeKind(ed)
-      const dir = activeDir(ed)
+      const dir = onTitle ? titleTarget!.getDir() : activeDir(ed)
       kindBadge.textContent = kindBadges[kind] || '¶'
       kindLabel.textContent = t(kind)
-      bold.setAttribute('aria-pressed', String(ed.isActive('bold')))
-      italic.setAttribute('aria-pressed', String(ed.isActive('italic')))
-      link.setAttribute('aria-pressed', String(ed.isActive('link')))
-      check.setAttribute('aria-pressed', String(ed.isActive('taskList')))
+      bold.setAttribute('aria-pressed', String(!onTitle && ed.isActive('bold')))
+      italic.setAttribute('aria-pressed', String(!onTitle && ed.isActive('italic')))
+      link.setAttribute('aria-pressed', String(!onTitle && ed.isActive('link')))
+      check.setAttribute('aria-pressed', String(!onTitle && ed.isActive('taskList')))
       rtlBtn.setAttribute('aria-pressed', String(dir === 'rtl'))
       ltrBtn.setAttribute('aria-pressed', String(dir === 'ltr'))
+      for (const b of [insert, convert, lineUp, lineDown, bold, italic, link, check, voiceBtn]) b.disabled = onTitle
       for (const sel of ed.view.dom.querySelectorAll('.code-lang option[value=""]')) {
         if (sel.textContent !== 'Auto') sel.textContent = 'Auto'
       }
       positionTablePill()
     }
+
     let frame = 0
     const main = document.querySelector('main')
     const revealCaret = () => {
@@ -499,18 +639,16 @@ export const toolbar = {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (ed.isDestroyed || !ed.isFocused || !container || container.hidden || !main || panel) return
-        const rect = ed.view.coordsAtPos(ed.state.selection.head)
         const bottom = container.getBoundingClientRect().top - 12
+        if (bottom <= 40) return
+        const rect = ed.view.coordsAtPos(ed.state.selection.head)
         if (rect.bottom > bottom) main.scrollBy(0, rect.bottom - bottom)
         else if (rect.top < 0) main.scrollBy(0, rect.top - 12)
       })
     }
-    ed.on('selectionUpdate', revealCaret)
-    ed.on('focus', positionTablePill)
-    ed.on('blur', () => { tablePill.hidden = true })
-    window.visualViewport?.addEventListener('resize', revealCaret)
-    window.visualViewport?.addEventListener('scroll', syncViewport)
-    const onCodeLangTap = e => {
+
+    const onBlur = () => { tablePill.hidden = true }
+    const onCodeLangTap = (e: Event) => {
       if (!(e.target instanceof Element)) return
       const btn = e.target.closest('.code-lang-btn, .code-lang')
       if (!btn) return
@@ -528,24 +666,34 @@ export const toolbar = {
       showDock()
       show('lang')
     }
+    const onDocPointerDown = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.code-lang-btn, .code-lang')) return
+      closePanel()
+    }
+
+    ed.on('selectionUpdate', revealCaret)
+    ed.on('focus', positionTablePill)
+    ed.on('blur', onBlur)
     ed.on('transaction', update)
+    window.visualViewport?.addEventListener('resize', revealCaret)
+    window.visualViewport?.addEventListener('scroll', syncViewport)
     ed.view.dom.addEventListener('pointerdown', onCodeLangTap, true)
     ed.view.dom.addEventListener('mousedown', onCodeLangTap, true)
     ed.view.dom.addEventListener('click', onCodeLangTap, true)
-    ed.view.dom.addEventListener('pointerdown', e => {
-      if (e.target instanceof Element && e.target.closest('.code-lang-btn, .code-lang')) return
-      closePanel()
-    })
+    ed.view.dom.addEventListener('pointerdown', onDocPointerDown)
+    const onTitleFocus = () => { showDock(); update() }
+    const onTitleBlur = () => { setTimeout(update, 0); scheduleBlurCheck() }
     ed.view.dom.addEventListener('focusin', showDock)
     ed.view.dom.addEventListener('focusout', scheduleBlurCheck)
-    titleEl?.addEventListener('focusin', showDock)
-    titleEl?.addEventListener('focusout', scheduleBlurCheck)
+    titleEl?.addEventListener('focusin', onTitleFocus)
+    titleEl?.addEventListener('focusout', onTitleBlur)
+
     const slashObserver = new MutationObserver(() => {
-      let activeSlash = null
+      let activeSlash: Element | null = null
       for (const m of document.querySelectorAll('.ds-menu--command, .floating-menu')) {
         if (getComputedStyle(m).display !== 'none') { activeSlash = m; break }
       }
-      if (activeSlash) {
+      if (activeSlash instanceof HTMLElement) {
         if (panel) closePanel()
         ensureTargetAbove(activeSlash)
       } else {
@@ -553,6 +701,7 @@ export const toolbar = {
       }
     })
     slashObserver.observe(document.body, { childList: true, subtree: false })
+
     detachViewport = () => {
       slashObserver.disconnect()
       clearTimeout(blurTimer)
@@ -560,17 +709,22 @@ export const toolbar = {
       window.visualViewport?.removeEventListener('resize', revealCaret)
       window.visualViewport?.removeEventListener('scroll', syncViewport)
       ed.off('selectionUpdate', revealCaret)
+      ed.off('focus', positionTablePill)
+      ed.off('blur', onBlur)
       ed.off('transaction', update)
-      ed.view.dom.removeEventListener('pointerdown', closePanel)
+      ed.view.dom.removeEventListener('pointerdown', onCodeLangTap, true)
+      ed.view.dom.removeEventListener('mousedown', onCodeLangTap, true)
+      ed.view.dom.removeEventListener('click', onCodeLangTap, true)
+      ed.view.dom.removeEventListener('pointerdown', onDocPointerDown)
       ed.view.dom.removeEventListener('focusin', showDock)
       ed.view.dom.removeEventListener('focusout', scheduleBlurCheck)
-      titleEl?.removeEventListener('focusin', showDock)
-      titleEl?.removeEventListener('focusout', scheduleBlurCheck)
+      titleEl?.removeEventListener('focusin', onTitleFocus)
+      titleEl?.removeEventListener('focusout', onTitleBlur)
       tablePill.remove()
     }
     ed.on('destroy', () => { detachViewport?.(); detachViewport = null })
     if (ed.isFocused || document.activeElement === titleEl) showDock()
     else hideDock()
     update()
-  }
+  },
 }

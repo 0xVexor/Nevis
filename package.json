@@ -21,10 +21,10 @@
     "nevis": "corepack pnpm --filter @nevis/bundle nevis"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
-    "dependency-cruiser": "18.7.2",
-    "fast-check": "4.10.3",
+    "@playwright/test": "1.66.0",
+    "dependency-cruiser": "18.9.1",
+    "fast-check": "4.11.0",
     "typescript": "5.9.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }

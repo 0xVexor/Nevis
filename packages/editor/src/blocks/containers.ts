@@ -1,9 +1,45 @@
 // Node views of the container blocks: callout (icon button), toggle (arrow), layout columns. Behaviour only: the schema is in @nevis/schema.
-import type { NodeViewRendererProps } from '@tiptap/core'
+import type { Editor, NodeViewRendererProps } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import { TextSelection } from '@tiptap/pm/state'
 import { Callout as CalloutSpec, LayoutColumn as ColumnSpec, LayoutGroup as GroupSpec, Toggle as ToggleSpec } from '@nevis/schema'
 import { CALLOUT_ICONS, iconSvg } from '../icons'
 import { S } from '../strings'
+
+function exitContainerToParagraph(editor: Editor, containerName: string, onlyEmptyTrailingLine: boolean): boolean {
+  const { state, view } = editor
+  const { selection, schema } = state
+  const para = schema.nodes.paragraph
+  if (!selection.empty || !para) return false
+  const { $from } = selection
+  for (let d = $from.depth; d >= 1; d--) {
+    const container = $from.node(d)
+    if (container.type.name !== containerName) continue
+    const tr = state.tr
+    let insertPos = $from.after(d)
+    if (onlyEmptyTrailingLine) {
+      if ($from.depth !== d + 1) return false
+      const childIdx = $from.index(d)
+      const minKeep = containerName === 'toggle' ? 1 : 1
+      if (childIdx < minKeep || childIdx !== container.childCount - 1) return false
+      if ($from.parent.type !== para || $from.parent.content.size > 0) return false
+      const lineFrom = $from.before(d + 1)
+      const lineTo = $from.after(d + 1)
+      tr.delete(lineFrom, lineTo)
+      insertPos -= lineTo - lineFrom
+    }
+    const existingAfter = tr.doc.nodeAt(insertPos)
+    if (existingAfter && existingAfter.type === para && existingAfter.content.size === 0) {
+      tr.setSelection(TextSelection.create(tr.doc, insertPos + 1))
+    } else {
+      tr.insert(insertPos, para.create())
+      tr.setSelection(TextSelection.create(tr.doc, insertPos + 1))
+    }
+    view.dispatch(tr.scrollIntoView())
+    return true
+  }
+  return false
+}
 
 const button = (cls: string, title: string, html: string) => {
   const b = document.createElement('button')
@@ -13,6 +49,12 @@ const button = (cls: string, title: string, html: string) => {
 }
 
 export const Callout = CalloutSpec.extend({
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => exitContainerToParagraph(this.editor, this.name, true),
+      'Mod-Enter': () => exitContainerToParagraph(this.editor, this.name, false),
+    }
+  },
   addNodeView() {
     return ({ node, editor, getPos }: NodeViewRendererProps) => {
       let cur = node
@@ -40,6 +82,12 @@ export const Callout = CalloutSpec.extend({
 })
 
 export const Toggle = ToggleSpec.extend({
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => exitContainerToParagraph(this.editor, this.name, true),
+      'Mod-Enter': () => exitContainerToParagraph(this.editor, this.name, false),
+    }
+  },
   addNodeView() {
     return ({ node, editor, getPos }: NodeViewRendererProps) => {
       let cur = node

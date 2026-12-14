@@ -35,6 +35,7 @@
 @import "../../web/src/ds/areas/layout.css";
 @import "../../web/src/ds/components.css";
 @import "../../web/src/ds/commands.css";
+@import "../../web/src/ds/areas/print.css";
 :root {color-scheme:light dark;font:var(--editor-size,16px)/1.8 var(--font,var(--ds-font-ui,-apple-system,BlinkMacSystemFont,sans-serif));color:var(--ds-text);background:var(--ds-bg);touch-action:manipulation;-webkit-text-size-adjust:100%}
 :root[data-theme='light'] {color-scheme:light}
 :root[data-theme='dark'] {color-scheme:dark}
@@ -51,6 +52,7 @@ body.editing-kb {height:var(--vv-h,100%)}
 main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:14px 20px calc(84px + env(safe-area-inset-bottom,0px));overscroll-behavior-y:contain;max-width:740px;width:100%;margin:0 auto}
 #body {min-width:0;max-width:100%}
 .tiptap.ProseMirror {font-family:var(--font,var(--ds-font-ui,'Instrument Sans','Vazirmatn',sans-serif))!important;font-size:var(--editor-size,16px)!important;line-height:1.8;min-height:42vh;max-width:100%}
+.tiptap.ProseMirror[contenteditable='true'] {padding-bottom:140px}
 .tiptap h2 {padding-inline-start:12px}
 .tiptap h2::before {inset-inline-start:0!important}
 .tiptap img {max-width:100%;height:auto;border-radius:var(--ds-r,12px)}
@@ -79,6 +81,8 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 #page-icon {border:0;background:var(--ds-sunk);color:var(--ds-accent);min-width:44px;height:44px;border-radius:var(--ds-r,10px);font-size:24px;display:grid;place-items:center;flex-shrink:0;padding:0}
 #page-icon[hidden] {display:none}
 #title {background:transparent;color:var(--ds-text);border:0;flex:1;min-width:0;font:700 30px/1.35 var(--ds-font-ui,-apple-system,BlinkMacSystemFont,sans-serif);outline:0;margin:0;letter-spacing:-0.02em;min-height:42px}
+#title[dir='rtl'] {direction:rtl;unicode-bidi:isolate}
+#title[dir='ltr'] {direction:ltr;unicode-bidi:isolate}
 #title:empty::before {content:attr(data-placeholder);color:var(--ds-text-3);pointer-events:none}
 #status {color:var(--ds-text-2);font-size:13px;margin:0 0 10px}
 .dock button {border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
@@ -179,3 +183,9 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 .math-act {border:1px solid var(--ds-line);background:var(--ds-sunk);color:var(--ds-text);border-radius:var(--ds-r-sm,8px);padding:6px 12px;font:600 12.5px/1.2 var(--ds-font-ui,sans-serif);cursor:pointer}
 .math-act.is-primary {background:var(--ds-accent);border-color:var(--ds-accent);color:#fff}
 #status:empty {display:none}
+@media print {
+  html,body {position:static!important;height:auto!important;width:auto!important;overflow:visible!important;display:block!important;background:#fff!important;color:#222923!important}
+  main {position:static!important;flex:none!important;overflow:visible!important;height:auto!important;max-width:none!important;padding:0!important;margin:0!important}
+  .dock,#pg-actions,#cover-edit,#add-icon,#add-cover,#status,.picker,.meta-sheet,.floating-menu,.slash-menu,.table-action-pill {display:none!important}
+  #title {display:block!important;font-size:22pt!important;line-height:1.3!important;margin:0 0 12pt!important;color:#222923!important}
+}

@@ -29,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Architecture rules and types
         run: pnpm check
+      - name: Build iOS engine
+        run: pnpm --filter @nevis/ios build:engine
       - name: Package tests
         run: pnpm test
       - name: Server tests (with the race detector)
