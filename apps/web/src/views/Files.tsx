@@ -3,6 +3,8 @@
 import { useMemo } from 'react'
 import { createPage } from '@nevis/core'
 import { Explorer, type FileOps } from '../shell/Explorer'
+import { MobileFilesScreen } from './MobileFilesScreen'
+import { useMobileLayout } from '../useMobileLayout'
 import { projectWorkspacePages } from '../shell/adapt'
 import { go } from '../router'
 import { t } from '../i18n'
@@ -11,6 +13,7 @@ import type { Workspace } from '../workspace'
 import { showToast } from '../toast'
 
 export function Files({ ws, initialFolder }: { ws: Workspace; initialFolder?: string }) {
+  const mobile = useMobileLayout()
   const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const stub = (id: string, parent: string | null): Page => ({ id, parentId: parent, title: '', favorite: false, sort: 0, content: null, updatedAt: Date.now(), deletedAt: null })
   const ops: FileOps = {
@@ -29,5 +32,13 @@ export function Files({ ws, initialFolder }: { ws: Workspace; initialFolder?: st
       return stub(nid, parent)
     },
   }
-  return <div data-testid="files" style={{ display: 'contents' }}><Explorer key={initialFolder ?? 'root'} initialFolder={initialFolder} pages={pages} ops={ops} onOpen={id => go({ name: 'page', id })} onChange={() => undefined} onToast={(msg, undo) => showToast(msg, undo)} /></div>
+  return (
+    <div data-testid="files" style={{ display: 'contents' }}>
+      {mobile ? (
+        <MobileFilesScreen key={initialFolder ?? 'root'} initialFolder={initialFolder} pages={pages} ops={ops} onOpen={id => go({ name: 'page', id })} onToast={(msg, undo) => showToast(msg, undo)} />
+      ) : (
+        <Explorer key={initialFolder ?? 'root'} initialFolder={initialFolder} pages={pages} ops={ops} onOpen={id => go({ name: 'page', id })} onChange={() => undefined} onToast={(msg, undo) => showToast(msg, undo)} />
+      )}
+    </div>
+  )
 }

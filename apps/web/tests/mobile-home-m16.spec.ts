@@ -122,4 +122,24 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   }))
   await page.goto(`/?ws=${deepTarget.ws}&page=${deepTarget.page}`)
   await expect(page.getByTestId('title')).toHaveValue('یادداشت آفلاین', { timeout: 15_000 })
+
+  // Verify iOS-parity Files, Tasks, Flashcards, and Trash screens at mobile viewport.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/files')
+  await expect(page.locator('.ios-files-screen')).toBeVisible()
+  await page.getByRole('tab', { name: /همه/ }).click()
+  await expect(page.locator('.fx-item')).toContainText('یادداشت آفلاین')
+
+  await page.goto('/#/tasks')
+  await expect(page.locator('.ios-tasks-screen')).toBeVisible()
+  await expect(page.locator('.ios-tk-chips')).toBeVisible()
+  await page.getByTestId('task-add').fill('تست تسک موبایل')
+  await page.getByTestId('task-add').press('Enter')
+  await expect(page.getByTestId('task-row')).toContainText('تست تسک موبایل')
+
+  await page.goto('/#/cards')
+  await expect(page.locator('.ios-fc-screen')).toBeVisible()
+
+  await page.goto('/#/trash')
+  await expect(page.locator('.ios-trash-screen')).toBeVisible()
 })

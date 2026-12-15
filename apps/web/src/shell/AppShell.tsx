@@ -3,7 +3,7 @@
 // only the data comes from the new layer (shell/adapt.ts). The regions live in Rail.tsx, ContextPanel.tsx and Topbar.tsx.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { updateSavedSearch } from '@nevis/core'
-import { Icon, IconButton, Menu, MobileSubHeader, type MenuItem } from '../ds'
+import { Icon, IconButton, Menu, MobileSheet, MobileSheetList, MobileSubHeader, type MenuItem, type MobileSheetItem } from '../ds'
 import { t } from '../i18n'
 import { go, href, type Route } from '../router'
 import { isDark, updateSettings, useSettings } from '../deviceSettings'
@@ -135,6 +135,15 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     return out
   }, [byId, currentId])
   const nav = useNavHistory(href(route), useCallback((h: string) => { location.hash = h }, []))
+  const mobileBack = useCallback(() => {
+    if (nav.canBack) nav.back()
+    else go({ name: 'home' })
+  }, [nav])
+  useEffect(() => {
+    const f = () => mobileBack()
+    window.addEventListener('nevis:mobile-back', f)
+    return () => window.removeEventListener('nevis:mobile-back', f)
+  }, [mobileBack])
   const open = (id: string) => { onOpen(id); setDrawer(false) }
   const pageActions = usePageActions(ws, pages, open, id => {
     go({ name: 'home' }); setSelected(id)
@@ -277,14 +286,82 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   }
 
   const dockTab = isDockTabRoute(route) ? route.name : null
+  const isCustomPage = !!current && (ws.isBoard(current.id) || !!current.database || ws.data.databases.has(current.id) || current.kind === 'folder')
+  const hasEditorHeader = onPage && !!current && !isCustomPage
   const isSubScreen = narrow && !dockTab && !onPage
+  const showMobileSubHeader = narrow && !dockTab && !hasEditorHeader
   const subTitle = (() => {
+    if (route.name === 'page' && current) return current.title || t('Untitled')
     const map: Record<string, string> = {
       tasks: 'Tasks', cards: 'Flashcards', graph: 'Graph', settings: 'Settings',
       trash: 'Trash', templates: 'Templates', databases: 'Databases', drawings: 'Drawings', row: 'Database',
     }
     return t(map[route.name] ?? 'Nevis')
   })()
+
+  // Convert MenuItem[] cleanly to iOS MobileSheetItem[] for phones & tablets.
+  const toSheetItems = (items: MenuItem[]): MobileSheetItem[] => {
+    const out: MobileSheetItem[] = []
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]!
+      if (!('onSelect' in it) || !it.onSelect) continue
+      const iconProps = it.icon && typeof it.icon === 'object' && 'props' in it.icon ? (it.icon as { props?: { name?: string } }).props : undefined
+      out.push({
+        id: it.testid ?? `item-${i}-${it.label}`,
+        label: it.raw ? it.label : t(it.label),
+        subtitle: it.hint,
+        icon: iconProps?.name ?? 'chevron-right',
+        danger: it.danger,
+        disabled: it.disabled,
+        onSelect: it.onSelect,
+      })
+    }
+    return out
+  }
+
+  // Horizontal touch swipe across the 3 primary dock tabs (Home <-> Pages <-> Files).
+  const dockSwipe = useRef<{ x: number; y: number; active: boolean } | null>(null)
+  const dockOrder: ('home' | 'all' | 'files')[] = ['home', 'all', 'files']
+  const onScrollerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!narrow || !dockTab || e.touches.length !== 1) return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('input, textarea, select, [contenteditable], .ProseMirror, .ios-swipe-row, .ios-prefs-tabs')) return
+    const touch = e.touches[0]!
+    dockSwipe.current = { x: touch.clientX, y: touch.clientY, active: true }
+  }
+  const onScrollerTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const s = dockSwipe.current
+    dockSwipe.current = null
+    if (!s?.active || !narrow || !dockTab || e.changedTouches.length !== 1) return
+    const touch = e.changedTouches[0]!
+    const dx = touch.clientX - s.x
+    const dy = touch.clientY - s.y
+    if (Math.abs(dx) < 68 || Math.abs(dx) < Math.abs(dy) * 1.4) return
+    const idx = dockOrder.indexOf(dockTab)
+    if (idx < 0) return
+    const rtl = document.documentElement.dir === 'rtl'
+    const step = rtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1)
+    const next = dockOrder[idx + step]
+    if (next) go({ name: next })
+  }
+
+  const pageMoreMenuItems: MenuItem[] = shareMenu ? [
+    ...(byId.has(shareMenu.id) ? [
+      { label: 'Outline & page details', icon: <Icon name="panel-right" size={16} />, onSelect: () => setDrawerOpen(true) },
+      ...(onHistory ? [{ label: 'Version history', icon: <Icon name="history" size={16} />, onSelect: () => onHistory() }] : []),
+      { label: reader ? 'Leave reader mode' : 'Reader mode', icon: <Icon name="book" size={16} />, onSelect: () => setReader(r => !r) },
+      { label: 'New subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(shareMenu.id) },
+      { label: byId.get(shareMenu.id)?.favorite ? 'Remove from favorites' : 'Add to favorites', icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(shareMenu.id, { favorite: !byId.get(shareMenu.id)?.favorite }) },
+      { kind: 'sep' as const },
+    ] : []),
+    ...pageActions.shareItems(shareMenu.id),
+    ...(byId.has(shareMenu.id) ? [
+      { kind: 'sep' as const },
+      ...pageActions.organizeItems(byId.get(shareMenu.id)!),
+      { kind: 'sep' as const },
+      { label: 'Delete', testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(shareMenu.id); if (shareMenu.id === currentId) mobileBack() } },
+    ] : []),
+  ] : []
 
   return (
     <div
@@ -345,9 +422,9 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
             {pageTools}
           </>}
         />
-        {isSubScreen && <MobileSubHeader title={subTitle} onBack={() => go({ name: 'home' })} />}
+        {showMobileSubHeader && <MobileSubHeader title={subTitle} onBack={mobileBack} />}
         {reader && onPage && <ReaderBar cfg={readerCfg} onCfg={c => { setReaderCfg(c); try { localStorage.setItem('nevis.reader.cfg', JSON.stringify(c)) } catch { /* private window */ } }} width={pageW} onWidth={savePageW} onExit={() => setReader(false)} />}
-        <div className="scroller"><PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
+        <div className="scroller" onTouchStart={onScrollerTouchStart} onTouchEnd={onScrollerTouchEnd}><PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
         {onPage && current && (
           <PagePanel
             open={drawerOpen && !reader} page={current} pages={pages} onClose={() => setDrawerOpen(false)} onOpen={open} onNewSub={() => onNewPage(current.id)}
@@ -356,8 +433,20 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
           />
         )}
       </main>
-      {rowMenu && <Menu anchor={rowMenu.rect} align="end" onClose={() => setRowMenu(null)} items={rowItems(rowMenu.id)} />}
-      {shareMenu && <Menu anchor={shareMenu.rect} align="end" onClose={() => setShareMenu(null)} items={[...pageActions.shareItems(shareMenu.id), ...(byId.has(shareMenu.id) ? [{ kind: 'sep' as const }, ...pageActions.organizeItems(byId.get(shareMenu.id)!)] : [])]} />}
+      {rowMenu && (narrow ? (
+        <MobileSheet open title={byId.get(rowMenu.id)?.title || t('Untitled')} onClose={() => setRowMenu(null)}>
+          <MobileSheetList items={toSheetItems(rowItems(rowMenu.id))} onAfterSelect={() => setRowMenu(null)} />
+        </MobileSheet>
+      ) : (
+        <Menu anchor={rowMenu.rect} align="end" onClose={() => setRowMenu(null)} items={rowItems(rowMenu.id)} />
+      ))}
+      {shareMenu && (narrow ? (
+        <MobileSheet open title={byId.get(shareMenu.id)?.title || t('Page actions')} onClose={() => setShareMenu(null)}>
+          <MobileSheetList items={toSheetItems(pageMoreMenuItems)} onAfterSelect={() => setShareMenu(null)} />
+        </MobileSheet>
+      ) : (
+        <Menu anchor={shareMenu.rect} align="end" onClose={() => setShareMenu(null)} items={[...pageActions.shareItems(shareMenu.id), ...(byId.has(shareMenu.id) ? [{ kind: 'sep' as const }, ...pageActions.organizeItems(byId.get(shareMenu.id)!)] : [])]} />
+      ))}
       {pageActions.dialogs}
       {searchOpen && <Palette ws={ws} commands={paletteCommands()} initialQuery={searchInit} onClose={() => { setSearchInit(''); onCloseSearch() }} onOpen={open} />}
     </div>

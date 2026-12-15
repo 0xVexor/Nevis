@@ -61,25 +61,30 @@ export function HomeRoute({
   ) : null
   return (
     <div data-testid="home">
-      {voiceBar}
       {mobile ? (
-        <MobileHomeStudy
-          pages={pages}
-          allCount={allProjected.filter(p => !p.deletedAt).length}
-          tasks={tasks}
-          dueCards={due}
-          totalCards={totalCards}
-          reviewTimes={reviewTimes}
-          workspaceName={workspaceName}
-          online={online}
-          showIcons={settings.showIcons}
-          onOpen={onOpen}
-          onNew={onNewPage}
-          onAll={() => go({ name: 'all' })}
-          onWorkspaces={onWorkspaces}
-        />
+        <>
+          {voiceBar && <div className="mhs-voice-wrap">{voiceBar}</div>}
+          <MobileHomeStudy
+            pages={pages}
+            allCount={allProjected.filter(p => !p.deletedAt).length}
+            tasks={tasks}
+            dueCards={due}
+            totalCards={totalCards}
+            reviewTimes={reviewTimes}
+            workspaceName={workspaceName}
+            online={online}
+            showIcons={settings.showIcons}
+            onOpen={onOpen}
+            onNew={onNewPage}
+            onAll={() => go({ name: 'all' })}
+            onDelete={id => void ws.trash(id)}
+            onWorkspaces={onWorkspaces}
+          />
+        </>
       ) : (
-        <HomeScreen
+        <>
+          {voiceBar}
+          <HomeScreen
           pages={pages}
           tasks={tasks}
           due={due}
@@ -102,6 +107,7 @@ export function HomeRoute({
           onQuickVoice={() => setVoiceOpen(v => !v)}
           note={<HomeNote ws={ws} onOpen={onOpen} autoFocus={focusFirstNote} />}
         />
+        </>
       )}
     </div>
   )

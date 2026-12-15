@@ -29,19 +29,29 @@ async function readManifest() {
   }
 }
 
+async function precacheBounded(cache, urls, concurrency = 4) {
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
+    while (cursor < urls.length) {
+      const url = urls[cursor++]
+      try {
+        const res = await fetch(new Request(url, { cache: 'default' }))
+        if (res.ok) await cache.put(url, res)
+      } catch {
+        // Keep installing even if an optional asset fails transiently.
+      }
+    }
+  })
+  await Promise.all(workers)
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const manifest = await readManifest()
     if (manifest) {
       const cache = await caches.open(CACHE_PREFIX + manifest.version)
       const unique = [...new Set(['/', '/index.html', ...manifest.urls])]
-      await Promise.allSettled(
-        unique.map(async (url) => {
-          const req = new Request(url, { cache: 'reload' })
-          const res = await fetch(req)
-          if (res.ok) await cache.put(url, res)
-        })
-      )
+      await precacheBounded(cache, unique, 4)
     }
     await self.skipWaiting()
   })())

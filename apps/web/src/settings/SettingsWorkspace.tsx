@@ -36,9 +36,10 @@ const allCategories: { id: Category; label: string; icon: string; description: s
   { id: 'about', label: 'About', icon: 'info', description: 'A calm home for your ideas.' },
 ]
 /** The admin tab shows only for a server admin (`showAdmin`). */
-const visibleCategories = (showAdmin: boolean) => allCategories.filter(c => (c.id !== 'sync' || (SYNC_ENABLED && isTauri)) && (c.id !== 'admin' || showAdmin))
+const visibleCategories = (showAdmin: boolean, mobile = false) =>
+  allCategories.filter(c => (c.id !== 'sync' || (SYNC_ENABLED && isTauri)) && (c.id !== 'admin' || showAdmin) && (!mobile || c.id !== 'shortcuts'))
 export function Appearance() {
-  const s = useSettings(), l = useLabels()
+  const s = useSettings(), l = useLabels(), mobile = useMobileLayout()
   return <>
     <SettingGroup title={l('Theme & color')}>
       {APPEARANCE_PRESETS_ENABLED && (<SettingRow label={l('Appearance preset')}><Choice label={l('Appearance preset')} value={s.appearancePreset} items={appearancePresets.map(({ id, label }) => ({ value: id, label: l(label) }))} onChange={appearancePreset => updateSettings({ appearancePreset })} /></SettingRow>)}
@@ -47,8 +48,8 @@ export function Appearance() {
     </SettingGroup>
     <SettingGroup title={l('Workspace')}>
       <SettingRow label={l('Corner radius')} hint={l('From crisp edges to softer shapes.')}><Range label={l('Corner radius')} value={s.radius} min={4} max={20} onChange={radius => updateSettings({ radius })} /></SettingRow>
-      <SidebarStylePicker />
-      <SettingRow label={l('Page list')}><Dropdown label={l('Page list')} value={s.pagesView} options={[{ value: 'tree', label: l('Tree') }, { value: 'compact', label: l('Compact') }]} onChange={pagesView => updateSettings({ pagesView })} /></SettingRow>
+      {!mobile && <SidebarStylePicker />}
+      {!mobile && <SettingRow label={l('Page list')}><Dropdown label={l('Page list')} value={s.pagesView} options={[{ value: 'tree', label: l('Tree') }, { value: 'compact', label: l('Compact') }]} onChange={pagesView => updateSettings({ pagesView })} /></SettingRow>}
     </SettingGroup>
     <SettingGroup title={l('Page details')}><Toggle label={l('Show cover image')} hint={l('Give each page a little personality.')} setting="showCovers" /><Toggle label={l('Show page icons')} hint={l('Recognize a page at a glance.')} setting="showIcons" /></SettingGroup>
   </>
@@ -88,7 +89,7 @@ export interface WorkspaceProps {
 }
 export function SettingsWorkspace({ embedded = false, panelHost, initialCategory = 'appearance', activeCategory, onCategoryChange, panels = {}, appearanceExtras, editorExtras, context, onReset, onLeave, showAdmin = false }: WorkspaceProps) {
   const mobile = useMobileLayout()
-  const categories = visibleCategories(showAdmin)
+  const categories = visibleCategories(showAdmin, mobile)
   const motionOf = useUIMotion(), [localCategory, setCategory] = useState<Category>(initialCategory), [reset, setReset] = useState(false)
   const current = categories.find(item => item.id === (activeCategory ?? localCategory)) ?? categories[0]!
   const category = current.id
@@ -130,7 +131,7 @@ export function SettingsWorkspace({ embedded = false, panelHost, initialCategory
         <div className="prefs-columns"><motion.div className="prefs-panel" key={category} initial={motionOf.reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={motionOf.transition}><header className="prefs-panel-title"><h2>{l(current.label)}</h2><p>{l(current.description)}</p></header>{panels[category] ?? (category === 'appearance' ? <><Appearance />{appearanceExtras}</> : category === 'editor' ? <><EditorSettings />{editorExtras}</> : category === 'language' ? <LanguageSettings /> : category === 'general' ? <GeneralSettings /> : null)}
           <footer className="prefs-panel-footer"><span>{l(embedded ? 'Changes save automatically.' : 'Preview settings stay separate from your app.')}</span>{['appearance','editor','language','general'].includes(category) && <Button size="sm" variant="ghost" onClick={() => onReset ? onReset() : setReset(!reset)}>{l(embedded ? 'Reset all' : 'Reset preview')}</Button>}</footer>
           {reset && <section className="prefs-reset" aria-label={l('Reset preview')}><p>{l('Reset these preview preferences? Your notes and other app windows are unaffected.')}</p><div><Button size="sm" onClick={() => setReset(false)}>{l('Cancel')}</Button><Button size="sm" variant="primary" onClick={() => { updateSettings({ ...DEFAULTS, lang: s.lang, dir: s.dir }); setReset(false) }}>{l('Reset preview')}</Button></div></section>}
-        </motion.div>{['appearance', 'editor', 'language', 'general'].includes(category) ? <LivePreview /> : context?.(category)}</div>
+        </motion.div>{!mobile && (['appearance', 'editor', 'language', 'general'].includes(category) ? <LivePreview /> : context?.(category))}</div>
       </div>
     </Main>
   </div>

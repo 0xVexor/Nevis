@@ -63,9 +63,20 @@ function nevisPwaPrecache() {
     closeBundle() {
       const distDir = join(import.meta.dirname, 'dist')
       if (!existsSync(distDir)) return
+      const indexHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
+      const entryRefs = new Set<string>()
+      for (const match of indexHtml.matchAll(/["']\/(assets\/[^"']+)["']/g)) {
+        if (match[1]) entryRefs.add(match[1])
+      }
+      const routeChunkPrefix = /^(?:assets\/(?:DatabaseView|DatabaseToolbar|DatabaseRowPeek|Flashcards|History|Settings|Graph|GraphView|Templates|RowPage|BoardPage|Databases|DrawingModal|PublicShareView|MobileBlockBar|vazirmatn)-)/
       const files = walk(distDir)
         .map(f => relative(distDir, f).replace(/\\/g, '/'))
-        .filter(f => f !== 'sw.js' && f !== 'sw-precache.json' && !skipHtml.has(f))
+        .filter(f => {
+          if (f === 'sw.js' || f === 'sw-precache.json' || skipHtml.has(f)) return false
+          if (f.startsWith('excalidraw-assets/')) return false
+          if (f.startsWith('assets/')) return entryRefs.has(f) || routeChunkPrefix.test(f)
+          return true
+        })
         .sort()
       const hash = createHash('sha256')
       for (const f of files) {

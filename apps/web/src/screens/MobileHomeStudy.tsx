@@ -1,24 +1,14 @@
+import { useContext } from 'react'
 import { getSettings } from '../deviceSettings'
-import { Icon } from '../ds'
+import { Icon, SwipeDeleteRow } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
 import { ago } from '../shell/ago'
 import { BrandMark } from '../shell/BrandMark'
-import type { DocNode } from '../shell/docNode'
+import { pageExcerpt } from '../shell/docNode'
 import type { Page, Task } from '../shell/model'
+import { PageContextMenu } from '../shell/pageContextMenu'
 import { PageIcon } from '../shell/PageIcon'
-
-function summary(content: unknown): string {
-  let text = ''
-  const visit = (node: DocNode) => {
-    if (text.length > 160) return
-    if (typeof node.text === 'string') text += node.text
-    node.content?.forEach(visit)
-    if (['paragraph', 'heading', 'listItem'].includes(node.type ?? '')) text += ' '
-  }
-  if (content && typeof content === 'object') visit(content as DocNode)
-  return text.replace(/\s+/g, ' ').trim().slice(0, 160)
-}
 
 function greetingLabel(now = new Date()): string {
   const hour = now.getHours()
@@ -60,6 +50,7 @@ export function MobileHomeStudy({
   onOpen,
   onNew,
   onAll,
+  onDelete,
   onWorkspaces,
 }: {
   pages: Page[]
@@ -74,8 +65,10 @@ export function MobileHomeStudy({
   onOpen: (id: string) => void
   onNew: () => void
   onAll: () => void
+  onDelete?: (id: string) => void
   onWorkspaces?: () => void
 }) {
+  const pageMenu = useContext(PageContextMenu)
   const documents = pages
     .filter(p => !p.deletedAt && p.kind !== 'folder' && !p.database)
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -135,7 +128,7 @@ export function MobileHomeStudy({
               <strong dir={latest.titleDir ?? 'auto'}>{latest.title || t('Untitled')}</strong>
             </span>
             <span className="mhs-excerpt" dir={latest.excerptDir ?? 'auto'}>
-              {summary(latest.content) || t('Your calm desk for notes, ideas, and structured thinking.')}
+              {pageExcerpt(latest.content) || t('Your calm desk for notes, ideas, and structured thinking.')}
             </span>
             <span className="mhs-card-foot">
               {recentWeekCount > 0 ? (
@@ -248,19 +241,37 @@ export function MobileHomeStudy({
           </header>
           <div className="mhs-recent-card">
             {recents.map(page => {
-              const excerpt = summary(page.content)
+              const excerpt = pageExcerpt(page.content)
               return (
-                <button type="button" className="mhs-row" key={page.id} onClick={() => onOpen(page.id)}>
-                  <span className="mhs-row-ic">
-                    <PageIcon page={showIcons ? page : { id: page.id, kind: page.kind }} />
-                  </span>
-                  <span className="mhs-row-main">
-                    <strong dir={page.titleDir ?? 'auto'}>{page.title || t('Untitled')}</strong>
-                    {excerpt && <small dir={page.excerptDir ?? 'auto'}>{excerpt}</small>}
-                  </span>
-                  <time className="mhs-row-time">{ago(page.updatedAt)}</time>
-                  <Icon name="chevron-right" size={13} className="ds-flip mhs-row-chev" />
-                </button>
+                <SwipeDeleteRow
+                  key={page.id}
+                  onDelete={onDelete ? () => onDelete(page.id) : undefined}
+                  onLongPress={pageMenu ? () => pageMenu(page.id, new DOMRect(0, 0, 0, 0)) : undefined}
+                  className="mhs-row-swipe"
+                >
+                  <div className="mhs-row">
+                    <button type="button" className="mhs-row-btn" onClick={() => onOpen(page.id)}>
+                      <span className="mhs-row-ic">
+                        <PageIcon page={showIcons ? page : { id: page.id, kind: page.kind }} />
+                      </span>
+                      <span className="mhs-row-main">
+                        <strong dir={page.titleDir ?? 'auto'}>{page.title || t('Untitled')}</strong>
+                        <small dir={page.excerptDir ?? 'auto'}>{excerpt || ago(page.updatedAt)}</small>
+                      </span>
+                      {excerpt && <time className="mhs-row-time">{ago(page.updatedAt)}</time>}
+                    </button>
+                    {pageMenu && (
+                      <button
+                        type="button"
+                        className="ios-page-row-more"
+                        aria-label={t('Page actions')}
+                        onClick={(e) => pageMenu(page.id, e.currentTarget.getBoundingClientRect())}
+                      >
+                        <Icon name="more-horizontal" size={16} />
+                      </button>
+                    )}
+                  </div>
+                </SwipeDeleteRow>
               )
             })}
           </div>

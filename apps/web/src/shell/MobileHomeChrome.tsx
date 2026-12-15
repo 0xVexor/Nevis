@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon, MobileSheet, MobileSheetList, type MobileSheetItem } from '../ds'
 import { t } from '../i18n'
 import { go, type Route } from '../router'
@@ -35,12 +35,50 @@ export function MobileHomeChrome({
 }) {
   const [wsSheet, setWsSheet] = useState(false)
   const [newSheet, setNewSheet] = useState(false)
+  const [dockDragX, setDockDragX] = useState<number | null>(null)
+  const [dockHovered, setDockHovered] = useState<number | null>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const links: { id: 'home' | 'all' | 'files'; label: string; icon: string; run: () => void }[] = [
     { id: 'home', label: 'Home', icon: 'home', run: () => go({ name: 'home' }) },
     { id: 'all', label: 'Pages', icon: 'file', run: () => go({ name: 'all' }) },
     { id: 'files', label: 'Files', icon: 'folder', run: () => go({ name: 'files' }) },
   ]
+
+  const dockTitles = [t('Home'), t('Pages'), t('Files'), t('New')]
+  const dockScale = (idx: number, active: boolean) => {
+    const el = itemRefs.current[idx]
+    const dock = dockRef.current
+    if (dockDragX !== null && el && dock) {
+      const box = el.getBoundingClientRect()
+      const dbox = dock.getBoundingClientRect()
+      const mid = box.left - dbox.left + box.width / 2
+      const norm = Math.max(0, 1 - Math.abs(dockDragX - mid) / 88)
+      const curve = norm * norm
+      return { scale: 1 + 0.3 * curve, lift: -9 * curve }
+    }
+    return { scale: active ? 1.03 : 1, lift: 0 }
+  }
+  const updateDockScrub = (clientX: number) => {
+    const dock = dockRef.current
+    if (!dock) return
+    const dbox = dock.getBoundingClientRect()
+    const x = clientX - dbox.left
+    setDockDragX(x)
+    let best = 0
+    let bestDist = Infinity
+    for (let i = 0; i < 4; i++) {
+      const el = itemRefs.current[i]
+      if (!el) continue
+      const box = el.getBoundingClientRect()
+      const mid = box.left - dbox.left + box.width / 2
+      const dist = Math.abs(x - mid)
+      if (dist < bestDist) { bestDist = dist; best = i }
+    }
+    setDockHovered(best)
+    if (best < 3 && links[best] && links[best]!.id !== activeTab) links[best]!.run()
+  }
 
   const wsItems: MobileSheetItem[] = [
     ...(onSyncNow ? [{
@@ -162,21 +200,54 @@ export function MobileHomeChrome({
       </header>
 
       <nav className="mhs-navigation" aria-label={t('Workspace navigation')}>
-        <div className="mhs-dock">
-          {links.map(link => (
-            <button
-              key={link.id}
-              type="button"
-              data-testid={`nav-${link.id}`}
-              onClick={link.run}
-              aria-current={activeTab === link.id ? 'page' : undefined}
+        <div
+          ref={dockRef}
+          className="mhs-dock"
+          onTouchStart={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
+          onTouchMove={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
+          onTouchEnd={() => {
+            const released = dockHovered
+            setDockDragX(null)
+            setDockHovered(null)
+            if (released === 3) setNewSheet(true)
+          }}
+          onTouchCancel={() => { setDockDragX(null); setDockHovered(null) }}
+        >
+          {dockHovered !== null && dockRef.current && itemRefs.current[dockHovered] && (
+            <div
+              className="mhs-dock-tip"
+              style={{
+                left: `${itemRefs.current[dockHovered]!.offsetLeft + itemRefs.current[dockHovered]!.offsetWidth / 2}px`,
+              }}
             >
-              <span><Icon name={link.icon} size={18} /></span>
-              <small>{t(link.label)}</small>
-            </button>
-          ))}
+              {dockTitles[dockHovered]}
+            </div>
+          )}
+          {links.map((link, idx) => {
+            const active = activeTab === link.id
+            const st = dockScale(idx, active)
+            return (
+              <button
+                key={link.id}
+                ref={(el) => { itemRefs.current[idx] = el }}
+                type="button"
+                data-testid={`nav-${link.id}`}
+                onClick={link.run}
+                aria-current={active ? 'page' : undefined}
+              >
+                <span style={st.scale !== 1 || st.lift !== 0 ? { transform: `translateY(${st.lift}px) scale(${st.scale})` } : undefined}>
+                  <Icon name={link.icon} size={18} />
+                </span>
+                <small>
+                  {active && <i className="mhs-dock-dot" aria-hidden="true" />}
+                  {t(link.label)}
+                </small>
+              </button>
+            )
+          })}
           <span className="mhs-dock-sep" aria-hidden="true" />
           <button
+            ref={(el) => { itemRefs.current[3] = el }}
             type="button"
             className="mhs-primary"
             aria-label={t('New')}
@@ -184,7 +255,9 @@ export function MobileHomeChrome({
             aria-expanded={newSheet}
             onClick={() => setNewSheet(true)}
           >
-            <span><Icon name="plus" size={18} /></span>
+            <span style={dockScale(3, false).scale !== 1 ? { transform: `translateY(${dockScale(3, false).lift}px) scale(${dockScale(3, false).scale})` } : undefined}>
+              <Icon name="plus" size={18} />
+            </span>
             <small>{t('New')}</small>
           </button>
         </div>

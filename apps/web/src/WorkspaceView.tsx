@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { isDue } from '@nevis/core'
-import { Toast } from './ds'
+import { MobileConfirmSheet, Toast } from './ds'
 import { EditorPane } from './EditorPane'
+import { useMobileLayout } from './useMobileLayout'
 import { AppShell } from './shell/AppShell'
 import { HomeRoute } from './screens/HomeRoute'
 import { Trash } from './screens/Trash'
@@ -30,20 +31,26 @@ const Drawings = lazy(() => import('./views/Databases').then(m => ({ default: m.
 
 /** The app: a header with the sync status, a sidebar (navigation, new, tree, trash) and the screen of the current route. */
 export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: { ws: Workspace; onSignOut?: () => void; onWorkspaces?: () => void; onWorkspaceDeleted?: () => void; workspaceName?: string }) {
+  const mobile = useMobileLayout()
+  const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
   useEffect(() => {
-    // Warm lazy route chunks immediately after initial mount so offline transitions never miss uncached modules.
-    void Promise.all([
-      import('./DatabaseView'),
-      import('./DatabaseRowPeek'),
-      import('./screens/Flashcards'),
-      import('./screens/History'),
-      import('./views/Settings'),
-      import('./views/Graph'),
-      import('./views/Templates'),
-      import('./RowPage'),
-      import('./BoardPage'),
-      import('./views/Databases'),
-    ])
+    // Delay prewarming lazy chunks until after initial workspace & open document traffic settles.
+    const timer = window.setTimeout(() => {
+      if (!navigator.onLine) return
+      void Promise.allSettled([
+        import('./DatabaseView').catch(() => undefined),
+        import('./DatabaseRowPeek').catch(() => undefined),
+        import('./screens/Flashcards').catch(() => undefined),
+        import('./screens/History').catch(() => undefined),
+        import('./views/Settings').catch(() => undefined),
+        import('./views/Graph').catch(() => undefined),
+        import('./views/Templates').catch(() => undefined),
+        import('./RowPage').catch(() => undefined),
+        import('./BoardPage').catch(() => undefined),
+        import('./views/Databases').catch(() => undefined),
+      ])
+    }, 2500)
+    return () => window.clearTimeout(timer)
   }, [])
   useReminders(ws)
   const route = useRoute()
@@ -116,28 +123,42 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
     return () => { off(); clearInterval(timer); document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', pagehide); removeEventListener('keydown', keys); removeEventListener('keydown', undo) }
   }, [ws]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const routeLoading = (
+    <div className="ios-route-loading" role="status" aria-live="polite">
+      <span className="ios-spinner" aria-hidden="true" />
+      <span>{t('Opening…')}</span>
+    </div>
+  )
   const page = selected ? ws.tree.byId.get(selected)?.page : undefined
   const screen = (() => {
     if (route.name === 'page') {
       if (!page) return <p className="small screen">{ws.data.pages.find(p => p.id === selected)?.trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
       if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={routeLoading}>
           {ws.isBoard(page.id) ? <BoardPage key={page.id} ws={ws} id={page.id} title={page.title} /> : page.type === 'database' ? <DatabaseView key={page.id} ws={ws} id={page.id} onPeek={row => setPeek({ db: page.id, row })} /> : <EditorPane key={`${page.id}:${ws.reopenCount(page.id)}`} ws={ws} id={page.id} title={page.title} />}
         </Suspense>
       )
     }
-    if (route.name === 'all') return <div data-testid="all-pages"><PagesTable pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)} onOpen={select} onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })} onClose={() => undefined} /></div>
-    if (route.name === 'templates') return <Suspense fallback={null}><Templates ws={ws} /></Suspense>
-    if (route.name === 'settings') return <Suspense fallback={null}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
-    if (route.name === 'row') return <Suspense fallback={null}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
-    if (route.name === 'databases') return <Suspense fallback={null}><Databases ws={ws} onNew={createDb} /></Suspense>
-    if (route.name === 'drawings') return <Suspense fallback={null}><Drawings ws={ws} /></Suspense>
+    if (route.name === 'all') return <div data-testid="all-pages"><PagesTable pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)} onOpen={select} onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })} onClose={() => undefined} onDelete={id => void ws.trash(id)} /></div>
+    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates ws={ws} /></Suspense>
+    if (route.name === 'settings') return <Suspense fallback={routeLoading}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
+    if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
+    if (route.name === 'databases') return <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDb} /></Suspense>
+    if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
     if (route.name === 'files') return <Files ws={ws} />
-    if (route.name === 'graph') return <Suspense fallback={null}><Graph ws={ws} currentId={lastPage.current || undefined} /></Suspense>
-    if (route.name === 'cards') return <Suspense fallback={null}><Flashcards ws={ws} /></Suspense>
+    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph ws={ws} currentId={lastPage.current || undefined} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <Tasks ws={ws} />
-    if (route.name === 'trash') return <div data-testid="trash"><Trash items={projectWorkspacePages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={page => { if (confirm(t('Delete “{title}” permanently? This cannot be undone on any device.', { title: page.title || t('Untitled') }))) void ws.purge(page.id) }} onEmpty={() => { if (confirm(t('Delete everything in the trash permanently? This cannot be undone.'))) void ws.emptyTrash() }} /></div>
+    if (route.name === 'trash') return <div data-testid="trash"><Trash items={projectWorkspacePages(ws).filter(p => p.deletedAt)} onRestore={id => void ws.restore(id)} onPurge={item => {
+      const msg = t('Delete “{title}” permanently? This cannot be undone on any device.', { title: item.title || t('Untitled') })
+      if (mobile) setConfirmState({ title: t('Delete permanently'), message: msg, label: t('Delete'), onConfirm: () => void ws.purge(item.id) })
+      else if (confirm(msg)) void ws.purge(item.id)
+    }} onEmpty={() => {
+      const msg = t('Delete everything in the trash permanently? This cannot be undone.')
+      if (mobile) setConfirmState({ title: t('Empty trash'), message: msg, label: t('Delete'), onConfirm: () => void ws.emptyTrash() })
+      else if (confirm(msg)) void ws.emptyTrash()
+    }} /></div>
     return <HomeRoute ws={ws} workspaceName={workspaceName} online={status?.online ?? navigator.onLine} onOpen={select} onNewPage={() => void create('')} onTemplate={templateId => {
       if (templateId === 'todo') {
         void ws.newTodoList(t('To-do')).then(select).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
@@ -162,7 +183,17 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
       </AppShell>
       {activePeek && <Suspense fallback={null}><DatabaseRowPeek key={activePeek.row} ws={ws} dbId={activePeek.db} rowId={activePeek.row}
         onClose={() => setPeek(null)} onFullPage={() => { setPeek(null); go({ name: 'row', db: activePeek.db, id: activePeek.row }) }} /></Suspense>}
-      {history && route.name === 'page' && <Suspense fallback={null}><History ws={ws} id={route.id} title={ws.tree.byId.get(route.id)?.page.title ?? ''} onClose={() => setHistory(false)} /></Suspense>}
+      {history && route.name === 'page' && <Suspense fallback={routeLoading}><History ws={ws} id={route.id} title={ws.tree.byId.get(route.id)?.page.title ?? ''} onClose={() => setHistory(false)} /></Suspense>}
+      {confirmState && (
+        <MobileConfirmSheet
+          open
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.label}
+          onConfirm={confirmState.onConfirm}
+          onClose={() => setConfirmState(null)}
+        />
+      )}
       {ws.notice && <Toast msg={ws.notice} onClose={() => ws.notify('')} />}
       {toast && <Toast msg={toast.msg} action={toast.undo ? t('Undo') : undefined} actionHint="Ctrl+Z" onAction={toast.undo} onClose={() => setToast(null)} />}
     </>

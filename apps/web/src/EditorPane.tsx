@@ -19,7 +19,7 @@ import type { Editor } from '@tiptap/core'
 import { usePageFind } from './editor/usePageFind'
 import { IconButton } from './ds'
 import { Backlinks } from './views/Backlinks'
-import { Button, ChipButton, Icon, PageIconPicker, Popover, PropertyList, PropertyRow, Tag, dirOf } from './ds'
+import { Button, ChipButton, Icon, MobileSheet, PageIconPicker, Popover, PropertyList, PropertyRow, Tag, dirOf } from './ds'
 import { ago } from './shell/ago'
 import { toneOf } from './shell/PageIcon'
 import { isGlyph, parseIcon } from './ds/iconSet'
@@ -40,34 +40,40 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const [mobileEditing, setMobileEditing] = useState(false)
   useEffect(() => { setMobileEditing(false) }, [id])
   const host = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState<'loading' | 'ready' | 'needs-update'>('loading')
+  const [state, setState] = useState<'loading' | 'ready' | 'needs-update' | 'error'>('loading')
+  const [retry, setRetry] = useState(0)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [name, setName] = useState(title)
   const [titleFocused, setTitleFocused] = useState(false)
   const titleInput = useRef<HTMLTextAreaElement | null>(null)
   const titleWord = useRef<{ ctrl: 'L' | 'R' | null; shift: 'L' | 'R' | null; armed: boolean }>({ ctrl: null, shift: null, armed: false })
+  usePageLockState()
+  const locked = isPageCurrentlyLocked(ws, id)
   useEffect(() => {
     // Preserve typing in progress; a rename from the tree or another device updates an unfocused title.
     if (document.activeElement !== titleInput.current) setName(title)
   }, [id, title])
 
   useEffect(() => {
+    if (locked || !host.current) return
     let ed: Editor | null = null
     let handle: DocHandle | null = null
     let dead = false
     setState('loading'); setEditor(null)
     void ws.openDoc(id).then(h => {
-      if (dead) { void ws.closeDoc(id); return }
+      if (dead || !host.current) { void ws.closeDoc(id); return }
       handle = h
       if (h.needsUpdate) { setState('needs-update'); return } // ADR-0003 §6: a newer schema is not edited by an older client
-      ed = createWorkspaceEditor(ws, h.ydoc, host.current!, true, () => setVoiceOpen(true))
+      ed = createWorkspaceEditor(ws, h.ydoc, host.current, true, () => setVoiceOpen(true))
       const tpl = ws.takeTemplate(id)
       if (tpl && ed.isEmpty) ed.commands.setContent(tpl as never)
       ;(window as unknown as { __editor?: Editor }).__editor = ed
       setEditor(ed); setState('ready')
+    }).catch(() => {
+      if (!dead) setState('error')
     })
     return () => { dead = true; if (ed) { closeCommandPalette(ed); ed.destroy() }; if (handle) void ws.closeDoc(id) }
-  }, [ws, id])
+  }, [ws, id, locked, retry])
 
   const meta = projectWorkspacePages(ws).find(p => p.id === id)
   const [picker, setPicker] = useState<DOMRect | null>(null)
@@ -80,8 +86,8 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const [bioReady, setBioReady] = useState(false)
   const [bioEnrolled, setBioEnrolled] = useState(() => hasBiometricEnrolled())
   useEffect(() => { void isBiometricSupported().then(setBioReady) }, [])
-  usePageLockState()
-  const locked = isPageCurrentlyLocked(ws, id)
+  const [edgeSwipeX, setEdgeSwipeX] = useState(0)
+  const edgeGesture = useRef<{ x: number; y: number; side: 'left' | 'right'; t0: number; active: boolean } | null>(null)
   const tagInput = useRef<HTMLInputElement>(null)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
   const setTitleDir = (dir: 'auto' | 'rtl' | 'ltr') => void ws.setMeta(id, { titleDir: dir === 'auto' ? '' : dir })
@@ -113,7 +119,32 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       <button key={h.pos} type="button" className="pp-outline-item" style={{ ['--lv' as string]: h.level - 1 } as React.CSSProperties} onClick={() => { editor?.chain().focus().setTextSelection(h.pos + 1).scrollIntoView().run() }}><span dir="auto">{h.text}</span></button>
     ))}</nav>}
   </>, slot), [slot, heads, editor])
-  if (state === 'needs-update') return <div className="page-cols"><div className="page"><p role="alert" className="pg-note" data-testid="needs-update">{t('This page was made with a newer version of the app; an update is needed.')}</p></div></div>
+  const goBack = () => {
+    void ws.flushAll()
+    window.dispatchEvent(new Event('nevis:mobile-back'))
+  }
+  if (state === 'needs-update') return <div className="page-cols" data-mobile-page={mobile ? '' : undefined}>{mobile && <header className="mobile-page-header"><button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={goBack}><Icon name="chevron-left" className="ds-flip" size={18} /></button></header>}<div className="page"><p role="alert" className="pg-note" data-testid="needs-update">{t('This page was made with a newer version of the app; an update is needed.')}</p></div></div>
+  if (state === 'error') {
+    return (
+      <div className="page-cols" data-mobile-page={mobile ? '' : undefined}>
+        {mobile && (
+          <header className="mobile-page-header">
+            <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={goBack}>
+              <Icon name="chevron-left" className="ds-flip" size={18} />
+            </button>
+          </header>
+        )}
+        <div className="page">
+          <div className="ios-empty-card" role="alert">
+            <span className="ios-empty-ic"><Icon name="cloud-off" size={24} /></span>
+            <b>{t('Could not load page')}</b>
+            <p>{t('Could not complete the action. Please try again.')}</p>
+            <Button variant="primary" size="sm" onClick={() => setRetry(r => r + 1)}>{t('Try again')}</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
   if (locked) {
     const unlock = async (e: React.FormEvent) => {
       e.preventDefault()
@@ -137,7 +168,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       <div className="page-cols" data-mobile-page={mobile ? '' : undefined}>
         {mobile && (
           <header className="mobile-page-header">
-            <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={() => go({ name: 'home' })}>
+            <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={goBack}>
               <Icon name="chevron-left" className="ds-flip" size={18} />
             </button>
           </header>
@@ -162,11 +193,81 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       </div>
     )
   }
+  const handleReadClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!mobile || mobileEditing || reader || diverged || !editor || !host.current) return
+    const target = event.target as HTMLElement | null
+    const taskLi = target?.closest<HTMLElement>('li[data-type="taskItem"]')
+    const check = target?.closest('input[type="checkbox"], li[data-type="taskItem"] > label')
+    if (taskLi && check) {
+      event.preventDefault()
+      const all = [...host.current.querySelectorAll('li[data-type="taskItem"]')]
+      const targetIdx = all.indexOf(taskLi)
+      if (targetIdx < 0) return
+      let seen = 0
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'taskItem') {
+          if (seen === targetIdx) {
+            editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
+            return false
+          }
+          seen++
+        }
+        return true
+      })
+    }
+  }
+  const handleReadDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!mobile || mobileEditing || reader || diverged || !editor) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('a, button, input, label, select')) return
+    const coords = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })
+    editor.setEditable(true)
+    setMobileEditing(true)
+    requestAnimationFrame(() => {
+      if (coords) editor.chain().focus().setTextSelection(coords.pos).run()
+      else editor.commands.focus()
+    })
+  }
   return (
-    <div className={'page-cols' + (meta?.cover ? ' has-cover' : '')} data-mobile-page={mobile ? '' : undefined} data-mobile-editing={mobile && mobileEditing ? '' : undefined}>
+    <div
+      className={'page-cols' + (meta?.cover ? ' has-cover' : '')}
+      data-mobile-page={mobile ? '' : undefined}
+      data-mobile-editing={mobile && mobileEditing ? '' : undefined}
+      style={edgeSwipeX ? { transform: `translate3d(${edgeSwipeX}px, 0, 0)`, transition: 'none' } : undefined}
+      onTouchStart={(e) => {
+        if (!mobile || e.touches.length !== 1) return
+        const x = e.touches[0]!.clientX
+        if (x > 26 && x < window.innerWidth - 26) return
+        edgeGesture.current = { x, y: e.touches[0]!.clientY, side: x <= 26 ? 'left' : 'right', t0: Date.now(), active: false }
+      }}
+      onTouchMove={(e) => {
+        const g = edgeGesture.current
+        if (!g || e.touches.length !== 1) return
+        const dx = e.touches[0]!.clientX - g.x
+        const dy = e.touches[0]!.clientY - g.y
+        if (!g.active) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+          if (Math.abs(dx) < Math.abs(dy) * 1.2) { edgeGesture.current = null; return }
+          g.active = true
+        }
+        const raw = g.side === 'left' ? Math.max(0, dx) : Math.min(0, dx)
+        setEdgeSwipeX(raw)
+      }}
+      onTouchEnd={() => {
+        const g = edgeGesture.current
+        edgeGesture.current = null
+        if (!g?.active) { setEdgeSwipeX(0); return }
+        const dist = Math.abs(edgeSwipeX)
+        const dt = Math.max(1, Date.now() - g.t0)
+        const velocity = (dist / dt) * 1000
+        setEdgeSwipeX(0)
+        if (dist > window.innerWidth * 0.25 || (dist > 36 && velocity > 420)) goBack()
+      }}
+      onTouchCancel={() => { edgeGesture.current = null; setEdgeSwipeX(0) }}
+    >
       {mobile && (
         <header className="mobile-page-header">
-          <button type="button" className="ios-ds-icon-btn" aria-label={t('Home')} onClick={() => go({ name: 'home' })}>
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Home')} onClick={goBack}>
             <Icon name="chevron-left" className="ds-flip" size={18} />
           </button>
           <div className="mobile-page-center">
@@ -190,6 +291,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
                   titleInput.current?.blur()
                   editor.commands.blur()
                   setMobileEditing(false)
+                  void ws.flushAll()
                 } else {
                   editor.setEditable(true)
                   setMobileEditing(true)
@@ -197,7 +299,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
                 }
               }}
             >
-              {mobileEditing ? t('Done') : <><Icon name="pencil" size={14} /><span>{t('Edit')}</span></>}
+              {mobileEditing ? <><Icon name="check" size={13} /><span>{t('Done')}</span></> : <><Icon name="pencil" size={13} /><span>{t('Edit')}</span></>}
             </button>
           </div>
         </header>
@@ -212,8 +314,20 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
               {!meta?.cover && <Button size="sm" variant="ghost" data-testid="add-cover" icon={<Icon name="image" size={14} />} onClick={e => setCoverMenu(e.currentTarget.getBoundingClientRect())}>{t('Add cover')}</Button>}
             </div>
           )}
-          {picker && <Popover anchor={picker} onClose={() => setPicker(null)}><PageIconPicker current={meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} /></Popover>}
-          {coverMenu && <Popover anchor={coverMenu} onClose={() => setCoverMenu(null)}><CoverPicker page={meta!} onPick={setCover} onClose={() => setCoverMenu(null)} /></Popover>}
+          {picker && (mobile ? (
+            <MobileSheet open title={t('Choose icon')} onClose={() => setPicker(null)}>
+              <PageIconPicker current={meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} />
+            </MobileSheet>
+          ) : (
+            <Popover anchor={picker} onClose={() => setPicker(null)}><PageIconPicker current={meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} /></Popover>
+          ))}
+          {coverMenu && (mobile ? (
+            <MobileSheet open title={t('Cover')} onClose={() => setCoverMenu(null)}>
+              <CoverPicker page={meta!} onPick={setCover} onClose={() => setCoverMenu(null)} />
+            </MobileSheet>
+          ) : (
+            <Popover anchor={coverMenu} onClose={() => setCoverMenu(null)}><CoverPicker page={meta!} onPick={setCover} onClose={() => setCoverMenu(null)} /></Popover>
+          ))}
           <div className="pg-title-row" dir={meta?.titleDir ?? dirOf(name)}>
             {meta?.icon && <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}><span className="pg-icon-glyph" style={isGlyph(meta.icon) ? { color: parseIcon(meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(meta.icon, 40)}</span></button>}
             <h1 className="pg-print-title" dir={meta?.titleDir ?? (name.trim() ? 'auto' : undefined)}>{name.trim() || t('Untitled')}</h1>
@@ -296,7 +410,13 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
         {editor && !reader && !diverged && voiceOpen && <VoiceRecorder editor={editor} onDone={() => setVoiceOpen(false)} onError={msg => ws.notify(msg)} />}
         {editor && !mobile && !reader && !diverged && <LayoutControls editor={editor} />}
         {editor && <EditorMenus editor={editor} ws={ws} id={id} />}
-        <div className="ec editor" data-testid="editor" ref={host} />
+        {state === 'loading' && (
+          <div className="ios-route-loading" role="status" aria-live="polite">
+            <span className="ios-spinner" aria-hidden="true" />
+            <span>{t('Opening…')}</span>
+          </div>
+        )}
+        <div className="ec editor" data-testid="editor" ref={host} onClick={handleReadClick} onDoubleClick={handleReadDoubleClick} />
         {editor && !reader && !diverged && <><TableBubble editor={editor} /><ImageBubble editor={editor} /></>}
         <Backlinks ws={ws} id={id} />
       </div>
