@@ -165,3 +165,9 @@ ul { list-style: none; padding: 0; } .plain li { padding: 1px 0; }
 .dbtable th[data-prop][data-frozen] { position: sticky; }
 .dbtable-resize { position: absolute; inset-inline-end: -4px; inset-block: 0; inline-size: 8px; z-index: 3; cursor: col-resize; touch-action: none; }
 .dbtable-resize:hover, .dbtable-resize:focus-visible { background: var(--ds-accent); outline: none; }
+
+/* "A new version is ready" (UpdatePrompt.tsx). On phones and tablets the floating dock sits at the bottom, so the prompt goes to the
+   top, below the status bar of an installed app. */
+@media (max-width: 1024px) {
+  .pwa-update { inset-block-end: auto; inset-block-start: calc(var(--ds-s4) + env(safe-area-inset-top, 0px)); }
+}

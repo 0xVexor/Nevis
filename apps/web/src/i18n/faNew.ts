@@ -340,4 +340,6 @@ export const FA_NEW: Record<string, string> = {
   "Tasks you can check off": "کارهای قابل تیک زدن",
   "Highlighted quote block": "بلوک نقل‌قول",
   "Monospace code snippet": "کد برنامه‌نویسی",
+  "A new version of Nevis is ready.": "نسخهٔ تازهٔ نِویس آماده است.",
+  "Update": "به‌روزرسانی",
 }
