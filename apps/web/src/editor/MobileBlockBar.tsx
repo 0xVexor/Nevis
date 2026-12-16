@@ -9,15 +9,50 @@ import type { TitleDirectionTarget } from '../shell/Toolbar'
 type Kind = 'Text' | 'Heading 1' | 'Heading 2' | 'Heading 3' | 'Bulleted list' | 'Numbered list' | 'Checklist' | 'Quote' | 'Code block'
 const kinds: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Checklist', 'Quote', 'Code block']
 const BADGES: Record<Kind, string> = {
-  Text: 'Aa',
+  Text: 'T',
   'Heading 1': 'H1',
   'Heading 2': 'H2',
   'Heading 3': 'H3',
   'Bulleted list': '•',
   'Numbered list': '1.',
   Checklist: '☑',
-  Quote: '“',
+  Quote: '❝',
   'Code block': '</>',
+}
+const KIND_DESC: Record<Kind, string> = {
+  Text: 'Plain paragraph text',
+  'Heading 1': 'Large section heading',
+  'Heading 2': 'Medium heading',
+  'Heading 3': 'Small subsection heading',
+  'Bulleted list': 'Unordered bullet items',
+  'Numbered list': 'Ordered numbered items',
+  Checklist: 'Tasks you can check off',
+  Quote: 'Highlighted quote block',
+  'Code block': 'Monospace code snippet',
+}
+
+/* Exact iOS toolbar SVGs from apps/ios/Engine/toolbar.ts */
+const Svg = {
+  plus: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>,
+  chev: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>,
+  up: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>,
+  down: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>,
+  bold: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 5h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z" /></svg>,
+  italic: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 4h-9M14 20H5M15 4 9 20" /></svg>,
+  link: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>,
+  check: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>,
+  mic: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>,
+  rtl: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 10v8M13 10v8M15 4H9a3 3 0 0 0 0 6h6" /><path d="m19 14-3 3 3 3" /></svg>,
+  ltr: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 10v8M15 10v8M17 4h-6a3 3 0 0 0 0 6h6" /><path d="m5 14 3 3-3 3" /></svg>,
+  undo: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>,
+  redo: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>,
+  more: <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>,
+  kb: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="11" rx="2.5" /><path d="M7 8h.01M11 8h.01M15 8h.01M17 8h.01M8 11.5h8M9 18l3 3 3-3" /></svg>,
+  close: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>,
+  alignLeft: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h14M4 18h8" /></svg>,
+  alignCenter: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 10h10M5 14h14M8 18h8" /></svg>,
+  alignRight: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M10 10h10M6 14h14M12 18h8" /></svg>,
+  alignJustify: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>,
 }
 
 function active(editor: Editor): Kind {
@@ -43,6 +78,48 @@ function apply(editor: Editor, kind: Kind) {
     case 'Quote': return chain.toggleBlockquote().run()
     case 'Code block': return chain.toggleCodeBlock().run()
   }
+}
+
+function moveLine(ed: Editor, dir: -1 | 1): void {
+  const { $from, head } = ed.state.selection
+  if (dir > 0) {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top + step })
+        if (hit && hit.pos > head) { ed.chain().focus().setTextSelection(hit.pos).run(); return }
+      }
+    } catch { /* ignore offscreen caret */ }
+    for (let d = $from.depth; d >= 1; d--) {
+      const name = $from.node(d).type.name
+      if (name === 'toggle' || name === 'callout' || name === 'codeBlock' || name === 'blockquote') {
+        const after = $from.after(d)
+        if (after >= ed.state.doc.content.size) {
+          ed.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
+          return
+        }
+        const nextNode = ed.state.doc.nodeAt(after)
+        const target = nextNode?.isTextblock ? after + 1 : after
+        ed.chain().focus().setTextSelection(Math.min(ed.state.doc.content.size, target)).run()
+        return
+      }
+    }
+    if ($from.end() >= ed.state.doc.content.size - 2 && ($from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0)) {
+      const end = ed.state.doc.content.size
+      ed.chain().focus().insertContentAt(end, { type: 'paragraph' }).setTextSelection(end + 1).run()
+      return
+    }
+  } else {
+    try {
+      const cur = ed.view.coordsAtPos(head)
+      for (let step = 22; step <= 88; step += 22) {
+        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top - step })
+        if (hit && hit.pos < head) { ed.chain().focus().setTextSelection(hit.pos).run(); return }
+      }
+    } catch { /* ignore offscreen caret */ }
+  }
+  const nextPos = Math.max(1, Math.min(ed.state.doc.content.size, head + dir * 2))
+  ed.chain().focus().setTextSelection(nextPos).run()
 }
 
 type InsertTab = 'text' | 'lists' | 'blocks'
@@ -136,106 +213,134 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     else editor.chain().focus().setDirection(next).run()
   }
   const inTable = editor.isActive('table')
+  const pickerTitle = menu === 'convert' ? t('Block type') : menu === 'insert' ? t('Insert block') : t('More tools')
 
   return createPortal(<div className="mobile-block-wrap" ref={bar}>
-    {menu === 'convert' && (
-      <div className="mobile-block-menu" role="menu" aria-label={t('Block type')}>
-        {kinds.map(item => (
-          <button key={item} type="button" role="menuitemradio" aria-checked={kind === item} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, false)}>
-            <span><b aria-hidden="true">{BADGES[item]}</b> {t(item)}</span>
-            {kind === item && <Icon name="check" size={16} />}
+    {menu && (
+      <section className="mobile-block-menu ios-picker" role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle}>
+        <div className="ios-picker-grabber" aria-hidden="true" />
+        <header className="ios-picker-head">
+          <span className="ios-picker-title">{pickerTitle}</span>
+          <button type="button" className="ios-picker-close" aria-label={t('Close')} onPointerDown={e => e.preventDefault()} onClick={() => setMenu(null)}>
+            {Svg.close}
           </button>
-        ))}
-      </div>
-    )}
-    {menu === 'insert' && (
-      <div className="mobile-block-menu" role="menu" aria-label={t('Insert block')}>
-        <div className="mobile-block-tabs" role="tablist">
-          {(['text', 'lists', 'blocks'] as const).map(tab => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={insertTab === tab}
-              className={insertTab === tab ? 'is-active' : ''}
-              onPointerDown={e => e.preventDefault()}
-              onClick={() => setInsertTab(tab)}
-            >
-              {t(tab === 'text' ? 'Text' : tab === 'lists' ? 'Lists' : 'Blocks')}
-            </button>
-          ))}
-        </div>
-        {insertTab === 'text' && TEXT_KINDS.map(item => (
-          <button key={item} type="button" role="menuitemradio" aria-checked={false} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
-            <span><b aria-hidden="true">{BADGES[item]}</b> {t(item)}</span>
-          </button>
-        ))}
-        {insertTab === 'lists' && LIST_KINDS.map(item => (
-          <button key={item} type="button" role="menuitemradio" aria-checked={false} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
-            <span><b aria-hidden="true">{BADGES[item]}</b> {t(item)}</span>
-          </button>
-        ))}
-        {insertTab === 'blocks' && BLOCK_IDS.map(id => {
-          const item = SLASH_ITEMS.find(x => x.id === id)
-          if (!item) return null
-          return (
-            <button key={id} type="button" role="menuitemradio" aria-checked={false} onPointerDown={e => e.preventDefault()} onClick={() => insertSlash(id)}>
-              <span>{item.title}</span>
-              <small>{item.hint}</small>
-            </button>
-          )
-        })}
-      </div>
-    )}
-    {menu === 'more' && (
-      <div className="mobile-block-menu mobile-more-menu" role="dialog" aria-label={t('More tools')}>
-        <div className="mobile-more-section">
-          <small>{t('Text')}</small>
-          <div className="mobile-more-grid">
-            <button type="button" aria-pressed={editor.isActive('underline')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleUnderline().run()}><Icon name="underline" size={16} /><span>{t('Underline')}</span></button>
-            <button type="button" aria-pressed={editor.isActive('strike')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleStrike().run()}><Icon name="strikethrough" size={16} /><span>{t('Strikethrough')}</span></button>
-            <button type="button" aria-pressed={editor.isActive('code')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleCode().run()}><Icon name="code" size={16} /><span>{t('Inline code')}</span></button>
-            <button type="button" disabled={!editor.can().sinkListItem('listItem') && !editor.can().sinkListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().sinkListItem('taskItem').run()) editor.chain().focus().sinkListItem('listItem').run() }}><Icon name="arrow-right" size={16} /><span>{t('Indent')}</span></button>
-            <button type="button" disabled={!editor.can().liftListItem('listItem') && !editor.can().liftListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().liftListItem('taskItem').run()) editor.chain().focus().liftListItem('listItem').run() }}><Icon name="arrow-left" size={16} /><span>{t('Outdent')}</span></button>
-          </div>
-        </div>
-        <div className="mobile-more-section">
-          <small>{t('Text direction')}</small>
-          <div className="mobile-more-grid">
-            <button type="button" aria-pressed={curDir === 'auto'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('auto')}>{t('Auto')}</button>
-            <button type="button" aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('rtl')}>RTL</button>
-            <button type="button" aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('ltr')}>LTR</button>
-          </div>
-        </div>
-        {inTable && (
-          <div className="mobile-more-section">
-            <small>{t('Table')}</small>
-            <div className="mobile-more-grid">
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowBefore().run(); setMenu(null) }}>{t('Row above')}</button>
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowAfter().run(); setMenu(null) }}>{t('Row below')}</button>
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnBefore().run(); setMenu(null) }}>{t('Column before')}</button>
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnAfter().run(); setMenu(null) }}>{t('Column after')}</button>
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteRow().run(); setMenu(null) }}>{t('Delete row')}</button>
-              <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteTable().run(); setMenu(null) }}>{t('Delete table')}</button>
-            </div>
+        </header>
+        {menu === 'insert' && (
+          <div className="ios-picker-tabs" role="tablist">
+            {(['text', 'lists', 'blocks'] as const).map(tab => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={insertTab === tab}
+                aria-pressed={insertTab === tab}
+                onPointerDown={e => e.preventDefault()}
+                onClick={() => setInsertTab(tab)}
+              >
+                {t(tab === 'text' ? 'Text' : tab === 'lists' ? 'Lists' : 'Blocks')}
+              </button>
+            ))}
           </div>
         )}
-      </div>
+        <div className="ios-picker-scroll">
+          {menu === 'convert' && kinds.map(item => (
+            <button key={item} type="button" role="menuitemradio" aria-checked={kind === item} aria-label={t(item)} className={'ios-command-row' + (kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, false)}>
+              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
+              {kind === item && <span className="ios-command-tick"><Icon name="check" size={16} /></span>}
+            </button>
+          ))}
+          {menu === 'insert' && insertTab === 'text' && TEXT_KINDS.map(item => (
+            <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
+              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
+            </button>
+          ))}
+          {menu === 'insert' && insertTab === 'lists' && LIST_KINDS.map(item => (
+            <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
+              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
+            </button>
+          ))}
+          {menu === 'insert' && insertTab === 'blocks' && BLOCK_IDS.map(id => {
+            const item = SLASH_ITEMS.find(x => x.id === id)
+            if (!item) return null
+            return (
+              <button key={id} type="button" role="menuitemradio" aria-checked={false} aria-label={item.title} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => insertSlash(id)}>
+                <span className="ios-command-ic" aria-hidden="true"><Icon name="sparkles" size={16} /></span>
+                <span className="ios-command-copy"><strong>{item.title}</strong><small>{item.hint}</small></span>
+              </button>
+            )
+          })}
+          {menu === 'more' && (
+            <div className="mobile-more-menu">
+              <div className="mobile-more-section">
+                <small>{t('Text direction')}</small>
+                <div className="mobile-more-grid">
+                  <button type="button" aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('rtl')}>RTL</button>
+                  <button type="button" aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('ltr')}>LTR</button>
+                  <button type="button" aria-pressed={curDir === 'auto'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('auto')}>{t('Auto')}</button>
+                </div>
+              </div>
+              <div className="mobile-more-section">
+                <small>{t('Alignment')}</small>
+                <div className="ios-align-grid">
+                  <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={editor.isActive({ textAlign: 'left' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('left').run()}>{Svg.alignLeft}</button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={editor.isActive({ textAlign: 'center' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('center').run()}>{Svg.alignCenter}</button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={editor.isActive({ textAlign: 'right' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('right').run()}>{Svg.alignRight}</button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={editor.isActive({ textAlign: 'justify' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('justify').run()}>{Svg.alignJustify}</button>
+                </div>
+              </div>
+              <div className="mobile-more-section">
+                <small>{t('Text')}</small>
+                <div className="mobile-more-grid">
+                  <button type="button" aria-pressed={editor.isActive('underline')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleUnderline().run()}><Icon name="underline" size={16} /><span>{t('Underline')}</span></button>
+                  <button type="button" aria-pressed={editor.isActive('strike')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleStrike().run()}><Icon name="strikethrough" size={16} /><span>{t('Strikethrough')}</span></button>
+                  <button type="button" aria-pressed={editor.isActive('code')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleCode().run()}><Icon name="code" size={16} /><span>{t('Inline code')}</span></button>
+                  <button type="button" disabled={!editor.can().sinkListItem('listItem') && !editor.can().sinkListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().sinkListItem('taskItem').run()) editor.chain().focus().sinkListItem('listItem').run() }}><Icon name="arrow-right" size={16} /><span>{t('Indent')}</span></button>
+                  <button type="button" disabled={!editor.can().liftListItem('listItem') && !editor.can().liftListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().liftListItem('taskItem').run()) editor.chain().focus().liftListItem('listItem').run() }}><Icon name="arrow-left" size={16} /><span>{t('Outdent')}</span></button>
+                </div>
+              </div>
+              {inTable && (
+                <div className="mobile-more-section">
+                  <small>{t('Table')}</small>
+                  <div className="mobile-more-grid">
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowBefore().run(); setMenu(null) }}>{t('Row above')}</button>
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowAfter().run(); setMenu(null) }}>{t('Row below')}</button>
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnBefore().run(); setMenu(null) }}>{t('Column before')}</button>
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnAfter().run(); setMenu(null) }}>{t('Column after')}</button>
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteRow().run(); setMenu(null) }}>{t('Delete row')}</button>
+                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteTable().run(); setMenu(null) }}>{t('Delete table')}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
     )}
     <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')}>
-      <button type="button" aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}><Icon name="plus" size={20} /></button>
-      <button type="button" aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}><span className="mobile-block-type">{BADGES[kind]}</span></button>
-      <button type="button" aria-label={t('Bold')} aria-pressed={editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}><Icon name="bold" size={18} /></button>
-      <button type="button" aria-label={t('Italic')} aria-pressed={editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}><Icon name="italic" size={18} /></button>
-      <button type="button" aria-label={t('Checklist')} aria-pressed={editor.isActive('taskList')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()}><Icon name="checklist" size={18} /></button>
-      <button type="button" aria-label={t('Link')} aria-pressed={editor.isActive('link')} onPointerDown={e => e.preventDefault()} onClick={toggleLink}><Icon name="link" size={18} /></button>
-      <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}><Icon name="arrow-left" size={18} /></button>
-      <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}><Icon name="arrow-right" size={18} /></button>
-      <button type="button" aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}><Icon name="mic" size={18} /></button>
-      <button type="button" aria-label={t('Undo')} disabled={!editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}><Icon name="undo" size={18} /></button>
-      <button type="button" aria-label={t('Redo')} disabled={!editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}><Icon name="redo" size={18} /></button>
-      <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={e => e.preventDefault()} onClick={() => open('more')}><Icon name="more-horizontal" size={18} /></button>
-      <button type="button" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}><Icon name="keyboard" size={18} /></button>
+      <div className="mobile-tools-scroll">
+        <button type="button" className="mobile-tool-add" aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}>{Svg.plus}</button>
+        <button type="button" className="mobile-tool-kind" aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}>
+          <span className="mobile-kind-badge">{BADGES[kind]}</span>
+          <span className="mobile-kind-label">{t(kind)}</span>
+          <span className="mobile-kind-chev">{Svg.chev}</span>
+        </button>
+        <button type="button" aria-label={t('Line up')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, -1)}>{Svg.up}</button>
+        <button type="button" aria-label={t('Line down')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, 1)}>{Svg.down}</button>
+        <button type="button" aria-label={t('Bold')} aria-pressed={editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>{Svg.bold}</button>
+        <button type="button" aria-label={t('Italic')} aria-pressed={editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>{Svg.italic}</button>
+        <button type="button" aria-label={t('Link')} aria-pressed={editor.isActive('link')} onPointerDown={e => e.preventDefault()} onClick={toggleLink}>{Svg.link}</button>
+        <button type="button" aria-label={t('Checklist')} aria-pressed={editor.isActive('taskList')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()}>{Svg.check}</button>
+        <button type="button" aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}>{Svg.mic}</button>
+        <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}>{Svg.rtl}</button>
+        <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}>{Svg.ltr}</button>
+        <button type="button" aria-label={t('Undo')} disabled={!editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>{Svg.undo}</button>
+        <button type="button" aria-label={t('Redo')} disabled={!editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>{Svg.redo}</button>
+        <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={e => e.preventDefault()} onClick={() => open('more')}>{Svg.more}</button>
+      </div>
+      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}>{Svg.kb}</button>
     </div>
   </div>, root)
 }

@@ -109,7 +109,7 @@ export function MobileSubHeader({
       <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={onBack}>
         <Icon name="chevron-left" size={18} className="ds-flip" />
       </button>
-      <h1 dir="auto">{title}</h1>
+      {title ? <h1 dir="auto">{title}</h1> : <span className="ios-sub-header-spacer" />}
       <div className="ios-sub-header-end">{trailing}</div>
     </header>
   )
@@ -202,7 +202,7 @@ export function MobilePromptSheet({
   )
 }
 
-/** iOS SwipeDeleteRow with optional long-press trigger, axis lock, and progressive swipe delete. */
+/** iOS SwipeDeleteRow with optional long-press trigger, velocity flick, single-open coordination, and bidirectional reveal. */
 export function SwipeDeleteRow({
   enabled = true,
   onDelete,
@@ -216,12 +216,24 @@ export function SwipeDeleteRow({
   className?: string
   children: ReactNode
 }) {
+  const rowRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const offsetRef = useRef(0)
   const snapped = useRef(0)
-  const start = useRef<{ x: number; y: number; axis: 'none' | 'x' | 'y'; timer: number | null } | null>(null)
+  const start = useRef<{ x: number; y: number; lastX: number; lastT: number; vx: number; axis: 'none' | 'x' | 'y'; timer: number | null } | null>(null)
   const holdFired = useRef(false)
-  const dirFactor = typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 1 : -1
+  const justSwiped = useRef(false)
+
+  const applyOffset = (next: number) => {
+    offsetRef.current = next
+    setOffset(next)
+  }
+
+  const closeRow = () => {
+    snapped.current = 0
+    applyOffset(0)
+  }
 
   const clearHold = () => {
     if (start.current?.timer) {
@@ -230,62 +242,112 @@ export function SwipeDeleteRow({
     }
   }
 
+  useEffect(() => {
+    const onOtherSwipe = (e: Event) => {
+      if ((e as CustomEvent<HTMLElement | null>).detail !== rowRef.current && snapped.current !== 0) closeRow()
+    }
+    window.addEventListener('nevis:swipe-open', onOtherSwipe)
+    return () => window.removeEventListener('nevis:swipe-open', onOtherSwipe)
+  }, [])
+
+  useEffect(() => {
+    const node = rowRef.current
+    if (!node || !enabled || !onDelete) return
+    const onNativeMove = (e: TouchEvent) => {
+      const s = start.current
+      if (!s || e.touches.length !== 1) return
+      const touch = e.touches[0]!
+      const dx = touch.clientX - s.x
+      const dy = touch.clientY - s.y
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) clearHold()
+      if (s.axis === 'none') {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+        s.axis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
+        if (s.axis === 'x') {
+          window.dispatchEvent(new CustomEvent('nevis:swipe-open', { detail: rowRef.current }))
+        }
+      }
+      if (s.axis !== 'x') return
+      if (e.cancelable) e.preventDefault()
+      e.stopPropagation()
+      const now = performance.now()
+      const dt = Math.max(1, now - s.lastT)
+      s.vx = ((touch.clientX - s.lastX) / dt) * 1000
+      s.lastX = touch.clientX
+      s.lastT = now
+      const raw = snapped.current + dx
+      const clamped = Math.max(-220, Math.min(220, raw))
+      applyOffset(clamped)
+    }
+    node.addEventListener('touchmove', onNativeMove, { passive: false })
+    return () => node.removeEventListener('touchmove', onNativeMove)
+  }, [enabled, onDelete])
+
   return (
     <div
+      ref={rowRef}
+      data-swiping={dragging && Math.abs(offset) > 2 ? '' : undefined}
       className={'ios-swipe-row ' + className}
       onTouchStart={(e) => {
         if (e.touches.length !== 1) return
         holdFired.current = false
+        justSwiped.current = false
         const touch = e.touches[0]!
         const timer = onLongPress ? window.setTimeout(() => {
           holdFired.current = true
           onLongPress()
         }, 420) : null
-        start.current = { x: touch.clientX, y: touch.clientY, axis: 'none', timer }
+        start.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: performance.now(), vx: 0, axis: 'none', timer }
         setDragging(true)
       }}
       onTouchMove={(e) => {
+        if (enabled && onDelete) return
         const s = start.current
         if (!s || e.touches.length !== 1) return
         const touch = e.touches[0]!
-        const dx = touch.clientX - s.x
-        const dy = touch.clientY - s.y
-        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) clearHold()
-        if (!enabled || !onDelete) return
-        if (s.axis === 'none') {
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-          s.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y'
-        }
-        if (s.axis !== 'x') return
-        const raw = snapped.current + dx
-        const clamped = dirFactor < 0 ? Math.min(24, Math.max(-180, raw)) : Math.max(-24, Math.min(180, raw))
-        setOffset(clamped)
+        if (Math.abs(touch.clientX - s.x) > 6 || Math.abs(touch.clientY - s.y) > 6) clearHold()
       }}
-      onTouchEnd={() => {
+      onTouchEnd={(e) => {
         clearHold()
         const s = start.current
         start.current = null
         setDragging(false)
         if (!enabled || !onDelete || !s || s.axis !== 'x') {
-          if (snapped.current !== 0 && !s) { snapped.current = 0; setOffset(0) }
+          if (snapped.current !== 0 && !s?.axis) closeRow()
           return
         }
-        const dist = Math.abs(offset)
-        if (dist > 132) {
-          snapped.current = 0
-          setOffset(0)
+        e.stopPropagation()
+        justSwiped.current = true
+        const cur = offsetRef.current
+        const dist = Math.abs(cur)
+        const dir = cur >= 0 ? 1 : -1
+        const fast = Math.abs(s.vx) > 420 && Math.sign(s.vx) === dir
+        if (dist > 136 || (fast && dist > 86)) {
+          closeRow()
           onDelete()
-        } else if (dist > 44) {
-          const target = dirFactor * 86
+        } else if (dist > 44 || (fast && dist > 20)) {
+          const target = dir * 88
           snapped.current = target
-          setOffset(target)
+          applyOffset(target)
         } else {
-          snapped.current = 0
-          setOffset(0)
+          closeRow()
         }
       }}
-      onTouchCancel={() => { clearHold(); start.current = null; setDragging(false); snapped.current = 0; setOffset(0) }}
-      onClickCapture={(e) => { if (holdFired.current) { e.stopPropagation(); e.preventDefault(); holdFired.current = false } }}
+      onTouchCancel={() => { clearHold(); start.current = null; setDragging(false); closeRow() }}
+      onClickCapture={(e) => {
+        if (holdFired.current || justSwiped.current) {
+          e.stopPropagation()
+          e.preventDefault()
+          holdFired.current = false
+          justSwiped.current = false
+          return
+        }
+        if (snapped.current !== 0 && !(e.target instanceof Element && e.target.closest('.ios-swipe-del'))) {
+          e.stopPropagation()
+          e.preventDefault()
+          closeRow()
+        }
+      }}
     >
       {enabled && onDelete && offset !== 0 && (
         <div className="ios-swipe-bg">
@@ -294,8 +356,19 @@ export function SwipeDeleteRow({
             className="ios-swipe-del"
             onClick={(e) => {
               e.stopPropagation()
-              snapped.current = 0
-              setOffset(0)
+              closeRow()
+              onDelete()
+            }}
+          >
+            <Icon name="trash" size={15} />
+            <span>{t('Delete')}</span>
+          </button>
+          <button
+            type="button"
+            className="ios-swipe-del"
+            onClick={(e) => {
+              e.stopPropagation()
+              closeRow()
               onDelete()
             }}
           >
@@ -308,7 +381,7 @@ export function SwipeDeleteRow({
         className="ios-swipe-fg"
         style={{
           transform: offset ? `translate3d(${offset}px, 0, 0)` : undefined,
-          transition: dragging ? 'none' : 'transform 0.22s var(--ds-ease)',
+          transition: dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {children}

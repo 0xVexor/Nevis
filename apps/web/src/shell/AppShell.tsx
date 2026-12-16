@@ -292,8 +292,9 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const showMobileSubHeader = narrow && !dockTab && !hasEditorHeader
   const subTitle = (() => {
     if (route.name === 'page' && current) return current.title || t('Untitled')
+    if (route.name === 'tasks') return ''
     const map: Record<string, string> = {
-      tasks: 'Tasks', cards: 'Flashcards', graph: 'Graph', settings: 'Settings',
+      cards: 'Flashcards', graph: 'Graph', settings: 'Settings',
       trash: 'Trash', templates: 'Templates', databases: 'Databases', drawings: 'Drawings', row: 'Database',
     }
     return t(map[route.name] ?? 'Nevis')
@@ -319,31 +320,89 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     return out
   }
 
-  // Horizontal touch swipe across the 3 primary dock tabs (Home <-> Pages <-> Files).
-  const dockSwipe = useRef<{ x: number; y: number; active: boolean } | null>(null)
+  // Interactive horizontal touch swipe across the 3 primary dock tabs (Home <-> Pages <-> Files).
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const [tabDragX, setTabDragX] = useState(0)
+  const [tabDragging, setTabDragging] = useState(false)
+  const tabDragRef = useRef(0)
+  const dockSwipe = useRef<{ x: number; y: number; lastX: number; lastT: number; vx: number; axis: 'none' | 'x' | 'y' } | null>(null)
   const dockOrder: ('home' | 'all' | 'files')[] = ['home', 'all', 'files']
-  const onScrollerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!narrow || !dockTab || e.touches.length !== 1) return
-    const target = e.target as HTMLElement | null
-    if (target?.closest('input, textarea, select, [contenteditable], .ProseMirror, .ios-swipe-row, .ios-prefs-tabs')) return
-    const touch = e.touches[0]!
-    dockSwipe.current = { x: touch.clientX, y: touch.clientY, active: true }
-  }
-  const onScrollerTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const s = dockSwipe.current
+
+  useEffect(() => {
+    setTabDragX(0)
+    tabDragRef.current = 0
+    setTabDragging(false)
     dockSwipe.current = null
-    if (!s?.active || !narrow || !dockTab || e.changedTouches.length !== 1) return
-    const touch = e.changedTouches[0]!
-    const dx = touch.clientX - s.x
-    const dy = touch.clientY - s.y
-    if (Math.abs(dx) < 68 || Math.abs(dx) < Math.abs(dy) * 1.4) return
+  }, [dockTab])
+
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el || !narrow || !dockTab) return
     const idx = dockOrder.indexOf(dockTab)
-    if (idx < 0) return
-    const rtl = document.documentElement.dir === 'rtl'
-    const step = rtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1)
-    const next = dockOrder[idx + step]
-    if (next) go({ name: next })
-  }
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable], .ProseMirror, .ios-swipe-row, [data-swiping], .ios-tk-chips, .ios-files-crumbs, .ios-prefs-tabs')) return
+      const touch = e.touches[0]!
+      dockSwipe.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: performance.now(), vx: 0, axis: 'none' }
+      setTabDragging(true)
+    }
+    const onMove = (e: TouchEvent) => {
+      const s = dockSwipe.current
+      if (!s || e.touches.length !== 1) return
+      const touch = e.touches[0]!
+      const dx = touch.clientX - s.x
+      const dy = touch.clientY - s.y
+      if (s.axis === 'none') {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+        s.axis = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y'
+      }
+      if (s.axis !== 'x') return
+      if (e.cancelable) e.preventDefault()
+      const now = performance.now()
+      const dt = Math.max(1, now - s.lastT)
+      s.vx = ((touch.clientX - s.lastX) / dt) * 1000
+      s.lastX = touch.clientX
+      s.lastT = now
+      const rtl = document.documentElement.dir === 'rtl'
+      const step = rtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1)
+      const hasNext = Boolean(dockOrder[idx + step])
+      const offset = hasNext ? dx * 0.92 : dx * 0.25
+      tabDragRef.current = offset
+      setTabDragX(offset)
+    }
+    const onEnd = () => {
+      const s = dockSwipe.current
+      dockSwipe.current = null
+      setTabDragging(false)
+      if (!s || s.axis !== 'x') {
+        tabDragRef.current = 0
+        setTabDragX(0)
+        return
+      }
+      const dx = tabDragRef.current
+      const dist = Math.abs(dx)
+      const fast = Math.abs(s.vx) > 380
+      const rtl = document.documentElement.dir === 'rtl'
+      const step = rtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1)
+      const next = dockOrder[idx + step]
+      tabDragRef.current = 0
+      setTabDragX(0)
+      if (next && (dist > 64 || (fast && dist > 26))) {
+        go({ name: next })
+      }
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd, { passive: true })
+    el.addEventListener('touchcancel', onEnd, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
+    }
+  }, [narrow, dockTab])
 
   const pageMoreMenuItems: MenuItem[] = shareMenu ? [
     ...(byId.has(shareMenu.id) ? [
@@ -424,7 +483,21 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
         />
         {showMobileSubHeader && <MobileSubHeader title={subTitle} onBack={mobileBack} />}
         {reader && onPage && <ReaderBar cfg={readerCfg} onCfg={c => { setReaderCfg(c); try { localStorage.setItem('nevis.reader.cfg', JSON.stringify(c)) } catch { /* private window */ } }} width={pageW} onWidth={savePageW} onExit={() => setReader(false)} />}
-        <div className="scroller" onTouchStart={onScrollerTouchStart} onTouchEnd={onScrollerTouchEnd}><PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider></div>
+        <div ref={scrollerRef} className="scroller">
+          {narrow && dockTab ? (
+            <div
+              className="ios-tab-stage"
+              style={{
+                transform: tabDragX ? `translate3d(${tabDragX}px, 0, 0)` : undefined,
+                transition: tabDragging ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            >
+              <PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider>
+            </div>
+          ) : (
+            <PageChrome.Provider value={{ reader: reader && onPage, save: status && status.unsaved > 0 ? 'saving' : save }}><PanelHost.Provider value={panelKind === 'host' ? host : null}><PageContextMenu.Provider value={rowProps.onMenu}>{children}</PageContextMenu.Provider></PanelHost.Provider></PageChrome.Provider>
+          )}
+        </div>
         {onPage && current && (
           <PagePanel
             open={drawerOpen && !reader} page={current} pages={pages} onClose={() => setDrawerOpen(false)} onOpen={open} onNewSub={() => onNewPage(current.id)}

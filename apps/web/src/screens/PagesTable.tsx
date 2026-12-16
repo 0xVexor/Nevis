@@ -144,7 +144,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pag
                           <span className="pt-title ios-page-row-title" dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>
                           <small className="ios-page-row-meta" dir={excerpt ? (p.excerptDir ?? 'auto') : undefined}>{excerpt || ago(p.updatedAt)}</small>
                         </span>
-                        {!pageMenu && <Icon name="chevron-right" size={14} className="ds-flip ios-page-row-chev" />}
+                        <Icon name="chevron-right" size={13} className="ds-flip ios-page-row-chev" />
                       </button>
                       {pageMenu && (
                         <button

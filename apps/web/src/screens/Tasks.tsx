@@ -108,27 +108,48 @@ export function Tasks({ ws }: { ws: Workspace }) {
     const mobileList = status === 'active' ? open : status === 'done' ? done : [...open, ...done]
     const allChipActive = current.kind === 'all'
     const inboxChipActive = current.kind === 'inbox'
+    const addPlaceholder = current.kind === 'page' && page
+      ? t('Add a task to {page}…', { page: page.title || t('Untitled') })
+      : t('Add a task to your inbox')
     return (
       <div className="ios-tasks-screen" data-testid="tasks">
-        <div className="ios-tk-hero">
-          <div className="ios-tk-hero-top">
-            <div>
-              <h2 dir={page?.titleDir ?? 'auto'}>{title}</h2>
-              <small>{total ? t('{done} of {total} done', { done: num(doneNum), total: num(total) }) : t('Nothing here yet')}</small>
-            </div>
-            {page ? (
-              <button type="button" className="ios-tk-open-pill" onClick={() => go({ name: 'page', id: page.id })}>
-                <span>{t('Open source page')}</span>
-                <Icon name="arrow-up-right" size={13} className="ds-flip" />
-              </button>
-            ) : (
+        <header className="ios-tk-header">
+          <div className="ios-tk-header-copy">
+            <h1>{t('Tasks')}</h1>
+            <p>{allOpen ? t('{n} open across your pages and inbox', { n: num(allOpen) }) : t('All caught up across your pages')}</p>
+          </div>
+          {page && (
+            <button type="button" className="ios-tk-open-pill" onClick={() => go({ name: 'page', id: page.id })}>
+              <span>{t('Open source page')}</span>
+              <Icon name="arrow-up-right" size={13} className="ds-flip" />
+            </button>
+          )}
+        </header>
+
+        {total > 0 && (
+          <div className="ios-tk-hero">
+            <div className="ios-tk-hero-top">
+              <div className="ios-tk-hero-label">
+                <Icon name={doneNum === total ? 'check-circle' : 'checklist'} size={16} />
+                <span>{t('{done} of {total} done', { done: num(doneNum), total: num(total) })}</span>
+              </div>
               <span className="ios-tk-pct">{num(pct)}%</span>
-            )}
+            </div>
+            <div className="ios-tk-progress" role="progressbar" aria-label={t('Tasks done')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <i style={{ width: `${pct}%` }} />
+            </div>
           </div>
-          <div className="ios-tk-progress" role="progressbar" aria-label={t('Tasks done')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <i style={{ width: `${pct}%` }} />
-          </div>
-        </div>
+        )}
+
+        <form className="ios-tk-add" onSubmit={e => { e.preventDefault(); add() }}>
+          <span className="ios-tk-add-ic" aria-hidden="true"><Icon name="plus" size={14} /></span>
+          <input ref={input} data-testid="task-add" value={draft} onChange={e => setDraft(e.target.value)} placeholder={addPlaceholder} aria-label={t('New task')} dir="auto" autoComplete="off" />
+          {draft.trim() && (
+            <button type="submit" className="ios-tk-add-up" aria-label={t('Add')}>
+              <Icon name="arrow-up" size={14} />
+            </button>
+          )}
+        </form>
 
         <div className="ios-tk-chips" role="tablist" aria-label={t('Task lists')}>
           <button type="button" className={'ios-tk-chip' + (allChipActive ? ' is-active' : '')} onClick={() => setSource(ALL)}>
@@ -158,21 +179,13 @@ export function Tasks({ ws }: { ws: Workspace }) {
           </button>
         </div>
 
-        <div className="ios-seg-tabs" role="tablist" aria-label={t('Task status')}>
+        <div className="ios-tk-status-pills" role="tablist" aria-label={t('Task status')}>
           {(['all', 'active', 'done'] as const).map(v => (
-            <button key={v} type="button" role="tab" aria-selected={status === v} className={status === v ? 'is-active' : ''} onClick={() => setStatus(v)}>
+            <button key={v} type="button" role="tab" aria-selected={status === v} className={'ios-tk-status-pill' + (status === v ? ' is-active' : '')} onClick={() => setStatus(v)}>
               {t(v === 'active' ? 'Active' : v === 'done' ? 'Done tasks filter' : 'All')}
             </button>
           ))}
         </div>
-
-        <form className="ios-tk-add" onSubmit={e => { e.preventDefault(); add() }}>
-          <Icon name="plus" size={16} />
-          <input ref={input} data-testid="task-add" value={draft} onChange={e => setDraft(e.target.value)} placeholder={current.kind === 'page' ? t('New task…') : t('Add a task to your inbox')} aria-label={t('New task')} dir="auto" autoComplete="off" />
-          {draft.trim() && (
-            <button type="submit" className="ios-tk-add-btn">{t('Add')}</button>
-          )}
-        </form>
 
         {mobileList.length === 0 ? (
           <div className="ios-empty-card" data-testid="tasks-empty">
@@ -199,12 +212,17 @@ export function Tasks({ ws }: { ws: Workspace }) {
                   >
                     {x.checked && <Icon name="check" size={13} />}
                   </button>
-                  <button type="button" className="ios-tk-body" onClick={() => toggle(x, !x.checked)}>
-                    <span dir={x.dir ?? 'auto'}>{x.text}</span>
+                  <div className="ios-tk-body">
+                    <button type="button" className="ios-tk-text-btn" onClick={() => toggle(x, !x.checked)}>
+                      <span dir={x.dir ?? 'auto'}>{x.text}</span>
+                    </button>
                     {current.kind === 'all' && (
-                      <small dir={x.page?.titleDir ?? 'auto'}>{x.pageId === inboxId ? t('Inbox') : x.page?.title || t('Untitled')}</small>
+                      <button type="button" className="ios-tk-source-tag" onClick={() => go({ name: 'page', id: x.pageId })}>
+                        <Icon name={x.pageId === inboxId ? 'inbox' : 'file'} size={11} />
+                        <span dir={x.page?.titleDir ?? 'auto'}>{x.pageId === inboxId ? t('Inbox') : x.page?.title || t('Untitled')}</span>
+                      </button>
                     )}
-                  </button>
+                  </div>
                   <button type="button" className="ios-page-row-more" aria-label={t('More')} onClick={() => setActionTask(x)}>
                     <Icon name="more-horizontal" size={16} />
                   </button>

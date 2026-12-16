@@ -86,8 +86,38 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   const [bioReady, setBioReady] = useState(false)
   const [bioEnrolled, setBioEnrolled] = useState(() => hasBiometricEnrolled())
   useEffect(() => { void isBiometricSupported().then(setBioReady) }, [])
+  const pageColsRef = useRef<HTMLDivElement>(null)
   const [edgeSwipeX, setEdgeSwipeX] = useState(0)
-  const edgeGesture = useRef<{ x: number; y: number; side: 'left' | 'right'; t0: number; active: boolean } | null>(null)
+  const [edgeDragging, setEdgeDragging] = useState(false)
+  const edgeSwipeRef = useRef(0)
+  const edgeGesture = useRef<{ x: number; y: number; lastX: number; lastT: number; vx: number; side: 'left' | 'right'; active: boolean } | null>(null)
+  useEffect(() => {
+    const el = pageColsRef.current
+    if (!el || !mobile) return
+    const onMove = (e: TouchEvent) => {
+      const g = edgeGesture.current
+      if (!g || e.touches.length !== 1) return
+      const touch = e.touches[0]!
+      const dx = touch.clientX - g.x
+      const dy = touch.clientY - g.y
+      if (!g.active) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (Math.abs(dx) < Math.abs(dy) * 1.15) { edgeGesture.current = null; setEdgeDragging(false); return }
+        g.active = true
+      }
+      if (e.cancelable) e.preventDefault()
+      const now = performance.now()
+      const dt = Math.max(1, now - g.lastT)
+      g.vx = ((touch.clientX - g.lastX) / dt) * 1000
+      g.lastX = touch.clientX
+      g.lastT = now
+      const raw = g.side === 'left' ? Math.max(0, dx) : Math.min(0, dx)
+      edgeSwipeRef.current = raw
+      setEdgeSwipeX(raw)
+    }
+    el.addEventListener('touchmove', onMove, { passive: false })
+    return () => el.removeEventListener('touchmove', onMove)
+  }, [mobile])
   const tagInput = useRef<HTMLInputElement>(null)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
   const setTitleDir = (dir: 'auto' | 'rtl' | 'ltr') => void ws.setMeta(id, { titleDir: dir === 'auto' ? '' : dir })
@@ -230,40 +260,38 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   }
   return (
     <div
+      ref={pageColsRef}
       className={'page-cols' + (meta?.cover ? ' has-cover' : '')}
       data-mobile-page={mobile ? '' : undefined}
       data-mobile-editing={mobile && mobileEditing ? '' : undefined}
-      style={edgeSwipeX ? { transform: `translate3d(${edgeSwipeX}px, 0, 0)`, transition: 'none' } : undefined}
+      style={mobile ? {
+        transform: edgeSwipeX ? `translate3d(${edgeSwipeX}px, 0, 0)` : undefined,
+        borderRadius: edgeSwipeX ? '28px' : undefined,
+        boxShadow: edgeSwipeX ? '0 12px 36px rgba(0, 0, 0, 0.2)' : undefined,
+        transition: edgeDragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease',
+      } : undefined}
       onTouchStart={(e) => {
         if (!mobile || e.touches.length !== 1) return
-        const x = e.touches[0]!.clientX
-        if (x > 26 && x < window.innerWidth - 26) return
-        edgeGesture.current = { x, y: e.touches[0]!.clientY, side: x <= 26 ? 'left' : 'right', t0: Date.now(), active: false }
-      }}
-      onTouchMove={(e) => {
-        const g = edgeGesture.current
-        if (!g || e.touches.length !== 1) return
-        const dx = e.touches[0]!.clientX - g.x
-        const dy = e.touches[0]!.clientY - g.y
-        if (!g.active) {
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-          if (Math.abs(dx) < Math.abs(dy) * 1.2) { edgeGesture.current = null; return }
-          g.active = true
-        }
-        const raw = g.side === 'left' ? Math.max(0, dx) : Math.min(0, dx)
-        setEdgeSwipeX(raw)
+        const touch = e.touches[0]!
+        const x = touch.clientX
+        if (x > 44 && x < window.innerWidth - 44) return
+        edgeGesture.current = { x, y: touch.clientY, lastX: x, lastT: performance.now(), vx: 0, side: x <= 44 ? 'left' : 'right', active: false }
+        setEdgeDragging(true)
       }}
       onTouchEnd={() => {
         const g = edgeGesture.current
         edgeGesture.current = null
-        if (!g?.active) { setEdgeSwipeX(0); return }
-        const dist = Math.abs(edgeSwipeX)
-        const dt = Math.max(1, Date.now() - g.t0)
-        const velocity = (dist / dt) * 1000
+        setEdgeDragging(false)
+        if (!g?.active) { edgeSwipeRef.current = 0; setEdgeSwipeX(0); return }
+        const raw = edgeSwipeRef.current
+        const dist = Math.abs(raw)
+        const expectedDir = g.side === 'left' ? 1 : -1
+        const fast = Math.abs(g.vx) > 380 && Math.sign(g.vx) === expectedDir
+        edgeSwipeRef.current = 0
         setEdgeSwipeX(0)
-        if (dist > window.innerWidth * 0.25 || (dist > 36 && velocity > 420)) goBack()
+        if (dist > window.innerWidth * 0.26 || (dist > 34 && fast)) goBack()
       }}
-      onTouchCancel={() => { edgeGesture.current = null; setEdgeSwipeX(0) }}
+      onTouchCancel={() => { edgeGesture.current = null; edgeSwipeRef.current = 0; setEdgeDragging(false); setEdgeSwipeX(0) }}
     >
       {mobile && (
         <header className="mobile-page-header">
@@ -358,39 +386,41 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
             />
           </div>
         </header>
-        <PropertyList className="pg-props" label={t('Page properties')}>
-          <PropertyRow icon={<Icon name="flag" size={16} />} label={t('Status')}><PageStatusChip status={meta?.status} onChange={st => void ws.setMeta(id, { status: st ?? '' })} /></PropertyRow>
-          <PropertyRow icon={<Icon name="tag" size={16} />} label={t('Tags')}>
-            {(meta?.tags ?? []).map(tag => <Tag key={tag} label={tag} onOpen={() => window.dispatchEvent(new CustomEvent('nevis:show-tag', { detail: tag }))} openLabel={t('Show pages with this tag')} onRemove={() => void ws.tagPageByName(id, tag, false)} removeLabel={t('Remove tag')} />)}
-            {addingTag ? (
-              <span className="ds-chip-field">
-                <Icon name="tag" size={14} />
-                <input
-                  className="pg-tag-input" data-testid="tag-input" dir={tagDraft.trim() ? 'auto' : undefined} ref={tagInput} value={tagDraft} aria-label={t('Tag name…')} placeholder={t('Tag name…')} autoComplete="off"
-                  onChange={e => setTagDraft(e.target.value)}
-                  onKeyDown={e => {
-                    if ((e.key === 'Enter' || e.key === ',' || e.key === '،') && tagDraft.trim()) { e.preventDefault(); void ws.tagPageByName(id, tagDraft.replace(/^#+/, '').trim(), true); setTagDraft('') }
-                    else if (e.key === 'Escape') { e.preventDefault(); setTagDraft(''); setAddingTag(false) }
-                    else if (e.key === 'Backspace' && !tagDraft && (meta?.tags ?? []).length) void ws.tagPageByName(id, meta!.tags![meta!.tags!.length - 1]!, false)
-                  }}
-                  onBlur={() => { if (tagDraft.trim()) void ws.tagPageByName(id, tagDraft.replace(/^#+/, '').trim(), true); setTagDraft(''); setAddingTag(false) }}
-                />
-                {suggestions.length > 0 && (
-                  <div className="ds-pop ds-menu ds-chip-field-list" role="listbox" aria-label={t('Tags')}>
-                    {suggestions.map(x => (
-                      <button key={x} type="button" role="option" aria-selected={false} className="ds-menu-item" onMouseDown={e => { e.preventDefault(); void ws.tagPageByName(id, x, true); setTagDraft('') }}>
-                        <Icon name="tag" size={14} /><span className="ds-menu-label" dir="auto">{x}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </span>
-            ) : (
-              <ChipButton empty icon={<Icon name="plus" size={14} />} data-testid="add-tag" onClick={() => { flushSync(() => setAddingTag(true)); tagInput.current?.focus() }}>{t('Add tag…')}</ChipButton>
-            )}
-          </PropertyRow>
-          <PropertyRow icon={<Icon name="clock" size={16} />} label={t('Last edited')}>{ago(meta?.updatedAt ?? Date.now())}</PropertyRow>
-        </PropertyList>
+        {(!mobile || mobileEditing || Boolean(meta?.status) || Boolean(meta?.tags?.length)) && (
+          <PropertyList className="pg-props" label={t('Page properties')}>
+            <PropertyRow icon={<Icon name="flag" size={16} />} label={t('Status')}><PageStatusChip status={meta?.status} onChange={st => void ws.setMeta(id, { status: st ?? '' })} /></PropertyRow>
+            <PropertyRow icon={<Icon name="tag" size={16} />} label={t('Tags')}>
+              {(meta?.tags ?? []).map(tag => <Tag key={tag} label={tag} onOpen={() => window.dispatchEvent(new CustomEvent('nevis:show-tag', { detail: tag }))} openLabel={t('Show pages with this tag')} onRemove={() => void ws.tagPageByName(id, tag, false)} removeLabel={t('Remove tag')} />)}
+              {addingTag ? (
+                <span className="ds-chip-field">
+                  <Icon name="tag" size={14} />
+                  <input
+                    className="pg-tag-input" data-testid="tag-input" dir={tagDraft.trim() ? 'auto' : undefined} ref={tagInput} value={tagDraft} aria-label={t('Tag name…')} placeholder={t('Tag name…')} autoComplete="off"
+                    onChange={e => setTagDraft(e.target.value)}
+                    onKeyDown={e => {
+                      if ((e.key === 'Enter' || e.key === ',' || e.key === '،') && tagDraft.trim()) { e.preventDefault(); void ws.tagPageByName(id, tagDraft.replace(/^#+/, '').trim(), true); setTagDraft('') }
+                      else if (e.key === 'Escape') { e.preventDefault(); setTagDraft(''); setAddingTag(false) }
+                      else if (e.key === 'Backspace' && !tagDraft && (meta?.tags ?? []).length) void ws.tagPageByName(id, meta!.tags![meta!.tags!.length - 1]!, false)
+                    }}
+                    onBlur={() => { if (tagDraft.trim()) void ws.tagPageByName(id, tagDraft.replace(/^#+/, '').trim(), true); setTagDraft(''); setAddingTag(false) }}
+                  />
+                  {suggestions.length > 0 && (
+                    <div className="ds-pop ds-menu ds-chip-field-list" role="listbox" aria-label={t('Tags')}>
+                      {suggestions.map(x => (
+                        <button key={x} type="button" role="option" aria-selected={false} className="ds-menu-item" onMouseDown={e => { e.preventDefault(); void ws.tagPageByName(id, x, true); setTagDraft('') }}>
+                          <Icon name="tag" size={14} /><span className="ds-menu-label" dir="auto">{x}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </span>
+              ) : (
+                <ChipButton empty icon={<Icon name="plus" size={14} />} data-testid="add-tag" onClick={() => { flushSync(() => setAddingTag(true)); tagInput.current?.focus() }}>{t('Add tag…')}</ChipButton>
+              )}
+            </PropertyRow>
+            <PropertyRow icon={<Icon name="clock" size={16} />} label={t('Last edited')}>{ago(meta?.updatedAt ?? Date.now())}</PropertyRow>
+          </PropertyList>
+        )}
         {diverged && (
           <p role="alert" className="err" data-testid="too-large">
             {t('The last edit was too large and was not saved; nothing written after it is saved either.')} <button onClick={() => void ws.reopenDoc(id)}>{t('Reopen from the last saved version')}</button>
