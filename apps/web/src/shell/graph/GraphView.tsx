@@ -53,6 +53,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
   const base = useRef(1) // k when the picture is fitted to the stage
   const size = useRef({ w: 1, h: 1 })
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const pinch = useRef<{ dist: number } | null>(null)
   const moved = useRef(false) // the user has panned or zoomed, so a resize must not snap the picture back to fit
   const target = useRef<View>({ x: 0, y: 0, k: 1 }) // where the view is gliding to: zoom and fit are eased, not jumped
   const glideFrame = useRef(0)
@@ -506,7 +507,7 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
           </div>
         </div>
       ) : (
-        <div className="gr-stage" ref={stage}>
+        <div className="gr-stage" ref={stage} data-has-sel={selNode ? '' : undefined}>
           <canvas
             ref={canvas}
             className="gr-canvas"
@@ -514,6 +515,25 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
             aria-label={t('Map of {n} pages and {m} links', { n: num(picked.pages.length), m: num(picked.edges.length) })}
             role="img"
             style={hovered ? { cursor: 'var(--cursor-hand, pointer)' } : undefined}
+            onTouchStart={e => {
+              if (e.touches.length === 2) {
+                drag.current = null
+                const [a, b] = [e.touches[0]!, e.touches[1]!]
+                pinch.current = { dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) }
+              }
+            }}
+            onTouchMove={e => {
+              if (e.touches.length === 2 && pinch.current) {
+                const [a, b] = [e.touches[0]!, e.touches[1]!]
+                const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
+                if (pinch.current.dist > 10 && dist > 10) {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  zoomAt(dist / pinch.current.dist, (a.clientX + b.clientX) / 2 - rect.left, (a.clientY + b.clientY) / 2 - rect.top)
+                }
+                pinch.current = { dist }
+              }
+            }}
+            onTouchEnd={() => { pinch.current = null }}
             onContextMenu={e => {
               const node = scene?.nodes[nodeAt(e.nativeEvent.offsetX, e.nativeEvent.offsetY)]
               if (node) nodeMenu(node.id, e)

@@ -16,7 +16,7 @@ export { DocHandle, REMOTE, type Cancel, type DocHandleOptions } from './docHand
 export { normalizeDecimal, compareDecimal, toAsciiDigits } from './decimal'
 export { normalizeDate, formatDateFa, gregorianToJalali, jalaliToGregorian, validGregorian } from './dates'
 export {
-  InvalidCell, KINDS, PROP_TYPES, VIEW_TYPES, moveCard, addOption, addProperty, backlinks, cellFields, createDatabase, createRow, createSavedSearch, createTag, createView, readStructured, removeOption,
+  InvalidCell, KINDS, PROP_TYPES, VIEW_TYPES, moveCard, addOption, addProperty, backlinks, cellFields, createDatabase, createRow, createSavedSearch, createTag, createView, readStructured, tagCard, removeOption,
   renameProperty, renameView, setCell, setMembers, setPropertyConfig, setSetting, setViewConfig, tagPage, titleProperty, trashProperty, trashRow, trashView, updateOption, updateSavedSearch, updateTag,
   type CellValue, type DatabaseModel, type NewDatabase, type OptionModel, type PropType, type PropertyModel, type RowModel, type SavedSearchModel, type Structured, type TagModel, type ViewModel, type ViewType,
 } from './records'
@@ -24,5 +24,6 @@ export { DEFAULT_VIEW_CONFIG, VIEW_CONFIG_VERSION, boardColumns, patchViewConfig
 export { MemoryBlobStore, hashesIn, hexNamesIn, sha256Hex, type BlobMeta, type BlobStore } from './blobs'
 export { BlobSync, collectReferences, type BlobNet, type BlobStatus, type BlobSyncOptions } from './blobSync'
 export { AGAIN_MS, FRESH, REVIEW_KIND, SCHEDULER_VERSION, cardId, explicitDir, extractCards, foldSchedules, intervalLabel, isDue, reviewCard, reviewTimes, schedule, type Grade, type RawCard, type Rec, type ReviewBody, type TextDir } from './cards'
+export { cardHasTag, deckTagIds, deckTree, flatRows, reviewQueue, taggedCards, visibleDeckIds, type DeckCounts, type DeckInput, type DeckNode, type DeckSort, type DeckView, type GroupNode, type TreeNode } from './decks'
 export { AUTO_AFTER_MS, MAX_VERSION_CHARS, VERSION_KIND, addVersion, readVersions, thinVersions, type Version } from './versions'
 export { Snapshotter, type SnapshotterOptions } from './snapshots'

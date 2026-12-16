@@ -120,7 +120,16 @@ func (s *Server) mcpListFlashcards(ctx context.Context, p *store.Principal, args
 	if err != nil {
 		return "", err
 	}
-	cards, err := s.mcp.ListFlashcards(ops, wsID, s.Now().UnixMilli(), dueOnly)
+	status := strArg(args, "status")
+	switch status {
+	case "", "all", "new", "due", "learned":
+	default:
+		return "", fmt.Errorf("status must be all, new, due or learned")
+	}
+	cards, _, err := s.mcp.QueryFlashcards(ops, wsID, s.Now().UnixMilli(), mcp.FlashcardFilter{
+		PageID: strArg(args, "pageId"), FolderID: strArg(args, "folderId"), TagID: strArg(args, "tagId"), Query: strArg(args, "query"),
+		Status: status, DueOnly: dueOnly, Limit: intArg(args, "limit", 0), Offset: intArg(args, "offset", 0),
+	})
 	if err != nil {
 		return "", err
 	}

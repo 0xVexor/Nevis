@@ -1,7 +1,7 @@
 // The notes app's state for one workspace in one tab: the page tree, the open documents, and the actions on them.
 // All writes go through the core client (one committed transaction each); this class only decides WHAT to write.
 import { appendDocTask, normalizeFa, removeDocTask, setDocTaskChecked, taskListTemplate } from '@nevis/editor'
-import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
+import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagCard, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
 import { exportBundle, importBundle, mdFileName, toMarkdown, type ImportResult } from '@nevis/bundle'
 import * as Y from 'yjs'
 import { project, writeBody, type PMJson } from '@nevis/schema'
@@ -39,7 +39,7 @@ export class Workspace {
   mirror: Mirror | null = null
   tree: PageTree = buildTree([])
   /** everything structured (databases, rows, tags...) as of the last reload */
-  data: Structured = { pages: [], databases: new Map(), tags: [], savedSearches: [], settings: {}, pageTags: new Map() }
+  data: Structured = { pages: [], databases: new Map(), tags: [], savedSearches: [], settings: {}, pageTags: new Map(), cardTags: new Map() }
   private readonly handles = new Map<string, DocHandle>()
   private readonly opening = new Map<string, Promise<DocHandle>>()
   private readonly closing = new Map<string, Promise<void>>()
@@ -385,6 +385,17 @@ export class Workspace {
     if (!tagId) return
     await tagPage(this.rt.client, id, tagId, on)
     this.rt.written({ ents: [id, tagId] })
+    await this.reload()
+  }
+  /** Adds a tag to one flashcard (creating the tag the first time its name is used) or removes it. */
+  async tagCardByName(cardId: string, name: string, on: boolean) {
+    const key = normalizeFa(name.trim())
+    if (!key) return
+    let tagId = this.data.tags.find(x => normalizeFa(x.name) === key)?.id
+    if (!tagId && on) tagId = await createTag(this.rt.client, { name: name.trim() })
+    if (!tagId) return
+    await tagCard(this.rt.client, cardId, tagId, on)
+    this.rt.written({ ents: [cardId, tagId] })
     await this.reload()
   }
   /** Page metadata (status, icon, favorite): one register each. */

@@ -7,7 +7,9 @@ import { importMarkdownFiles } from '../importMarkdown'
 import { isDesktop } from '../desktop'
 import { mirrorFolder, setMirrorFolder } from '../mirror'
 import { me, type Me } from '../auth'
-import { PreferenceGroup, PreferenceRow, SegmentedChoice } from '../ds'
+import { loadCachedMe } from '../offlineSession'
+import { MobileConfirmSheet, PreferenceGroup, PreferenceRow, SegmentedChoice } from '../ds'
+import { useMobileLayout } from '../useMobileLayout'
 import { DEFAULTS, getSettings, updateSettings } from '../deviceSettings'
 import { t } from '../i18n'
 import { readSynced, writeSynced } from '../workspaceSettings'
@@ -22,14 +24,20 @@ import { PanelHost } from '../shell/panelHost'
 import type { Workspace } from '../workspace'
 
 export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }: { ws: Workspace; initialTab?: string; onTabChange?: (tab: SettingsTab) => void; onLeave?: () => void; onWorkspaces?: () => void }) {
+  const mobile = useMobileLayout()
+  const [confirmReset, setConfirmReset] = useState(false)
   const synced = readSynced(ws)
   const [, setTick] = useState(0)
   useEffect(() => ws.subscribe(() => setTick(n => n + 1)), [ws])
-  const [account, setAccount] = useState<Me | null>(null)
-  useEffect(() => { let dead = false; void me().then(m => { if (!dead) setAccount(m) }, () => undefined); return () => { dead = true } }, [])
+  const [account, setAccount] = useState<Me | null>(() => loadCachedMe())
+  useEffect(() => { let dead = false; void me().then(m => { if (!dead && m) setAccount(m) }, () => undefined); return () => { dead = true } }, [])
   const files = ws.rt.blobStatus()
   const host = useContext(PanelHost)
-  const reset = () => { if (confirm(t('Reset all settings to their defaults? Language and direction stay as they are.'))) { const c = getSettings(); updateSettings({ ...DEFAULTS, lang: c.lang, dir: c.dir }) } }
+  const doReset = () => { const c = getSettings(); updateSettings({ ...DEFAULTS, lang: c.lang, dir: c.dir }) }
+  const reset = () => {
+    if (mobile) { setConfirmReset(true); return }
+    if (confirm(t('Reset all settings to their defaults? Language and direction stay as they are.'))) doReset()
+  }
   const saveExport = async (kind: 'bundle' | 'markdown') => {
     try {
       const bytes = await (kind === 'bundle' ? ws.exportBundle() : ws.exportMarkdown())
@@ -106,6 +114,14 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
           about: <About />,
         }}
         context={category => { const section = SETTINGS_TABS.find(tab => tab.id === category); return section ? <aside className="prefs-preview prefs-context"><h3>{t(section.title)}</h3><p>{t(section.hint)}</p></aside> : null }}
+      />
+      <MobileConfirmSheet
+        open={confirmReset}
+        title={t('Reset all')}
+        message={t('Reset all settings to their defaults? Language and direction stay as they are.')}
+        confirmLabel={t('Reset all')}
+        onConfirm={doReset}
+        onClose={() => setConfirmReset(false)}
       />
     </div>
   )
