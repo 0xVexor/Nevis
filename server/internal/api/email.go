@@ -93,7 +93,7 @@ func (s *Server) joinWaitlist(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad_email", "the e-mail address is not valid", false)
 		return
 	}
-	if ok, retry := s.limiter.Hit("waitlist:"+clientIP(r), waitlistPerIPHour, time.Hour); !ok {
+	if ok, retry := s.limiter.Hit("waitlist:"+s.clientIP(r), waitlistPerIPHour, time.Hour); !ok {
 		failErr(w, rateLimited(retry))
 		return
 	}
@@ -226,7 +226,7 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad_email", "the e-mail address is not valid", false)
 		return
 	}
-	if ok, retry := s.limiter.Hit("forgot:"+clientIP(r), forgotPerIPHour, time.Hour); !ok {
+	if ok, retry := s.limiter.Hit("forgot:"+s.clientIP(r), forgotPerIPHour, time.Hour); !ok {
 		failErr(w, rateLimited(retry))
 		return
 	}

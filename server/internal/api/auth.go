@@ -155,7 +155,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if s.SignupsPerHour > 0 {
 		limit = s.SignupsPerHour
 	}
-	if ok, retry := s.limiter.Hit("signup:"+clientIP(r), limit, signupWindow); !ok {
+	if ok, retry := s.limiter.Hit("signup:"+s.clientIP(r), limit, signupWindow); !ok {
 		failErr(w, apierr.RateLimited(retry))
 		return
 	}
@@ -236,7 +236,7 @@ func (s *Server) signin(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	username := strings.ToLower(strings.TrimSpace(clip(in.Username, 254)))
 	if e := s.guard(ip, username); e != nil {
 		failErr(w, e)
@@ -272,7 +272,7 @@ func (s *Server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	username := strings.ToLower(strings.TrimSpace(clip(in.Username, 40)))
 	if e := s.guard(ip, username); e != nil {
 		failErr(w, e)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/nevis-app/nevis/server/internal/apierr"
@@ -29,7 +30,9 @@ const (
 )
 
 type Config struct {
-	Version string
+	// TrustedProxies lists direct peers that append the client address to X-Forwarded-For.
+	TrustedProxies []netip.Prefix
+	Version        string
 	// DevMode turns on the development bearer token (DevToken) and the creation of a workspace by its first push. Never in production.
 	DevMode  bool
 	DevToken string
