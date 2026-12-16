@@ -273,4 +273,6 @@ export const FA_NEW: Record<string, string> = {
   "Add a tag": "افزودن برچسب",
   "Add a tag to this card": "افزودن برچسب به این کارت",
   "Tag of the deck": "برچسب دسته",
+  "A new version of Nevis is ready.": "نسخهٔ تازهٔ نِویس آماده است.",
+  "Update": "به‌روزرسانی",
 }

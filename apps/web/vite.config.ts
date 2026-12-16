@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, copyFileSync, readFileSync } from 'node:
 import { dirname, join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { serviceWorker } from './pwa/plugin'
 
 // The Go server is reached through the dev server (same origin): no CORS, and the page stays a secure context on localhost.
 // Host must reach the server unchanged: its CSRF guard compares the Origin header with Host (a reverse proxy in production must do the same).
@@ -47,7 +48,7 @@ function excalidrawNoCdn() {
   }
 }
 export default defineConfig({
-  plugins: [react(), excalidrawAssets(), excalidrawNoCdn()],
+  plugins: [react(), excalidrawAssets(), excalidrawNoCdn(), serviceWorker()],
   build: { rollupOptions: { input: { index: 'index.html', bench: 'bench.html', conformance: 'conformance.html', 'desktop-selftest': 'desktop-selftest.html', 'desktop-bench': 'desktop-bench.html', 'desktop-typing': 'desktop-typing.html', 'desktop-sync': 'desktop-sync.html' } } },
   server: { port: 5174, strictPort: true, host: true, https, proxy: { '/v1': server } },
   preview: { port: 5174, strictPort: true, host: true, https, proxy: { '/v1': server } },

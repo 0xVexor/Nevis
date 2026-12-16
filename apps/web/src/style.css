@@ -224,3 +224,6 @@ ul { list-style: none; padding: 0; } .plain li { padding: 1px 0; }
   .mobile-block-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--ds-r-sm); background: transparent; color: var(--ds-text); font: inherit; text-align: start; }
   .mobile-block-menu button[aria-checked='true'] { color: var(--ds-accent); background: var(--ds-accent-soft); }
 }
+
+/* "A new version is ready" (UpdatePrompt.tsx): above the home indicator of an installed app on iPhone */
+.pwa-update { inset-block-end: calc(var(--ds-s6) + env(safe-area-inset-bottom, 0px)); }
