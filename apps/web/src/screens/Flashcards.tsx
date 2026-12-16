@@ -3,7 +3,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { intervalLabel, isDue, type Grade, type RawCard, type Rec } from '@nevis/core'
-import { Button, Icon, Screen, Stats, dirOf, useMenu, useUIMotion } from '../ds'
+import { Button, ChipButton, Icon, SearchField, Screen, Stats, Tag, dirOf, useMenu, useUIMotion } from '../ds'
+import { deckTagIds, deckTree, flatRows, reviewQueue, type DeckInput, type DeckSort } from '@nevis/core'
 import { commandHint, commandMatches } from '../shortcutCommands'
 import { locale, t } from '../i18n'
 import { go } from '../router'
@@ -29,6 +30,10 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const [data, setData] = useState<{ recs: Map<string, Rec>; times: number[] } | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [deck, setDeck] = useState<string | null>(null)
+  const [tagId, setTagId] = useState('')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<DeckSort>(() => readSort())
+  const [closed, setClosed] = useState<Set<string>>(() => readClosed())
   const [queue, setQueue] = useState<RawCard[]>([])
   const [pos, setPos] = useState(0)
   const motionOf = useUIMotion()
@@ -47,14 +52,18 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const now = Date.now()
   const recs = data?.recs ?? new Map<string, Rec>()
   const dueOf = (list: RawCard[]) => list.filter(c => isDue(recs.get(c.id), now))
-  const due = dueOf(cards)
+  const deckInput: DeckInput = { cards, pages: ws.data.pages, pageTags: ws.data.pageTags, cardTags: ws.data.cardTags, recs, now, untitled: t('Untitled') }
+  const tagIds = deckTagIds(deckInput)
+  const activeTag = tagIds.includes(tagId) ? tagId : ''
+  const due = reviewQueue(deckInput, null, activeTag)
   const num = (n: number) => n.toLocaleString(locale())
 
-  const start = (id: string, practice = false) => {
+  /** A deck reviews its own cards; a group reviews every deck inside it; ALL reviews the decks the tag filter shows. With practice, a deck reviews all its cards, also the ones not due. */
+  const start = (id: string, group = false, practice = false) => {
     if (ratingRef.current || !data) return
-    const list = (id === ALL ? cards : cards.filter(c => c.pageId === id))
-    const target = practice ? list : dueOf(list)
-    const q = [...target].sort((a, b) => (recs.get(a.id)?.due ?? 0) - (recs.get(b.id)?.due ?? 0))
+    const own = cards.filter(c => c.pageId === id)
+    const q = id === ALL ? reviewQueue(deckInput, null, activeTag) : group ? reviewQueue(deckInput, id, activeTag)
+      : (practice ? [...own] : dueOf(own)).sort((a, b) => (recs.get(a.id)?.due ?? 0) - (recs.get(b.id)?.due ?? 0))
     setQueue(q); setPos(0); setDone(0); setShown(false); setDeck(id); started.current = Date.now()
   }
   const card = deck !== null ? queue[pos] : undefined
@@ -100,10 +109,9 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   if (!data) return <Screen title={t('Flashcards')}><div className="ds-empty" role="status">{loadError ? <><span>{t('Could not complete the action. Please try again.')}</span><Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button></> : t('Loading…')}</div></Screen>
 
   if (deck === null) {
-    const decks = [...new Set(cards.map(c => c.pageId))].map(id => {
-      const list = cards.filter(c => c.pageId === id)
-      return { id, title: titleOf.get(id) || t('Untitled'), total: list.length, learned: list.filter(c => recs.has(c.id) && !isDue(recs.get(c.id), now)).length, due: dueOf(list).length }
-    })
+    const rows = flatRows(deckTree(deckInput, { tagId: activeTag, query, sort }), query ? new Set() : closed)
+    const toggleGroup = (id: string) => setClosed(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); writeClosed(next); return next })
+    const tagName = (id: string) => ws.data.tags.find(x => x.id === id)?.name ?? ''
     const next = due[0]
     const minutes = Math.max(1, Math.round((due.length * 8) / 60))
     const endOfTomorrow = new Date(new Date().setHours(23, 59, 59, 999)).getTime() + DAY
@@ -176,20 +184,39 @@ export function Flashcards({ ws }: { ws: Workspace }) {
 
               <section className="ios-fc-decks">
                 <h3>{t('Decks')}</h3>
-                <div className="ios-grouped-card">
-                  {decks.map(d => {
+                <div className="fc-deck-tools">
+                  <SearchField className="fc-deck-search" value={query} onChange={setQuery} label={t('Find a deck')} placeholder={t('Find a deck')} clearLabel={t('Clear')} />
+                  <select className="ds-command-select fc-deck-sort" aria-label={t('Sort decks')} data-testid="fc-sort" value={sort} onChange={e => { const v = e.target.value as DeckSort; setSort(v); writeSort(v) }}>
+                    <option value="title">{t('By title')}</option>
+                    <option value="due">{t('Most due first')}</option>
+                    <option value="recent">{t('Last reviewed first')}</option>
+                  </select>
+                </div>
+                {tagIds.length > 0 && (
+                  <div className="fc-deck-tags" role="group" aria-label={t('Filter decks by tag')}>
+                    <ChipButton aria-pressed={!activeTag} data-active={!activeTag || undefined} onClick={() => setTagId('')}>{t('All decks')}</ChipButton>
+                    {tagIds.map(id => <ChipButton key={id} dir="auto" aria-pressed={activeTag === id} data-active={activeTag === id || undefined} data-testid="fc-tag" onClick={() => setTagId(activeTag === id ? '' : id)}>#{tagName(id)}</ChipButton>)}
+                  </div>
+                )}
+                <div className="ios-grouped-card" data-testid="fc-decks">
+                  {rows.length === 0 && <div className="ds-empty" role="status">{t('No deck matches')}</div>}
+                  {rows.map(d => {
                     const pct = d.total ? Math.round((d.learned / d.total) * 100) : 0
+                    const group = d.kind === 'group'
+                    const open = group && (query !== '' || !closed.has(d.id))
+                    const practice = !group && d.due === 0
                     return (
-                      <div key={d.id} className="ios-fc-deck">
-                        <button type="button" className="ios-fc-deck-main" onClick={() => start(d.id, d.due === 0)}>
-                          <span className="ios-page-row-ic"><Icon name="cards" size={16} /></span>
+                      <div key={`${d.kind}:${d.id}`} className="ios-fc-deck" data-kind={d.kind} data-testid={group ? 'fc-group' : 'fc-deck'} style={{ paddingInlineStart: `${d.depth * 20}px` }}>
+                        {group && <button type="button" className="ios-ds-icon-btn fc-group-toggle" aria-expanded={open} aria-label={open ? t('Close') : t('Open')} onClick={() => toggleGroup(d.id)}><Icon name={open ? 'folder-open' : 'folder'} size={16} /></button>}
+                        <button type="button" className="ios-fc-deck-main" disabled={group && !d.due} onClick={() => start(d.id, group, practice)}>
+                          {!group && <span className="ios-page-row-ic"><Icon name="cards" size={16} /></span>}
                           <span className="ios-fc-deck-info">
                             <b dir={titleDirOf.get(d.id) ?? 'auto'}>{d.title}</b>
                             <small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small>
                             <span className="ios-fc-deck-bar"><i style={{ width: `${pct}%` }} /></span>
                           </span>
                           <span className={'ios-fc-due-pill' + (d.due === 0 ? ' is-practice' : '')}>
-                            {d.due ? t('{n} due', { n: num(d.due) }) : t('Practice')}
+                            {d.due ? t('{n} due', { n: num(d.due) }) : group ? t('Up to date') : t('Practice')}
                           </span>
                         </button>
                       </div>
@@ -226,19 +253,38 @@ export function Flashcards({ ws }: { ws: Workspace }) {
               </section>
               <section className="fc-section" aria-labelledby="fc-decks">
                 <h2 id="fc-decks">{t('Decks')}</h2>
-                <div className="ds-list ds-list--framed">
-                  {decks.map(d => {
+                <div className="fc-deck-tools">
+                  <SearchField className="fc-deck-search" value={query} onChange={setQuery} label={t('Find a deck')} placeholder={t('Find a deck')} clearLabel={t('Clear')} />
+                  <select className="ds-command-select fc-deck-sort" aria-label={t('Sort decks')} data-testid="fc-sort" value={sort} onChange={e => { const v = e.target.value as DeckSort; setSort(v); writeSort(v) }}>
+                    <option value="title">{t('By title')}</option>
+                    <option value="due">{t('Most due first')}</option>
+                    <option value="recent">{t('Last reviewed first')}</option>
+                  </select>
+                </div>
+                {tagIds.length > 0 && (
+                  <div className="fc-deck-tags" role="group" aria-label={t('Filter decks by tag')}>
+                    <ChipButton aria-pressed={!activeTag} data-active={!activeTag || undefined} onClick={() => setTagId('')}>{t('All decks')}</ChipButton>
+                    {tagIds.map(id => <ChipButton key={id} dir="auto" aria-pressed={activeTag === id} data-active={activeTag === id || undefined} data-testid="fc-tag" onClick={() => setTagId(activeTag === id ? '' : id)}>#{tagName(id)}</ChipButton>)}
+                  </div>
+                )}
+                <div className="ds-list ds-list--framed" data-testid="fc-decks">
+                  {rows.length === 0 && <div className="ds-empty" role="status">{t('No deck matches')}</div>}
+                  {rows.map(d => {
                     const pct = d.total ? Math.round((d.learned / d.total) * 100) : 0
+                    const group = d.kind === 'group'
+                    const open = group && (query !== '' || !closed.has(d.id))
                     return (
-                      <div key={d.id} className="ds-list-row fc-deck" dir={dirOf(d.title)} onContextMenu={e => openMenu([
-                        { label: 'Review', icon: <Icon name="cards" />, disabled: !d.due, onSelect: () => start(d.id) },
+                      <div key={`${d.kind}:${d.id}`} className="ds-list-row fc-deck" data-kind={d.kind} data-testid={group ? 'fc-group' : 'fc-deck'} dir={dirOf(d.title)} style={{ paddingInlineStart: `calc(var(--ds-s4) + ${d.depth * 24}px)` }} onContextMenu={e => openMenu([
+                        { label: 'Review', icon: <Icon name="cards" />, disabled: !d.due, onSelect: () => start(d.id, group) },
                         { label: 'Open source page', icon: <Icon name="file" />, onSelect: () => go({ name: 'page', id: d.id }) },
                       ], e)}>
-                        <span className="fc-deck-ic"><Icon name="cards" /></span>
+                        {group
+                          ? <button type="button" className="fc-deck-ic fc-group-toggle" aria-expanded={open} aria-label={open ? t('Close') : t('Open')} onClick={() => toggleGroup(d.id)}><Icon name={open ? 'folder-open' : 'folder'} /></button>
+                          : <span className="fc-deck-ic"><Icon name="cards" /></span>}
                         <span className="ds-list-main"><b dir={titleDirOf.get(d.id) ?? 'auto'}>{d.title}</b><small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small></span>
                         <span className="ds-progress fc-meter" role="progressbar" aria-label={t('Learned')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: pct + '%' }} /></span>
                         <span className="fc-due" data-zero={!d.due || undefined}>{d.due ? t('{n} due', { n: num(d.due) }) : t('Up to date')}</span>
-                        <Button size="sm" variant={d.due ? 'default' : 'ghost'} onClick={() => start(d.id)}>{t('Review')}</Button>
+                        <Button size="sm" variant={d.due ? 'default' : 'ghost'} disabled={!d.due} onClick={() => start(d.id, group)}>{t('Review')}</Button>
                       </div>
                     )
                   })}
@@ -289,6 +335,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
                 <Icon name="arrow-up-right" size={13} className="ds-flip" />
               </button>
               <h2 className="fc-q" dir={card.questionDir ?? 'auto'} data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
+              <div onClick={e => e.stopPropagation()}><CardTags ws={ws} cardId={card.id} pageId={card.pageId} /></div>
               {!shown && <p className="ios-fc-tap-hint">{t('Tap card or button to reveal answer')}</p>}
               {shown && (
                 <div className="ios-fc-answer tiptap" data-testid="fc-answer" dir={card.answerDir ?? undefined}>
@@ -334,6 +381,7 @@ export function Flashcards({ ws }: { ws: Workspace }) {
           <motion.article key={`${pos}`} className="fc-card" aria-live="polite" initial={motionOf.reduced ? false : { opacity: 0, x: document.documentElement.dir === 'rtl' ? -28 : 28 }} animate={{ opacity: 1, x: 0 }} transition={motionOf.spring}>
             <button type="button" className="fc-source" onClick={() => go({ name: 'page', id: card.pageId })} dir={titleDirOf.get(card.pageId) ?? 'auto'} title={t('Open the page')}>{titleOf.get(card.pageId) || t('Untitled')}<Icon name="arrow-up-right" size={13} className="ds-flip" /></button>
             <h2 className="fc-q" dir={card.questionDir ?? 'auto'} data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
+            <CardTags ws={ws} cardId={card.id} pageId={card.pageId} />
             <AnimatePresence initial={false}>{shown && <motion.div key="answer" className="fc-a-wrap" initial={motionOf.reduced ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={motionOf.reduced ? undefined : { opacity: 0, height: 0 }} transition={motionOf.transition}><div className="fc-a tiptap" data-testid="fc-answer" dir={card.answerDir ?? undefined}>{card.answer.split('\n').map((l, i) => <p key={i} dir={card.answerDirs?.[i] ?? card.answerDir ?? 'auto'}>{l}</p>)}</div></motion.div>}</AnimatePresence>
           </motion.article>
           {!shown ? (
@@ -350,6 +398,35 @@ export function Flashcards({ ws }: { ws: Workspace }) {
           <p className="fc-keys">{t('End the session')} <kbd className="ds-kbd">{commandHint('End the session')}</kbd></p>
         </div>
       )}
+    </div>
+  )
+}
+
+// Device-local choices of the deck list: which groups are closed, and the sort order.
+const CLOSED_KEY = 'nevis.flashcards.closed', SORT_KEY = 'nevis.flashcards.sort'
+function readClosed(): Set<string> {
+  try { const v = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]'); return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []) } catch { return new Set() }
+}
+function writeClosed(ids: Set<string>) { try { localStorage.setItem(CLOSED_KEY, JSON.stringify([...ids])) } catch { /* private mode: keep it for this session */ } }
+function readSort(): DeckSort { try { const v = localStorage.getItem(SORT_KEY); return v === 'due' || v === 'recent' ? v : 'title' } catch { return 'title' } }
+function writeSort(v: DeckSort) { try { localStorage.setItem(SORT_KEY, v) } catch { /* keep it for this session */ } }
+
+/** A card's own tags (removable) and the tags it gets from its deck and the pages above (shown, not removable here), with a field to add one. */
+function CardTags({ ws, cardId, pageId }: { ws: Workspace; cardId: string; pageId: string }) {
+  const [draft, setDraft] = useState('')
+  const nameOf = (id: string) => ws.data.tags.find(x => x.id === id)?.name ?? ''
+  const own = (ws.data.cardTags.get(cardId) ?? []).map(nameOf).filter(Boolean)
+  const inherited: string[] = []
+  const byId = new Map(ws.data.pages.map(p => [p.id, p]))
+  for (let id = pageId, seen = new Set<string>(); id && !seen.has(id); seen.add(id), id = byId.get(id)?.parent ?? '') for (const tg of ws.data.pageTags.get(id) ?? []) { const n = nameOf(tg); if (n && !own.includes(n) && !inherited.includes(n)) inherited.push(n) }
+  const add = () => { const name = draft.trim().replace(/^#/, ''); setDraft(''); if (name) void ws.tagCardByName(cardId, name, true).catch(() => ws.notify(t('Could not complete the action. Please try again.'))) }
+  return (
+    <div className="fc-card-tags" data-testid="fc-card-tags" onKeyDown={e => e.stopPropagation()}>
+      {own.map(n => <Tag key={'own:' + n} label={n} onRemove={() => void ws.tagCardByName(cardId, n, false)} removeLabel={t('Remove tag')} />)}
+      {inherited.map(n => <span key={'deck:' + n} className="fc-card-tag-inherited" dir="auto" title={t('Tag of the deck')}>#{n}</span>)}
+      <input className="fc-card-tag-input" dir="auto" list="fc-tag-names" value={draft} placeholder={t('Add a tag')} aria-label={t('Add a tag to this card')} data-testid="fc-card-tag-input"
+        onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') setDraft('') }} onBlur={add} />
+      <datalist id="fc-tag-names">{ws.data.tags.map(x => <option key={x.id} value={x.name} />)}</datalist>
     </div>
   )
 }

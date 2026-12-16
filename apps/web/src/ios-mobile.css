@@ -1680,7 +1680,11 @@
   .ios-fc-activity header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
   .ios-fc-activity header small { color: var(--ds-text-2); }
   .ios-fc-decks h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
-  .ios-fc-deck { border-top: 1px solid var(--ds-line); }
+  .ios-fc-deck { border-top: 1px solid var(--ds-line); display: flex; align-items: center; }
+  .ios-fc-deck > .fc-group-toggle { flex: none; margin-inline-start: 8px; }
+  .ios-fc-deck > .ios-fc-deck-main { flex: 1; min-width: 0; }
+  .ios-fc-decks .fc-deck-tools { display: flex; gap: 8px; margin-block-end: 8px; }
+  .ios-fc-decks .fc-deck-tags { margin-block-end: 8px; }
   .ios-fc-deck:first-child { border-top: 0; }
   .ios-fc-deck-main {
     width: 100%;
