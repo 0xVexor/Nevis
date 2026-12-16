@@ -1,5 +1,6 @@
-import { cpSync, existsSync, mkdirSync, copyFileSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -46,8 +47,50 @@ function excalidrawNoCdn() {
     },
   }
 }
+function nevisPwaPrecache() {
+  const skipHtml = new Set(['bench.html', 'conformance.html', 'desktop-selftest.html', 'desktop-bench.html', 'desktop-typing.html', 'desktop-sync.html'])
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      if (statSync(full).isDirectory()) walk(full, out)
+      else out.push(full)
+    }
+    return out
+  }
+  return {
+    name: 'nevis-pwa-precache',
+    apply: 'build' as const,
+    closeBundle() {
+      const distDir = join(import.meta.dirname, 'dist')
+      if (!existsSync(distDir)) return
+      const indexHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
+      const entryRefs = new Set<string>()
+      for (const match of indexHtml.matchAll(/["']\/(assets\/[^"']+)["']/g)) {
+        if (match[1]) entryRefs.add(match[1])
+      }
+      const routeChunkPrefix = /^(?:assets\/(?:DatabaseView|DatabaseToolbar|DatabaseRowPeek|Flashcards|History|Settings|Graph|GraphView|Templates|RowPage|BoardPage|Databases|DrawingModal|PublicShareView|MobileBlockBar|vazirmatn)-)/
+      const files = walk(distDir)
+        .map(f => relative(distDir, f).replace(/\\/g, '/'))
+        .filter(f => {
+          if (f === 'sw.js' || f === 'sw-precache.json' || skipHtml.has(f)) return false
+          if (f.startsWith('excalidraw-assets/')) return false
+          if (f.startsWith('assets/')) return entryRefs.has(f) || routeChunkPrefix.test(f)
+          return true
+        })
+        .sort()
+      const hash = createHash('sha256')
+      for (const f of files) {
+        hash.update(f)
+        hash.update(readFileSync(join(distDir, f)))
+      }
+      const urls = files.map(f => '/' + f)
+      writeFileSync(join(distDir, 'sw-precache.json'), JSON.stringify({ version: hash.digest('hex').slice(0, 12), urls }))
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), excalidrawAssets(), excalidrawNoCdn()],
+  plugins: [react(), excalidrawAssets(), excalidrawNoCdn(), nevisPwaPrecache()],
   build: { rollupOptions: { input: { index: 'index.html', bench: 'bench.html', conformance: 'conformance.html', 'desktop-selftest': 'desktop-selftest.html', 'desktop-bench': 'desktop-bench.html', 'desktop-typing': 'desktop-typing.html', 'desktop-sync': 'desktop-sync.html' } } },
   server: { port: 5174, strictPort: true, host: true, https, proxy: { '/v1': server } },
   preview: { port: 5174, strictPort: true, host: true, https, proxy: { '/v1': server } },

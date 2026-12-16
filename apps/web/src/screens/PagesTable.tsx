@@ -3,10 +3,14 @@ import type { Page, PageStatus } from '../shell/model'
 import { normalizeForSearch as normalizeFa } from '@nevis/text-fa'
 import { STATUS, allTags, wordCount } from '../shell/meta'
 import { ago } from '../shell/ago'
+import { pageExcerpt } from '../shell/docNode'
 import { iconNode } from '../ds/iconSet'
-import { Button, ChipButton, Dropdown, Icon, Screen, SearchField, Tag, contextMenuAnchor, useMenu, type MenuItem } from '../ds'
+import { Button, ChipButton, Dropdown, Icon, Screen, SearchField, SwipeDeleteRow, Tag, contextMenuAnchor, useMenu, type MenuItem } from '../ds'
+import { go } from '../router'
+import { useMobileLayout } from '../useMobileLayout'
 import { PageContextMenu } from '../shell/pageContextMenu'
 import { PageStatusChip } from '../shell/PageStatusChip'
+import { PageIcon } from '../shell/PageIcon'
 import { t, locale } from '../i18n'
 
 type SortKey = 'title' | 'path' | 'status' | 'updatedAt' | 'words'
@@ -15,7 +19,7 @@ type StatusFilter = '' | PageStatus | 'none'
 const ORDER: Record<string, number> = { todo: 1, doing: 2, done: 3 }
 
 /** Every page as a table: filter by text, tag and status; sort by any column; change the status in place. */
-export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]; onOpen: (id: string) => void; onStatus: (id: string, s: PageStatus | undefined) => void; onClose: () => void }) {
+export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pages: Page[]; onOpen: (id: string) => void; onStatus: (id: string, s: PageStatus | undefined) => void; onClose: () => void; onDelete?: (id: string) => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!e.defaultPrevented && e.key === 'Escape' && !document.querySelector('[role="dialog"], .ds-pop, .ds-menu')) onClose()
@@ -23,6 +27,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
+  const mobile = useMobileLayout()
   const pageMenu = useContext(PageContextMenu)
   const [q, setQ] = useState('')
   const [tags, setTags] = useState<string[]>([])
@@ -88,6 +93,86 @@ export function PagesTable({ pages, onOpen, onStatus, onClose }: { pages: Page[]
       </button>
     </th>
   )
+
+  if (mobile) {
+    return (
+      <div className="ios-pages-tab">
+        <header className="ios-pages-head">
+          <h1>{t('Pages')}</h1>
+          <button type="button" className="ios-trash-pill" onClick={() => go({ name: 'trash' })}>
+            <Icon name="trash" size={14} />
+            <span>{t('Trash')}</span>
+          </button>
+        </header>
+
+        <div className="ios-search-box">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            value={q}
+            dir="auto"
+            placeholder={t('Search pages')}
+            aria-label={t('Search pages')}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button type="button" className="ios-search-clear" aria-label={t('Clear')} onClick={() => setQ('')}>
+              <Icon name="x" size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="pt-wrap ios-pages-list-wrap">
+          {rows.length === 0 ? (
+            <p className="ios-pages-empty">{q.trim() ? t('No matching pages') : t('Create your first page below.')}</p>
+          ) : (
+            <div className="ios-grouped-card">
+              {rows.slice(0, cap).map(({ p }) => {
+                const excerpt = pageExcerpt(p.content)
+                return (
+                  <SwipeDeleteRow
+                    key={p.id}
+                    onDelete={onDelete ? () => onDelete(p.id) : undefined}
+                    onLongPress={pageMenu ? () => pageMenu(p.id, new DOMRect(0, 0, 0, 0)) : undefined}
+                  >
+                    <div className="ios-page-row" data-testid="all-pages-row">
+                      <button type="button" className="ios-page-row-main" onClick={() => open(p.id)}>
+                        <span className="ios-page-row-ic">
+                          <PageIcon page={p} />
+                        </span>
+                        <span className="ios-page-row-body">
+                          <span className="pt-title ios-page-row-title" dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>
+                          <small className="ios-page-row-meta" dir={excerpt ? (p.excerptDir ?? 'auto') : undefined}>{excerpt || ago(p.updatedAt)}</small>
+                        </span>
+                        <Icon name="chevron-right" size={13} className="ds-flip ios-page-row-chev" />
+                      </button>
+                      {pageMenu && (
+                        <button
+                          type="button"
+                          className="ios-page-row-more"
+                          aria-label={t('Page actions')}
+                          onClick={(e) => pageMenu(p.id, e.currentTarget.getBoundingClientRect())}
+                        >
+                          <Icon name="more-horizontal" size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </SwipeDeleteRow>
+                )
+              })}
+            </div>
+          )}
+          {rows.length > cap && (
+            <div className="pt-more">
+              <Button variant="ghost" data-testid="pt-more" onClick={() => setCap(c => c + 100)}>
+                {t('Show more')} ({rows.length - cap})
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <Screen width="wide" title={t('All pages')} description={filtered ? t('{n} of {total} pages', { n: rows.length, total: real.length }) : t('{n} pages', { n: real.length })}>
