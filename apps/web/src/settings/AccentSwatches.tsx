@@ -7,9 +7,12 @@ import { t } from '../i18n'
 export const ACCENTS = [
   { value: null, label: 'Teal' },
   { value: '#6857f0', label: 'Violet' },
-  { value: '#3b6cf6', label: 'Blue' },
-  { value: '#22b07d', label: 'Green' },
-  { value: '#ef5b4f', label: 'Coral' },
+  { value: '#2563eb', label: 'Cobalt' },
+  { value: '#0d9488', label: 'Jade' },
+  { value: '#10b981', label: 'Emerald' },
+  { value: '#e11d48', label: 'Rose' },
+  { value: '#d97706', label: 'Amber' },
+  { value: '#9333ea', label: 'Plum' },
 ] as const
 
 /** The accent choice shared by Settings and first launch. Writes the real accent setting. */

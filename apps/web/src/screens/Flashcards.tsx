@@ -8,6 +8,7 @@ import { deckTagIds, deckTree, flatRows, reviewQueue, type DeckInput, type DeckS
 import { commandHint, commandMatches } from '../shortcutCommands'
 import { locale, t } from '../i18n'
 import { go } from '../router'
+import { useMobileLayout } from '../useMobileLayout'
 import type { Workspace } from '../workspace'
 
 const GRADES: { grade: Grade; name: string; tone: string }[] = [
@@ -25,6 +26,7 @@ const localizedInterval = (rec: Rec | undefined, grade: Grade, now: number) => {
 }
 
 export function Flashcards({ ws }: { ws: Workspace }) {
+  const mobile = useMobileLayout()
   const [data, setData] = useState<{ recs: Map<string, Rec>; times: number[] } | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [deck, setDeck] = useState<string | null>(null)
@@ -56,11 +58,12 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const due = reviewQueue(deckInput, null, activeTag)
   const num = (n: number) => n.toLocaleString(locale())
 
-  /** A deck reviews its own cards; a group reviews every deck inside it; ALL reviews the decks the tag filter shows. */
-  const start = (id: string, group = false) => {
+  /** A deck reviews its own cards; a group reviews every deck inside it; ALL reviews the decks the tag filter shows. With practice, a deck reviews all its cards, also the ones not due. */
+  const start = (id: string, group = false, practice = false) => {
     if (ratingRef.current || !data) return
+    const own = cards.filter(c => c.pageId === id)
     const q = id === ALL ? reviewQueue(deckInput, null, activeTag) : group ? reviewQueue(deckInput, id, activeTag)
-      : dueOf(cards.filter(c => c.pageId === id)).sort((a, b) => (recs.get(a.id)?.due ?? 0) - (recs.get(b.id)?.due ?? 0))
+      : (practice ? [...own] : dueOf(own)).sort((a, b) => (recs.get(a.id)?.due ?? 0) - (recs.get(b.id)?.due ?? 0))
     setQueue(q); setPos(0); setDone(0); setShown(false); setDeck(id); started.current = Date.now()
   }
   const card = deck !== null ? queue[pos] : undefined
@@ -121,6 +124,111 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     const chartMax = Math.max(1, ...chart.map(d => d.count))
     let streak = 0
     for (let off = perDay.has(dayKey(now)) ? 0 : 1; perDay.has(dayKey(now - off * DAY)); off++) streak++
+    if (mobile) {
+      return (
+        <div ref={rootRef} tabIndex={-1} className="ios-fc-screen" data-testid="flashcards">
+          <div className="ios-fc-head">
+            <h1>{t('Flashcards')}</h1>
+            <p>{t('Every toggle block is a card: its title asks, its content answers')}</p>
+          </div>
+          {cards.length === 0 ? (
+            <div className="ios-empty-card" data-testid="no-cards">
+              <span className="ios-empty-ic"><Icon name="cards" size={26} /></span>
+              <b>{t('No cards yet')}</b>
+              <p>{t('Add a toggle to any page with /toggle. Write the question as its title and the answer inside.')}</p>
+            </div>
+          ) : (
+            <>
+              <section className="ios-fc-hero">
+                <div className="ios-fc-hero-top">
+                  <span className={'ios-fc-badge' + (due.length === 0 ? ' is-done' : '')}>
+                    <Icon name={due.length > 0 ? 'cards' : 'check-circle'} size={13} />
+                    {t(due.length > 0 ? 'Ready to study' : 'You are up to date')}
+                  </span>
+                  {due.length > 0 && <small>{t('About {m} min. Cards you miss come back before the session ends.', { m: num(minutes) }).split('.')[0]}</small>}
+                </div>
+                <h2 data-testid="fc-due">{due.length === 0 ? t('You are up to date') : due.length === 1 ? t('1 card is waiting') : t('{n} cards are waiting', { n: num(due.length) })}</h2>
+                {next && <p className="ios-fc-preview" dir={next.questionDir ?? 'auto'}>{next.question}</p>}
+                {due.length > 0 ? (
+                  <button type="button" className="ios-fc-start-btn" data-testid="fc-start" onClick={() => start(ALL)}>
+                    <span>{t('Start review')}</span>
+                    <Icon name="arrow-right" size={16} className="ds-flip" />
+                  </button>
+                ) : (
+                  <p className="ios-fc-upcoming">{Number.isFinite(upcoming) ? t('Next card is due {when}.', { when: new Date(upcoming).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Nothing is scheduled yet')}</p>
+                )}
+              </section>
+
+              <div className="ios-fc-stats">
+                <div className="ios-fc-stat is-orange"><b>{num(perDay.get(dayKey(now)) ?? 0)}</b><small>{t('reviewed today')}</small></div>
+                <div className="ios-fc-stat is-red"><b>{num(streak)}</b><small>{t('day streak')}</small></div>
+                <div className="ios-fc-stat is-blue"><b>{num(dueTomorrow)}</b><small>{t('due tomorrow')}</small></div>
+                <div className="ios-fc-stat is-accent"><b>{num(times.length)}</b><small>{t('reviews in total')}</small></div>
+              </div>
+
+              <section className="ios-fc-activity">
+                <header>
+                  <b>{t('Last 14 days')}</b>
+                  <small>{t('{n} reviews in these 14 days', { n: num(chart.reduce((a, d) => a + d.count, 0)) })}</small>
+                </header>
+                <div className="mhs-activity-bars">
+                  {chart.map((d, i) => {
+                    const isToday = i === chart.length - 1
+                    const pct = d.count === 0 ? 14 : Math.max(24, Math.round((d.count / chartMax) * 100))
+                    return (
+                      <span key={d.day} className={'mhs-activity-bar' + (d.count > 0 ? ' is-active' : '') + (isToday && d.count > 0 ? ' is-today' : '')} style={{ height: `${pct}%` }} />
+                    )
+                  })}
+                </div>
+              </section>
+
+              <section className="ios-fc-decks">
+                <h3>{t('Decks')}</h3>
+                <div className="fc-deck-tools">
+                  <SearchField className="fc-deck-search" value={query} onChange={setQuery} label={t('Find a deck')} placeholder={t('Find a deck')} clearLabel={t('Clear')} />
+                  <select className="ds-command-select fc-deck-sort" aria-label={t('Sort decks')} data-testid="fc-sort" value={sort} onChange={e => { const v = e.target.value as DeckSort; setSort(v); writeSort(v) }}>
+                    <option value="title">{t('By title')}</option>
+                    <option value="due">{t('Most due first')}</option>
+                    <option value="recent">{t('Last reviewed first')}</option>
+                  </select>
+                </div>
+                {tagIds.length > 0 && (
+                  <div className="fc-deck-tags" role="group" aria-label={t('Filter decks by tag')}>
+                    <ChipButton aria-pressed={!activeTag} data-active={!activeTag || undefined} onClick={() => setTagId('')}>{t('All decks')}</ChipButton>
+                    {tagIds.map(id => <ChipButton key={id} dir="auto" aria-pressed={activeTag === id} data-active={activeTag === id || undefined} data-testid="fc-tag" onClick={() => setTagId(activeTag === id ? '' : id)}>#{tagName(id)}</ChipButton>)}
+                  </div>
+                )}
+                <div className="ios-grouped-card" data-testid="fc-decks">
+                  {rows.length === 0 && <div className="ds-empty" role="status">{t('No deck matches')}</div>}
+                  {rows.map(d => {
+                    const pct = d.total ? Math.round((d.learned / d.total) * 100) : 0
+                    const group = d.kind === 'group'
+                    const open = group && (query !== '' || !closed.has(d.id))
+                    const practice = !group && d.due === 0
+                    return (
+                      <div key={`${d.kind}:${d.id}`} className="ios-fc-deck" data-kind={d.kind} data-testid={group ? 'fc-group' : 'fc-deck'} style={{ paddingInlineStart: `${d.depth * 20}px` }}>
+                        {group && <button type="button" className="ios-ds-icon-btn fc-group-toggle" aria-expanded={open} aria-label={open ? t('Close') : t('Open')} onClick={() => toggleGroup(d.id)}><Icon name={open ? 'folder-open' : 'folder'} size={16} /></button>}
+                        <button type="button" className="ios-fc-deck-main" disabled={group && !d.due} onClick={() => start(d.id, group, practice)}>
+                          {!group && <span className="ios-page-row-ic"><Icon name="cards" size={16} /></span>}
+                          <span className="ios-fc-deck-info">
+                            <b dir={titleDirOf.get(d.id) ?? 'auto'}>{d.title}</b>
+                            <small>{t(d.total === 1 ? '1 card, {m} learned' : '{n} cards, {m} learned', { n: num(d.total), m: num(d.learned) })}</small>
+                            <span className="ios-fc-deck-bar"><i style={{ width: `${pct}%` }} /></span>
+                          </span>
+                          <span className={'ios-fc-due-pill' + (d.due === 0 ? ' is-practice' : '')}>
+                            {d.due ? t('{n} due', { n: num(d.due) }) : group ? t('Up to date') : t('Practice')}
+                          </span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      )
+    }
     return (
       <Screen title={t('Flashcards')} description={t('Every toggle block is a card: its title asks, its content answers')}>
         <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} data-testid="flashcards">
@@ -201,6 +309,59 @@ export function Flashcards({ ws }: { ws: Workspace }) {
   const pct = total ? Math.round((done / total) * 100) : 0
   const rec = card ? recs.get(card.id) : undefined
   const deckTitle = deck === ALL ? t('All decks') : titleOf.get(deck) || t('Untitled')
+  if (mobile) {
+    return (
+      <div ref={rootRef} tabIndex={-1} className="ios-fc-review" data-testid="fc-review">
+        <header className="ios-fc-review-top">
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Close')} disabled={rating} onClick={() => setDeck(null)}>
+            <Icon name="x" size={16} />
+          </button>
+          <b dir={deck !== ALL ? (titleDirOf.get(deck) ?? 'auto') : 'auto'}>{deckTitle}</b>
+          {card ? <span className="ios-fc-counter">{t('{n} of {m}', { n: num(done + 1), m: num(total) })}</span> : <span className="ios-sub-header-end" />}
+        </header>
+        <div className="ios-fc-review-progress"><i style={{ width: `${pct}%` }} /></div>
+        {!card ? (
+          <div className="ios-empty-card ios-fc-done" data-testid="fc-done">
+            <span className="ios-empty-ic"><Icon name="check-circle" size={28} /></span>
+            <b>{t('All done for now')}</b>
+            <p>{done ? t(done === 1 ? 'You reviewed 1 card.' : 'You reviewed {n} cards.', { n: num(done) }) : ''}</p>
+            <Button variant="primary" disabled={rating} onClick={() => setDeck(null)}>{t('Back to decks')}</Button>
+          </div>
+        ) : (
+          <div className="ios-fc-stage">
+            <article className="ios-fc-card" onClick={() => { if (!shown) setShown(true) }}>
+              <button type="button" className="fc-source" onClick={(e) => { e.stopPropagation(); go({ name: 'page', id: card.pageId }) }} dir={titleDirOf.get(card.pageId) ?? 'auto'}>
+                {titleOf.get(card.pageId) || t('Untitled')}
+                <Icon name="arrow-up-right" size={13} className="ds-flip" />
+              </button>
+              <h2 className="fc-q" dir={card.questionDir ?? 'auto'} data-testid="fc-question" data-long={card.question.length > 90 || undefined}>{card.question}</h2>
+              <div onClick={e => e.stopPropagation()}><CardTags ws={ws} cardId={card.id} pageId={card.pageId} /></div>
+              {!shown && <p className="ios-fc-tap-hint">{t('Tap card or button to reveal answer')}</p>}
+              {shown && (
+                <div className="ios-fc-answer tiptap" data-testid="fc-answer" dir={card.answerDir ?? undefined}>
+                  {card.answer.split('\n').map((l, i) => <p key={i} dir={card.answerDirs?.[i] ?? card.answerDir ?? 'auto'}>{l}</p>)}
+                </div>
+              )}
+            </article>
+            {!shown ? (
+              <button type="button" className="ios-fc-show-btn" data-testid="fc-show" onClick={() => setShown(true)}>
+                {t('Show answer')}
+              </button>
+            ) : (
+              <div className="ios-fc-grades" role="group" aria-label={t('How well did you know it?')}>
+                {GRADES.map(({ grade, name, tone }) => (
+                  <button key={grade} type="button" className="ios-fc-grade" data-tone={tone} data-testid={`fc-grade-${grade}`} disabled={rating} onClick={() => void rate(grade)}>
+                    <b>{t(name)}</b>
+                    <small>{localizedInterval(rec, grade, Date.now())}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div ref={rootRef} tabIndex={-1} style={{ outline: 'none' }} className="fc-review" data-testid="fc-review">
       <div className="fc-top">
