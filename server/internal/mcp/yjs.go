@@ -46,17 +46,26 @@ type WorkspaceSettingsInfo struct {
 	InboxID   string `json:"inboxId,omitempty"`
 }
 
+// FlashcardTag is one of a card's own tags.
+type FlashcardTag struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type FlashcardSummary struct {
-	CardID       string  `json:"cardId"`
-	PageID       string  `json:"pageId"`
-	PageTitle    string  `json:"pageTitle"`
-	Question     string  `json:"question"`
-	Answer       string  `json:"answer"`
-	IsDue        bool    `json:"isDue"`
-	Due          int64   `json:"due"`
-	Reps         int     `json:"reps"`
-	IntervalDays int     `json:"intervalDays"`
-	Ease         float64 `json:"ease"`
+	CardID       string         `json:"cardId"`
+	BlockID      string         `json:"blockId,omitempty"`
+	PageID       string         `json:"pageId"`
+	PageTitle    string         `json:"pageTitle"`
+	Question     string         `json:"question"`
+	Answer       string         `json:"answer"`
+	Tags         []FlashcardTag `json:"tags"`
+	IsNew        bool           `json:"isNew"`
+	IsDue        bool           `json:"isDue"`
+	Due          int64          `json:"due"`
+	Reps         int            `json:"reps"`
+	IntervalDays int            `json:"intervalDays"`
+	Ease         float64        `json:"ease"`
 }
 
 type AttachmentSummary struct {

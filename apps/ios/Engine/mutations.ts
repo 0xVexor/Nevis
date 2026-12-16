@@ -1,4 +1,4 @@
-import { buildTree, Client, createPage, DocHandle, isInside, loadDoc, readPages, reviewCard, setPageMeta, setSetting, type Grade } from '@nevis/core'
+import { buildTree, Client, createPage, createTag, DocHandle, isInside, loadDoc, readPages, readStructured, reviewCard, setPageMeta, setSetting, tagCard, type Grade } from '@nevis/core'
 import { SV } from '@nevis/protocol'
 import { project, writeBody, type PMJson } from '@nevis/schema'
 import {
@@ -122,6 +122,21 @@ export async function mutateCardRate(
   const validGrade = (Math.max(0, Math.min(3, Math.round(Number(grade)))) as Grade)
   await reviewCard(rt.client, String(cardId), validGrade, Date.now(), Number(durationMs || 0))
   rt.written({ ents: [String(cardId)] })
+}
+
+/** Adds a tag to one card by name (a new name creates the tag) or removes it. */
+export async function mutateCardTag(
+  rt: SyncRuntime,
+  { cardId, name, on = true }: { cardId: string; name: string; on?: boolean },
+): Promise<void> {
+  const clean = String(name ?? '').trim().replace(/^#/, '')
+  if (!clean) return
+  const st = await readStructured(rt.store)
+  let tagId = st.tags.find(x => x.name.trim().toLocaleLowerCase() === clean.toLocaleLowerCase())?.id
+  if (!tagId && on) tagId = await createTag(rt.client, { name: clean })
+  if (!tagId) return
+  await tagCard(rt.client, String(cardId), tagId, Boolean(on))
+  rt.written({ ents: [String(cardId), tagId] })
 }
 
 // Only the one-time local prototype import may synthesize a complete body, and only for a new ID.

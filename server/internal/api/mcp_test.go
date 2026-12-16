@@ -567,3 +567,194 @@ func TestMCPStructuredBlocksGenericsAndLinks(t *testing.T) {
 		t.Fatalf("expected backlink from overview page in get_page_backlinks, got %s", backlinksRaw)
 	}
 }
+
+func TestMCPFlashcardOrganization(t *testing.T) {
+	m := newM4(t)
+	ownerTok := m.signup(t, "cardowner", "laptop").body["token"].(string)
+	wsID := m.do(t, "POST", "/v1/ws", map[string]any{"name": "Study"}, bearer(ownerTok)).body["id"].(string)
+	mcpTok := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "CardAgent"}, bearer(ownerTok)).body["token"].(string)
+
+	call := func(id int, name string, args map[string]any) (string, bool) {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(string(body)))
+		req.Header.Set("Authorization", "Bearer "+mcpTok)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		m.srv.Config.Handler.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("mcp %s = %d %s", name, w.Code, w.Body.String())
+		}
+		var resp map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		res := resp["result"].(map[string]any)
+		return res["content"].([]any)[0].(map[string]any)["text"].(string), res["isError"] == true
+	}
+	must := func(id int, name string, args map[string]any) map[string]any {
+		text, isErr := call(id, name, args)
+		if isErr {
+			t.Fatalf("%s failed: %s", name, text)
+		}
+		var out map[string]any
+		_ = json.Unmarshal([]byte(text), &out)
+		return out
+	}
+	list := func(id int, args map[string]any) []map[string]any {
+		args["workspaceId"] = wsID
+		text, isErr := call(id, "list_flashcards", args)
+		if isErr {
+			t.Fatalf("list_flashcards failed: %s", text)
+		}
+		var out []map[string]any
+		_ = json.Unmarshal([]byte(text), &out)
+		return out
+	}
+
+	// a folder with a deck inside, made by create_flashcards with newDeckTitle
+	folder := must(1, "create_page", map[string]any{"workspaceId": wsID, "title": "Java"})
+	folderID := folder["id"].(string)
+	must(2, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": folderID, "kind": "folder"})
+	made := must(3, "create_flashcards", map[string]any{"workspaceId": wsID, "newDeckTitle": "Collections", "parentId": folderID, "cards": []any{
+		map[string]any{"question": "What is a List?", "answer": "An **ordered** collection."},
+		map[string]any{"question": "What is a Set?", "answer": "A collection with no duplicates."},
+		map[string]any{"question": "What is a List?", "answer": "duplicate in the same call"},
+		map[string]any{"question": "هش‌مپ چیست؟", "answer": "نگاشت کلید به مقدار."},
+	}})
+	deckA := made["deckId"].(string)
+	if made["deckCreated"] != true || len(made["added"].([]any)) != 3 || len(made["skipped"].([]any)) != 1 {
+		t.Fatalf("create_flashcards report: %v", made)
+	}
+	other := must(4, "create_flashcards", map[string]any{"workspaceId": wsID, "newDeckTitle": "Spring", "cards": []any{
+		map[string]any{"question": "What is a bean?", "answer": "An object that Spring manages."},
+	}})
+	deckB := other["deckId"].(string)
+
+	// exactly one of pageId / newDeckTitle
+	if _, isErr := call(5, "create_flashcards", map[string]any{"workspaceId": wsID, "cards": []any{map[string]any{"question": "q", "answer": "a"}}}); !isErr {
+		t.Fatalf("create_flashcards without a deck must fail")
+	}
+
+	// decks, filtered by folder
+	text, _ := call(6, "list_flashcard_decks", map[string]any{"workspaceId": wsID})
+	var decks []map[string]any
+	_ = json.Unmarshal([]byte(text), &decks)
+	if len(decks) != 2 {
+		t.Fatalf("expected 2 decks, got %s", text)
+	}
+	text, _ = call(7, "list_flashcard_decks", map[string]any{"workspaceId": wsID, "folderId": folderID})
+	decks = nil
+	_ = json.Unmarshal([]byte(text), &decks)
+	if len(decks) != 1 || decks[0]["deckId"] != deckA || decks[0]["total"].(float64) != 3 || decks[0]["new"].(float64) != 3 {
+		t.Fatalf("expected the Collections deck in the folder, got %s", text)
+	}
+	if path := decks[0]["folder"].([]any); len(path) != 1 || path[0].(map[string]any)["id"] != folderID {
+		t.Fatalf("expected folder path [Java], got %v", decks[0]["folder"])
+	}
+
+	// list filters: folder, deck, query, status, paging
+	if got := list(8, map[string]any{"folderId": folderID}); len(got) != 3 {
+		t.Fatalf("folder filter: %v", got)
+	}
+	if got := list(9, map[string]any{"pageId": deckB}); len(got) != 1 {
+		t.Fatalf("deck filter: %v", got)
+	}
+	setCards := list(10, map[string]any{"query": "duplicates"})
+	if len(setCards) != 1 || setCards[0]["question"] != "What is a Set?" {
+		t.Fatalf("query filter: %v", setCards)
+	}
+	if got := list(11, map[string]any{"limit": 2, "offset": 2}); len(got) != 2 {
+		t.Fatalf("paging: %v", got)
+	}
+	setID := setCards[0]["cardId"].(string)
+	must(12, "review_flashcard", map[string]any{"workspaceId": wsID, "cardId": setID, "rating": 2})
+	if got := list(13, map[string]any{"status": "learned"}); len(got) != 1 || got[0]["cardId"] != setID {
+		t.Fatalf("status learned: %v", got)
+	}
+	if got := list(14, map[string]any{"status": "new"}); len(got) != 3 {
+		t.Fatalf("status new: %v", got)
+	}
+
+	// update: a new answer keeps the id; a new question needs resetSchedule
+	up := must(15, "update_flashcard", map[string]any{"workspaceId": wsID, "cardId": setID, "answer": "A collection of **unique** items."})
+	if up["cardId"] != setID || up["scheduleReset"] != false {
+		t.Fatalf("answer update: %v", up)
+	}
+	if _, isErr := call(16, "update_flashcard", map[string]any{"workspaceId": wsID, "cardId": setID, "question": "What is a HashSet?"}); !isErr {
+		t.Fatalf("question change without resetSchedule must fail")
+	}
+	up = must(17, "update_flashcard", map[string]any{"workspaceId": wsID, "cardId": setID, "question": "What is a HashSet?", "resetSchedule": true})
+	newSetID := up["cardId"].(string)
+	if newSetID == setID || up["scheduleReset"] != true {
+		t.Fatalf("question update: %v", up)
+	}
+	if got := list(18, map[string]any{"query": "unique"}); len(got) != 1 || got[0]["question"] != "What is a HashSet?" {
+		t.Fatalf("after update: %v", got)
+	}
+
+	// move needs the flag, then moves the card with its content
+	if _, isErr := call(19, "move_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{newSetID}, "targetPageId": deckB, "acceptScheduleReset": false}); !isErr {
+		t.Fatalf("move without acceptScheduleReset must fail")
+	}
+	mv := must(20, "move_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{newSetID}, "targetPageId": deckB, "acceptScheduleReset": true})
+	if len(mv["moved"].([]any)) != 1 || mv["fromDeckId"] != deckA {
+		t.Fatalf("move report: %v", mv)
+	}
+	inB := list(21, map[string]any{"pageId": deckB})
+	if len(inB) != 2 || !strings.Contains(inB[1]["answer"].(string), "**unique**") {
+		t.Fatalf("after move, deck B: %v", inB)
+	}
+	if got := list(22, map[string]any{"pageId": deckA}); len(got) != 2 {
+		t.Fatalf("after move, deck A: %v", got)
+	}
+
+	// card tags: by name (creates the tag), filter across decks, kept through a move
+	hashSetID := mv["moved"].([]any)[0].(map[string]any)["cardId"].(string)
+	tg := must(30, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{hashSetID}, "tagName": "Data structures"})
+	tagID := tg["tagId"].(string)
+	if len(tg["changed"].([]any)) != 1 {
+		t.Fatalf("tag_flashcards report: %v", tg)
+	}
+	bean := list(31, map[string]any{"query": "bean"})[0]["cardId"].(string)
+	must(32, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{bean}, "tagId": tagID})
+	if got := list(33, map[string]any{"tagId": tagID}); len(got) != 2 {
+		t.Fatalf("tag filter across decks: %v", got)
+	}
+	tagged := list(34, map[string]any{"query": "unique"})
+	if tags, _ := tagged[0]["tags"].([]any); len(tags) != 1 || tags[0].(map[string]any)["name"] != "Data structures" {
+		t.Fatalf("card tags in list_flashcards: %v", tagged)
+	}
+	mv2 := must(35, "move_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{bean}, "targetPageId": deckA, "acceptScheduleReset": true})
+	movedBean := mv2["moved"].([]any)[0].(map[string]any)["cardId"].(string)
+	if got := list(36, map[string]any{"tagId": tagID, "pageId": deckA}); len(got) != 1 || got[0]["cardId"] != movedBean {
+		t.Fatalf("moved card keeps its tag: %v", got)
+	}
+	must(37, "tag_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{movedBean}, "tagId": tagID, "on": false})
+	if got := list(38, map[string]any{"tagId": tagID}); len(got) != 1 {
+		t.Fatalf("after untag: %v", got)
+	}
+	made2 := must(39, "create_flashcards", map[string]any{"workspaceId": wsID, "pageId": deckB, "cards": []any{
+		map[string]any{"question": "What is a Map?", "answer": "Keys to values.", "tags": []any{"data structures", "#Maps"}},
+	}})
+	if len(made2["added"].([]any)) != 1 {
+		t.Fatalf("create with tags: %v", made2)
+	}
+	if got := list(40, map[string]any{"query": "Keys to values"}); len(got[0]["tags"].([]any)) != 2 {
+		t.Fatalf("created card tags: %v", got)
+	}
+	if got := list(41, map[string]any{"tagId": tagID}); len(got) != 2 {
+		t.Fatalf("existing tag reused by name (case-insensitive): %v", got)
+	}
+
+	// delete removes the toggle block
+	listID := list(23, map[string]any{"query": "ordered"})[0]["cardId"].(string)
+	del := must(24, "delete_flashcards", map[string]any{"workspaceId": wsID, "cardIds": []any{listID}})
+	if len(del["removed"].([]any)) != 1 {
+		t.Fatalf("delete report: %v", del)
+	}
+	if got := list(25, map[string]any{"pageId": deckA}); len(got) != 2 {
+		t.Fatalf("after delete, deck A: %v", got)
+	}
+	page := must(26, "read_page", map[string]any{"workspaceId": wsID, "pageId": deckA})
+	if body, _ := json.Marshal(page); strings.Contains(string(body), "What is a List?") {
+		t.Fatalf("deleted card still on the page: %s", body)
+	}
+}
