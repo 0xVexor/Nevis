@@ -205,11 +205,16 @@ export function MobileHomeChrome({
           className="mhs-dock"
           onTouchStart={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
           onTouchMove={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
-          onTouchEnd={() => {
+          onTouchEnd={(event) => {
             const released = dockHovered
             setDockDragX(null)
             setDockHovered(null)
-            if (released === 3) setNewSheet(true)
+            if (released === 3) {
+              // WebKit sends a synthetic click at the release point. Once the
+              // sheet mounts that click can hit the new sheet instead of the dock.
+              event.preventDefault()
+              setNewSheet(true)
+            }
           }}
           onTouchCancel={() => { setDockDragX(null); setDockHovered(null) }}
         >
