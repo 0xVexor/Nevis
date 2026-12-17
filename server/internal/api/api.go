@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -41,7 +42,8 @@ type Config struct {
 	Secret string
 	// Registration: "open", "invite", "waitlist" or "closed". InviteCodes are the accepted codes when "invite". With
 	// "waitlist", people leave an e-mail address; an admin accepts it (Settings > Waitlist or `nevis-server waitlist
-	// accept`) and the e-mailed invitation lets them sign up. An invite code from InviteCodes also works in this mode.
+	// accept`) and the e-mailed invitation lets them sign up. An invite code from InviteCodes also works in this mode. In
+	// both modes, an admin can also make invite codes in Settings > Invites (stored in the database, see store.InviteCode).
 	Registration string
 	InviteCodes  map[string]bool
 	// PowBits is the difficulty of the sign-up proof of work (0 = off).
@@ -123,6 +125,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /v1/admin/waitlist", s.admin(s.adminWaitlist))
 	s.mux.HandleFunc("POST /v1/admin/waitlist/accept", s.admin(s.adminWaitlistAccept))
 	s.mux.HandleFunc("POST /v1/admin/waitlist/reject", s.admin(s.adminWaitlistReject))
+	s.mux.HandleFunc("GET /v1/admin/invites", s.admin(s.adminInvites))
+	s.mux.HandleFunc("POST /v1/admin/invites", s.admin(s.adminInviteCreate))
+	s.mux.HandleFunc("POST /v1/admin/invites/revoke", s.admin(s.adminInviteRevoke))
 	s.mux.HandleFunc("GET /v1/me", s.authed(s.me))
 	s.mux.HandleFunc("GET /v1/me/appearance", s.authed(s.appearance))
 	s.mux.HandleFunc("PATCH /v1/me/appearance", s.authed(s.appearance))
@@ -202,9 +207,15 @@ func failErr(w http.ResponseWriter, e *apierr.Error) {
 	fail(w, e.Status, e.Code, e.Code, e.Status == 429 || e.Status >= 500, extra)
 }
 
-func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "name": "nevis", "version": s.Version, "proto": Proto, "minProto": MinProto, "registration": s.registration(), "powBits": s.PowBits, "email": s.mailer().Enabled(),
-		"inviteCodes": s.registration() == "invite" || (s.registration() == "waitlist" && len(s.InviteCodes) > 0)})
+		"inviteCodes": s.registration() == "invite" || (s.registration() == "waitlist" && (len(s.InviteCodes) > 0 || s.hasInviteCodes(r.Context())))})
+}
+
+// hasInviteCodes is true when an admin made an invite code in Settings that still makes accounts.
+func (s *Server) hasInviteCodes(ctx context.Context) bool {
+	ok, err := s.st.HasInviteCodes(ctx)
+	return err == nil && ok
 }
 
 func (s *Server) registration() string {

@@ -124,28 +124,36 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	inviteHash := ""
+	var inv store.Invite
 	switch s.registration() {
 	case "closed":
 		fail(w, 403, "registration_closed", "this server does not take new accounts", false)
 		return
-	case "invite":
-		if !s.InviteCodes[in.Invite] {
-			fail(w, 400, "bad_invite", "the invite code is wrong", false)
-			return
+	case "invite": // a code from INVITE_CODES or one that an admin made in Settings
+		code := strings.TrimSpace(in.Invite)
+		if !s.InviteCodes[code] {
+			if ok, _ := s.isInviteCode(r, code); !ok {
+				fail(w, 400, "bad_invite", "the invite code is wrong", false)
+				return
+			}
+			inv.Code = auth.InviteCodeHash(code)
 		}
-	case "waitlist": // an invite code (INVITE_CODES), or the invitation from the e-mail, which also proves the address
+	case "waitlist": // an invite code (INVITE_CODES or Settings), or the invitation from the e-mail, which also proves the address
 		code := strings.TrimSpace(in.Invite)
 		if code == "" {
 			fail(w, 403, "waitlist_only", "join the waitlist: you get an e-mail when your account is ready", false)
 			return
 		}
 		if !s.InviteCodes[code] {
-			inviteHash = auth.SHA256Hex(code)
+			if ok, _ := s.isInviteCode(r, code); ok {
+				inv.Code = auth.InviteCodeHash(code)
+			} else {
+				inv.Waitlist = auth.SHA256Hex(code)
+			}
 		}
 	}
 	email := ""
-	if strings.TrimSpace(in.Email) != "" && inviteHash == "" {
+	if strings.TrimSpace(in.Email) != "" && inv.Waitlist == "" {
 		if email = NormalizeEmail(in.Email); email == "" {
 			fail(w, 400, "bad_email", "the e-mail address is not valid", false)
 			return
@@ -179,8 +187,8 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	recovery := auth.NewRecoveryKey()
 	a := store.Account{ID: auth.NewID(), Username: username, PassHash: hash, RecoveryHash: auth.RecoveryHash(recovery), Email: email}
-	if inviteHash != "" {
-		invited, err := s.st.InvitationEmail(r.Context(), inviteHash)
+	if inv.Waitlist != "" {
+		invited, err := s.st.InvitationEmail(r.Context(), inv.Waitlist)
 		if err != nil {
 			fail(w, 400, "bad_invite", "the invitation is wrong, used or expired", false)
 			return
@@ -188,7 +196,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		a.Email, a.EmailVerified = invited, s.Now().UnixMilli()
 	}
 	d, token := s.newDevice(a.ID, in)
-	if err := s.st.CreateAccount(r.Context(), a, d, auth.SHA256Hex(token), inviteHash); err != nil {
+	if err := s.st.CreateAccount(r.Context(), a, d, auth.SHA256Hex(token), inv); err != nil {
 		if errors.Is(err, store.ErrUsernameTaken) {
 			fail(w, 409, "username_taken", "this user name is taken", false)
 			return
@@ -211,6 +219,15 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.sessionResponse(w, &a, d, token, map[string]any{"recoveryKey": recovery})
+}
+
+// isInviteCode is true when `code` is an invite code from Settings that still makes accounts. A waitlist invitation (43
+// URL-safe characters) is never one, so it is not looked up.
+func (s *Server) isInviteCode(r *http.Request, code string) (bool, error) {
+	if code == "" || len(code) > 40 {
+		return false, nil
+	}
+	return s.st.IsInviteCode(r.Context(), auth.InviteCodeHash(code))
 }
 
 // A fixed hash, verified when the user name does not exist, so that an unknown user costs the same time as a wrong password.

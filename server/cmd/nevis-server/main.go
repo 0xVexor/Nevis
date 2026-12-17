@@ -6,7 +6,7 @@
 //
 // E-mail (optional): SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM, SMTP_SECURITY (starttls | tls | none) and
 // PUBLIC_URL (the web app's address, used in e-mailed links). Without SMTP_HOST, e-mail is only written to the log.
-// ADMIN_USERS: comma-separated user names that see the waitlist page in Settings (and its /v1/admin routes).
+// ADMIN_USERS: comma-separated user names that see the admin page in Settings (waitlist and invite codes, /v1/admin routes).
 package main
 
 import (
@@ -151,10 +151,6 @@ func main() {
 		}
 	}
 	reg := env("REGISTRATION", "invite")
-	if reg == "invite" && len(invites) == 0 && !devMode {
-		log.Error("REGISTRATION=invite needs INVITE_CODES (comma separated)")
-		os.Exit(1)
-	}
 	switch reg {
 	case "open", "invite", "waitlist", "closed":
 	default:
@@ -166,6 +162,10 @@ func main() {
 		if u = strings.ToLower(strings.TrimSpace(u)); u != "" {
 			admins[u] = true
 		}
+	}
+	if reg == "invite" && len(invites) == 0 && len(admins) == 0 && !devMode {
+		log.Error("REGISTRATION=invite needs INVITE_CODES (comma separated), or ADMIN_USERS who make codes in Settings")
+		os.Exit(1)
 	}
 	sender := mailer(log)
 	publicURL := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
