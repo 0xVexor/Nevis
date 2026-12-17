@@ -75,4 +75,6 @@ jobs:
         run: pnpm --filter web exec playwright test --project=${{ matrix.browser }}
         env:
           CI: '1'
+          # Only the disposable test binary runs in a container with a bind-mounted checkout.
+          GOFLAGS: -buildvcs=false
           NEVIS_BUNDLED_CHROMIUM: '1'
