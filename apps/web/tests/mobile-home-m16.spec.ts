@@ -83,8 +83,8 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
 })
 
 test('tablet layout uses iOS dock and settings pills, and offline cold boot reopens workspace', async ({ context, page }) => {
-  await page.setViewportSize({ width: 820, height: 1180 })
   await page.goto('/')
+  await page.setViewportSize({ width: 820, height: 1180 })
   await page.getByRole('button', { name: 'حساب ندارم' }).click()
   await page.locator('input[name=username]').fill(`tab${Date.now().toString(36)}`)
   await page.locator('input[name=password]').fill('correct horse battery')

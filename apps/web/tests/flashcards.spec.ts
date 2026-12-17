@@ -58,9 +58,14 @@ test('the same card reviewed on two devices while apart: both reviews are kept a
     await b.getByTestId('auth-submit').click()
     await reopenWorkspace(b)
     await expect.poll(() => b.evaluate(() => (window as unknown as { __ws: { search: { cards: () => unknown[] } } }).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
+    // Vite serves the review screen as a lazy chunk. Load it on both devices
+    // before disconnecting, while keeping both reviews entirely offline.
+    for (const p of [a, b]) {
+      await openRailMore(p, 'nav-cards')
+      await expect(p.getByTestId('fc-start')).toBeVisible()
+    }
     await ca.setOffline(true); await cb.setOffline(true)
     for (const [p, grade] of [[a, 2], [b, 3]] as const) {
-      await openRailMore(p, 'nav-cards')
       await p.getByTestId('fc-start').click()
       await p.getByTestId('fc-show').click()
       await p.getByTestId(`fc-grade-${grade}`).click()
