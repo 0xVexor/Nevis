@@ -369,7 +369,7 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
     await page.setViewportSize({ width: 320, height: 700 })
     await page.evaluate(() => document.fonts.ready)
     expect(await page.locator('.pt-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    expect(await page.locator('.pt-title').evaluate(el => el.clientWidth)).toBeGreaterThan(150)
+    await expect.poll(() => page.locator('.pt-title').evaluate(el => el.clientWidth)).toBeGreaterThan(150)
     await page.getByTestId('nav-files').click()
     await expect(page.locator('.fx-t')).toHaveText(title)
     for (const width of [320, 390, 780]) {

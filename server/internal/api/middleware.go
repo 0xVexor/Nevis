@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -88,10 +89,31 @@ func (s *Server) clearCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", HttpOnly: true, Secure: !s.InsecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 }
 
-func clientIP(r *http.Request) string {
-	h, _, err := net.SplitHostPort(r.RemoteAddr)
+func (s *Server) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return h
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	peer = peer.Unmap()
+	for _, prefix := range s.TrustedProxies {
+		if !prefix.Contains(peer) {
+			continue
+		}
+		// Only the last hop is authoritative, even with repeated header lines.
+		values := r.Header.Values("X-Forwarded-For")
+		if len(values) == 0 {
+			break
+		}
+		last := values[len(values)-1]
+		ip, err := netip.ParseAddr(strings.TrimSpace(last[strings.LastIndexByte(last, ',')+1:]))
+		if err == nil && ip.Zone() == "" {
+			return ip.Unmap().String()
+		}
+		break
+	}
+	return peer.String()
 }

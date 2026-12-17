@@ -116,7 +116,9 @@ test('block grip uses the reference move menu, creates columns and offers an acc
   await page.keyboard.press('Escape')
   await expect(page.locator('.layout-snap-picker')).toBeHidden()
   await expect(body(page)).toContainText('Third')
-  await body(page).click()
+  // The center of the editor can be a resize handle after creating columns.
+  await body(page).locator('p', { hasText: 'Third' }).click()
+  await expect(body(page)).toBeFocused()
   await page.keyboard.press(`${mod}+z`)
   await expect(body(page).locator('.layout-column')).toHaveCount(0)
   await expect(body(page)).toContainText('First')

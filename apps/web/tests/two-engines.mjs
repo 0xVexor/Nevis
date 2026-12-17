@@ -26,7 +26,7 @@ async function settle(page) {
 }
 const projection = page => page.evaluate(async () => JSON.stringify(await window.__lab.projection()))
 
-const [bc, bw] = [await chromium.launch({ channel: 'chrome' }), await webkit.launch()]
+const [bc, bw] = [await chromium.launch({ channel: process.env.NEVIS_BUNDLED_CHROMIUM ? 'chromium' : 'chrome' }), await webkit.launch()]
 let ok = false
 try {
   const [ca, cb] = [await bc.newContext(), await bw.newContext()]

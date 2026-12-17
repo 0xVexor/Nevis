@@ -24,7 +24,7 @@ exec 9>/opt/nevis/.upgrade.lock
 flock -n 9
 [[ -f $compose && ! -L $compose && -f $env_file && ! -L $env_file && -s /var/lib/nevis/nevis.db ]]
 [[ $(docker compose -f "$compose" config --images | wc -l) == 1 ]]
-grep -qE '^    image: nevis-next:[0-9]+\.[0-9]+\.[0-9]+$' "$compose"
+grep -qE '^    image: nevis-next:[0-9]+\.[0-9]+\.[0-9]+(-edge[0-9]+)?$' "$compose"
 docker load -i "$archive"
 [[ $(docker image inspect -f '{{.Os}}/{{.Architecture}} {{.Config.User}}' "$image") == 'linux/amd64 65532:65532' ]]
 
@@ -45,7 +45,7 @@ rollback() {
 trap rollback EXIT
 cp -p "$compose" "$workdir/compose.before"
 cp -p "$env_file" "$workdir/env.before"
-sed -E "s|^    image: nevis-next:[0-9]+\.[0-9]+\.[0-9]+$|    image: $image|" "$compose" > "$workdir/compose.next"
+sed -E "s|^    image: nevis-next:[0-9]+\.[0-9]+\.[0-9]+(-edge[0-9]+)?$|    image: $image|" "$compose" > "$workdir/compose.next"
 [[ $(docker compose --project-directory /opt/nevis -f "$workdir/compose.next" config --images) == "$image" ]]
 if [[ -n $invites ]]; then
   python3 - "$env_file" "$invites" "$workdir/env.next" <<'PY'
