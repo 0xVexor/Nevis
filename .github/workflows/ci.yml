@@ -26,6 +26,12 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: corepack enable
+      - id: store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - name: Architecture rules and types
         run: pnpm check
@@ -38,7 +44,16 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    needs: check
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    # Keep in sync with @playwright/test. The Chromium job also launches WebKit
+    # in tests/two-engines.mjs, so each runner needs access to both engines.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --shm-size=2g
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,9 +64,15 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: corepack enable
+      - id: store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter web exec playwright install --with-deps chromium firefox webkit
-      - name: Browser tests (the real server, three engines)
-        run: pnpm --filter web exec playwright test --project=chromium --project=firefox --project=webkit
+      - name: Browser tests against the Go server
+        run: pnpm --filter web exec playwright test --project=${{ matrix.browser }}
         env:
           CI: '1'
+          NEVIS_BUNDLED_CHROMIUM: '1'
