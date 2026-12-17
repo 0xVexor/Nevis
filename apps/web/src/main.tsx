@@ -1,7 +1,7 @@
 import { importNotes, prepareImport } from './markdownImport'
 import type { ReactNode } from 'react'
 import { t } from './i18n'
-import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { uuidv7 } from '@nevis/protocol'
 import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, forgotPassword, joinWaitlist, me, recoverAccount, renameWorkspace, resetPassword, serverInfo, signIn, signOut, signUp, takeEmailLink, verifyEmail, workspaces, type EmailLink, type Me, type ServerInfo, type WorkspaceInfo } from './auth'
@@ -545,7 +545,8 @@ function Root() {
     } finally { refreshing.current = false }
   }, [])
   useEffect(() => { void refresh() }, [refresh])
-  useEffect(() => {
+  // Listen before the retry screen paints so an immediate reconnect is observed.
+  useLayoutEffect(() => {
     const needsRetry = state === 'unreachable' || (typeof state === 'object' && state.offline)
     if (!needsRetry) return
     const retry = () => { if (navigator.onLine && !document.hidden) void refresh() }
