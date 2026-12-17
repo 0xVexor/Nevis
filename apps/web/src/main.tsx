@@ -1,7 +1,7 @@
 import { importNotes, prepareImport } from './markdownImport'
 import type { ReactNode } from 'react'
 import { t } from './i18n'
-import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { uuidv7 } from '@nevis/protocol'
 import { AuthError, createWorkspace, deleteWorkspace, deviceLabel, forgotPassword, joinWaitlist, me, recoverAccount, renameWorkspace, resetPassword, serverInfo, signIn, signOut, signUp, takeEmailLink, verifyEmail, workspaces, type EmailLink, type Me, type ServerInfo, type WorkspaceInfo } from './auth'
@@ -18,6 +18,8 @@ import { PublicShareView } from './views/PublicShareView'
 import { Brand } from './shell/Brand'
 import { BrandMark } from './shell/BrandMark'
 import { Button, Icon } from './ds'
+import { registerServiceWorker } from './pwa'
+import { UpdatePrompt } from './UpdatePrompt'
 import 'katex/dist/katex.min.css'
 import '@nevis/editor/editor.css'
 import './app.css'
@@ -545,7 +547,8 @@ function Root() {
     } finally { refreshing.current = false }
   }, [])
   useEffect(() => { void refresh() }, [refresh])
-  useEffect(() => {
+  // Listen before the retry screen paints so an immediate reconnect is observed.
+  useLayoutEffect(() => {
     const needsRetry = state === 'unreachable' || (typeof state === 'object' && state.offline)
     if (!needsRetry) return
     const retry = () => { if (navigator.onLine && !document.hidden) void refresh() }
@@ -578,10 +581,8 @@ if (devWs) {
   const lab = startLab(devWs, 'dev')
   createRoot(document.getElementById('root')!).render(<StrictMode><LabView lab={lab} started={window.__labReady!} /></StrictMode>)
 } else {
-  const renderApp = () => createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)
-  if (!isDesktop && 'serviceWorker' in navigator && import.meta.env.PROD) {
-    window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => undefined) })
-  }
+  const renderApp = () => createRoot(document.getElementById('root')!).render(<StrictMode><Root /><UpdatePrompt /></StrictMode>)
+  registerServiceWorker()
   if (isDesktop) void restoreDesktopSettings().catch(error => console.warn('Could not restore device preferences', error)).then(renderApp)
   else renderApp()
 }
