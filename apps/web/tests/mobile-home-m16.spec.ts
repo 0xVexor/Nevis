@@ -21,10 +21,12 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
   await page.getByRole('menuitem', { name: /صفحه جدید/ }).click()
   await expect(page.getByTestId('title')).toBeVisible()
   await page.locator('.mobile-page-header').getByRole('button').last().click()
+  // Edit schedules focus on the body. Let it finish before filling the title.
+  await expect(page.getByTestId('editor').locator('.ProseMirror')).toBeFocused()
   await page.getByTestId('title').fill('سند نمونه')
   await page.waitForTimeout(800)
   await page.goto('/#/home')
-  await expect(page.locator('.mhs-card')).toContainText('سند نمونه')
+  await expect(page.locator('.mhs-card-title-row strong')).toHaveText('سند نمونه')
   await page.locator('.mhs-card').click()
   await expect(page.getByTestId('title')).toHaveValue('سند نمونه')
   await expect(page.getByTestId('title')).toHaveAttribute('readonly', '')
@@ -109,15 +111,17 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   await page.locator('.mhs-tile').first().click()
   await expect(page.getByTestId('title')).toBeVisible()
   await page.locator('.mobile-page-header').getByRole('button').last().click()
+  // Edit schedules focus on the body. Let it finish before filling the title.
+  await expect(page.getByTestId('editor').locator('.ProseMirror')).toBeFocused()
   await page.getByTestId('title').fill('یادداشت آفلاین')
   await page.waitForTimeout(800)
   await page.goto('/#/home')
-  await expect(page.locator('.mhs-card')).toContainText('یادداشت آفلاین')
+  await expect(page.locator('.mhs-card-title-row strong')).toHaveText('یادداشت آفلاین')
 
   await page.route('**/v1/**', r => r.abort('internetdisconnected'))
   await page.reload()
   await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('.mhs-card')).toContainText('یادداشت آفلاین')
+  await expect(page.locator('.mhs-card-title-row strong')).toHaveText('یادداشت آفلاین')
   await page.unroute('**/v1/**')
 
   // Deep link `/?ws=<id>&page=<id>` (e.g. MCP/web links) opens the real page rather than the M3 dev lab.

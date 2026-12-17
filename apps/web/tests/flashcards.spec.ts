@@ -30,8 +30,10 @@ test('a toggle is a card; review it; it is no longer due; the review is an event
   await openRailMore(page, 'nav-cards')
   await expect(page.getByTestId('fc-due')).toContainText('۱ کارت')
   // Real users do not blur nav-cards manually: Enter right after clicking nav-cards must start review.
+  await expect(page.getByTestId('flashcards')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('fc-question')).toHaveText('پایتخت ایران؟')
+  await expect(page.getByTestId('fc-review')).toBeFocused()
   await page.keyboard.press('Space')
   await expect(page.getByTestId('fc-answer')).toContainText('تهران')
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '۳', code: 'Digit3', bubbles: true })))
