@@ -72,7 +72,12 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - name: Browser tests against the Go server
-        run: pnpm --filter web exec playwright test --project=${{ matrix.browser }}
+        working-directory: apps/web
+        run: |
+          # Firefox requires a home owned by the container user. Keep the Go
+          # caches resolved by setup-go under the runner's original home.
+          export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
+          HOME=/root ../../node_modules/.bin/playwright test --project=${{ matrix.browser }}
         env:
           CI: '1'
           # Only the disposable test binary runs in a container with a bind-mounted checkout.
