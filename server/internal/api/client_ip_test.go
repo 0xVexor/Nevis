@@ -33,3 +33,27 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestSignupClientIsolation(t *testing.T) {
+	for _, trusted := range []bool{false, true} {
+		m := newM4(t, func(c *Config) {
+			c.SignupsPerHour = 1
+			if trusted {
+				c.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+			}
+		})
+		signup := func(header string) int {
+			return m.do(t, "POST", "/v1/auth/signup", map[string]string{"username": "x"}, map[string]string{"X-Forwarded-For": header}).code
+		}
+		if signup("192.0.2.1") != 400 || signup("192.0.2.88, 192.0.2.1") != 429 {
+			t.Fatal("the same client must remain limited")
+		}
+		want := 429
+		if trusted {
+			want = 400
+		}
+		if got := signup("192.0.2.2"); got != want {
+			t.Errorf("trusted=%v got %d want %d", trusted, got, want)
+		}
+	}
+}
