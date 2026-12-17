@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { uuidv7, SV } from '@nevis/protocol'
-import { Client, MemoryStore, buildTree, createPage, isInside, movePage, readPages, renamePage, restorePage, setPageMeta, sortKeyBetween, trashPage, type PageRow } from '../src'
+import { Client, MemoryStore, buildTree, createPage, isInside, livePageIds, movePage, readPages, renamePage, restorePage, setPageMeta, sortKeyBetween, trashPage, type PageRow } from '../src'
 
 const row = (id: string, parent: string, sortKey: string, parentHlc = '', trashed = false): PageRow => ({ id, title: id, parent, sortKey, trashed, kind: 'doc', createdAt: 0, parentHlc })
 const client = () => new Client({ store: new MemoryStore(), ws: uuidv7(), device: uuidv7(), sv: SV })
@@ -97,5 +97,17 @@ describe('the tree', () => {
       const shuffled = [...rows].sort(() => (rnd.next().value % 2 ? 1 : -1))
       expect([...buildTree(shuffled).parentOf].sort()).toEqual([...t.parentOf].sort())
     }), { numRuns: 300 })
+  })
+
+  it('livePageIds leaves out trashed pages AND every page under a trashed page (a page synced into a trashed folder too)', () => {
+    const pages = [
+      row('folder', '', 'a', '', true), // trashed on another device
+      row('child', 'folder', 'a'), // not trashed itself: it must still be hidden
+      row('grand', 'child', 'a'),
+      row('keep', '', 'b'),
+      row('orphan', 'gone', 'c'), // parent purged: shown at the root, as buildTree does
+    ]
+    expect([...livePageIds(pages)].sort()).toEqual(['keep', 'orphan'])
+    expect(livePageIds(pages), 'the same array gives the same set (cached)').toBe(livePageIds(pages))
   })
 })

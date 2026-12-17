@@ -96,3 +96,13 @@ export function isInside(tree: PageTree, ancestor: string, maybeDescendant: stri
   for (let cur = maybeDescendant, n = 0; cur !== '' && n < 100_000; cur = tree.parentOf.get(cur) ?? '', n++) if (cur === ancestor) return true
   return false
 }
+
+const liveCache = new WeakMap<readonly PageRow[], Set<string>>()
+/** The pages a list, a search or an export may show: the nodes of the tree. A trashed page AND everything under it is left out, also a
+ *  page that is not trashed itself (a child trashed with its folder, or one another device created in that folder). Orphans and cycles
+ *  are handled as in `buildTree`. Cached per array: the workspace replaces the array on every reload. */
+export function livePageIds(pages: readonly PageRow[]): Set<string> {
+  let live = liveCache.get(pages)
+  if (!live) liveCache.set(pages, (live = new Set(buildTree(pages).byId.keys())))
+  return live
+}

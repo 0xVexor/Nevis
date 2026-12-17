@@ -33,7 +33,7 @@ function buildDailyDoc(title: string) {
 export async function openDailyNote(ws: Workspace, now = new Date()): Promise<string> {
   const title = dailyNoteTitle(ws, now)
   const ymd = formatLocalYmd(now)
-  const active = ws.data.pages.filter(p => !p.trashed)
+  const active = ws.data.pages.filter(p => ws.isLive(p.id))
   const existing = active.find(p => !ws.isFolder(p.id) && (p.title.trim() === title || p.title.trim() === ymd))
   if (existing) {
     const h = await ws.openDoc(existing.id)

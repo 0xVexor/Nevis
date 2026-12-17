@@ -10,7 +10,7 @@ export { blobStoreConformance, storeConformance, type Harness, type Matchers } f
 export { TabCoordinator, type ChangedMessage, type ChannelPort, type CoordinatorOptions, type LockPort } from './coordinator'
 export { httpBlobNet, httpNet, type HttpNetOptions } from './http'
 export { FUTURE_MARGIN_MS, rebuildFutureOps } from './clockRepair'
-export { buildTree, isInside, type PageNode, type PageRow, type PageTree } from './tree'
+export { buildTree, isInside, livePageIds, type PageNode, type PageRow, type PageTree } from './tree'
 export { PAGE_KIND, createPage, movePage, readPages, renamePage, restorePage, setPageMeta, sortKeyBetween, trashPage, type NewPage } from './pages'
 export { DocHandle, REMOTE, type Cancel, type DocHandleOptions } from './docHandle'
 export { normalizeDecimal, compareDecimal, toAsciiDigits } from './decimal'

@@ -17,6 +17,7 @@ function mockWorkspace(): Workspace {
         { id: 'p-folder', parent: '', title: 'Folder', sortKey: 'a1', createdAt: 100, trashed: false, type: 'page', kind: 'doc' },
         { id: 'p-todo', parent: 'p-folder', title: 'List', sortKey: 'a0', createdAt: 150, trashed: false, type: 'page', kind: 'doc' },
         { id: 'p-board', parent: '', title: 'Board', sortKey: 'a3', createdAt: 400, trashed: true, trashedAt: 500, type: 'page', kind: 'doc' },
+        { id: 'p-under-board', parent: 'p-board', title: 'Under the trashed board', sortKey: 'a0', createdAt: 450, trashed: false, type: 'page', kind: 'doc' },
       ],
       tags: [{ id: 't1', name: 'architecture' }],
       pageTags: new Map([['p-second', ['t1']]]),
@@ -62,6 +63,12 @@ describe('workspace shell view-model projections (adapt)', () => {
 
     const withInbox = projectWorkspacePages(ws, false)
     expect(withInbox.some(p => p.id === 'p-inbox')).toBe(true)
+  })
+
+  it('leaves out a page that is not trashed itself but sits under a trashed page (Home, All pages, Files must not show it)', () => {
+    const ids = projectWorkspacePages(mockWorkspace()).map(p => p.id)
+    expect(ids).not.toContain('p-under-board')
+    expect(ids, 'the trashed page itself stays, for the trash screen').toContain('p-board')
   })
 
   it('orders projected tasks deterministically by page creation time and task index regardless of worker order', () => {
