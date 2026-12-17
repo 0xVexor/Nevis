@@ -895,7 +895,9 @@
     padding: 0;
     min-height: 100%;
     background: var(--ds-bg);
-    overflow: hidden;
+    /* clip, not hidden: "hidden" makes this box a scroll container, and the sticky top bar inside it then scrolls away
+       with the page (the Edit button was gone after a scroll) */
+    overflow-x: clip;
   }
   .app[data-mobile-page] .page-cols .page {
     width: 100%;
@@ -991,7 +993,11 @@
     padding: 8px 16px 6px;
     min-height: 52px;
     background: var(--ds-bg);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    will-change: transform;
   }
+  /* hide on scroll: the bar slides up while you read down the page and comes back when you scroll up */
+  .mobile-page-header[data-hidden] { transform: translateY(-110%); opacity: 0; pointer-events: none; }
   .mobile-page-center { flex: 1; display: flex; justify-content: center; min-width: 0; }
   .mobile-page-save { font-size: 12px; color: var(--ds-text-2); white-space: nowrap; }
   .mobile-page-actions { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -2040,4 +2046,119 @@
     border-color: color-mix(in srgb, var(--ds-accent) 42%, transparent);
     color: var(--ds-accent);
   }
+}
+
+/* "/" menu on phones and tablets: the bottom sheet of the iOS app (apps/ios/Engine/editor.css), on top of the editing
+   toolbar and the keyboard. menu.ts sets --sheet-top (so the sheet ends at the toolbar) and --sheet-room (the space above it). */
+.slash-menu--sheet.ds-menu--command {
+  position: fixed !important;
+  inset-inline: 0 !important;
+  top: var(--sheet-top, auto) !important;
+  bottom: auto !important;
+  z-index: 95;
+  inline-size: 100% !important;
+  max-inline-size: 560px;
+  margin: 0 auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(44vh, var(--sheet-room, 340px), 340px);
+  overflow: hidden;
+  background: var(--ds-raised);
+  color: var(--ds-text);
+  border: 0;
+  border-top: 0.5px solid var(--ds-line);
+  border-radius: max(18px, var(--ios-card-r, 18px)) max(18px, var(--ios-card-r, 18px)) 0 0;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.14);
+  animation: slashSheetIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@keyframes slashSheetIn { from { transform: translateY(16px); opacity: 0; } }
+.slash-menu--sheet.ds-menu--command::before {
+  content: '';
+  flex: none;
+  inline-size: 36px;
+  block-size: 4px;
+  border-radius: 99px;
+  background: var(--ds-line-strong, var(--ds-line));
+  margin: 8px auto 4px;
+}
+.slash-menu--sheet > .ds-menu-head { flex: none; padding: 2px 16px 8px; font-size: 15px; font-weight: 700; color: var(--ds-text); text-transform: none; letter-spacing: 0; }
+.slash-menu--sheet .ds-menu-list {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 0 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.slash-menu--sheet .ds-menu-list > .ds-menu-head { font-size: 12px; font-weight: 600; color: var(--ds-text-2); margin: 10px 8px 6px; padding: 0; }
+.slash-menu--sheet .ds-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 52px;
+  inline-size: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: max(10px, var(--ios-tile-r, 12px));
+  text-align: start;
+  background: transparent;
+  color: var(--ds-text);
+}
+.slash-menu--sheet .ds-menu-item.hot,
+.slash-menu--sheet .ds-menu-item:active { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); }
+.slash-menu--sheet .ds-menu-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 0;
+  border-radius: max(8px, var(--ios-sm-r, 10px));
+  background: var(--ds-sunk);
+  color: var(--ds-accent);
+  font-weight: 650;
+  font-size: 14px;
+}
+.slash-menu--sheet .ds-menu-item.hot .ds-menu-ic { background: var(--ds-raised); }
+.slash-menu--sheet .ds-menu-label { display: grid; flex: 1; gap: 1px; min-inline-size: 0; }
+.slash-menu--sheet .ds-menu-label b { font-size: 14.5px; font-weight: 600; color: var(--ds-text); }
+.slash-menu--sheet .ds-menu-label small { font-size: 12px; color: var(--ds-text-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slash-menu--sheet .ds-menu-foot { display: none; }
+.slash-menu--sheet .ds-menu-empty { padding: 16px; text-align: center; font-size: 13.5px; color: var(--ds-text-2); }
+
+@media (max-width: 1024px) {
+  /* With the keyboard open the home indicator is hidden under it: no safe-area gap between the toolbar and the keyboard. */
+  .app[data-mobile-page][data-keyboard] .mobile-block-wrap { padding-bottom: 6px; }
+  .app[data-mobile-page][data-keyboard] .page-cols .page { padding-bottom: 96px; }
+}
+
+/* iOS 26 Home Screen app: the system draws a blurred "scroll edge" under the status bar over whatever scrolls there, so the
+   top of the app looked smeared in places. WebKit swaps that blur for a solid colour when an opaque fixed box at least
+   ~10px tall, full width and without backdrop-filter touches the top edge: this strip is that box. */
+@media (display-mode: standalone) and (max-width: 1024px) {
+  .app[data-mobile-dock]::before,
+  .app[data-mobile-sub]::before,
+  .app[data-mobile-page]::before {
+    content: '';
+    position: fixed;
+    inset-inline: 0;
+    top: 0;
+    block-size: max(env(safe-area-inset-top), 12px);
+    /* the same paint as the screen behind it (Home has a tinted corner), so the strip shows no edge */
+    background: inherit;
+    background-size: 100vw 100dvh;
+    background-position: 0 0;
+    /* over the scrolling content, under the top bars */
+    z-index: 7;
+    pointer-events: none;
+  }
+  .app[data-mobile-page] { padding-top: max(env(safe-area-inset-top), 12px); }
 }

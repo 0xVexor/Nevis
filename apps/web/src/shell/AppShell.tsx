@@ -192,18 +192,30 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const overlay = !['home', 'page', 'row', 'tasks', 'settings'].includes(route.name)
   const iconsOnly = settings.sidebar === 'icons' || narrow
   const onPage = route.name === 'page' && !!current && current.kind !== 'folder'
+  // The app fills the screen and scrolls inside itself; the window must never stay scrolled. After the sign-in or
+  // workspace screen (whose fields scrolled the window for the keyboard) Home opened shifted up and left in Safari.
+  useEffect(() => {
+    if (!narrow) return
+    const reset = () => { if ((window.scrollX || window.scrollY) && window.innerHeight - (window.visualViewport?.height ?? window.innerHeight) < 120) window.scrollTo(0, 0) }
+    reset()
+    window.visualViewport?.addEventListener('resize', reset)
+    window.addEventListener('scroll', reset, { passive: true })
+    return () => { window.visualViewport?.removeEventListener('resize', reset); window.removeEventListener('scroll', reset) }
+  }, [narrow, route.name])
   useEffect(() => {
     if (!narrow || !onPage || !window.visualViewport) return
     const viewport = window.visualViewport
     const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
     if (!root) return
     const update = () => {
+      // the on-screen keyboard is open when it takes a good part of the window: the toolbar then sits right on it
+      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 40)
       if (viewport.scale !== 1) { root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top'); return }
       root.style.setProperty('--mobile-visible-height', `${viewport.height}px`)
       root.style.setProperty('--mobile-visible-top', `${viewport.offsetTop}px`)
     }
     viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); update()
-    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.removeAttribute('data-keyboard'); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
   }, [narrow, onPage])
   const revealCurrent = () => { if (currentId) { setSelected(currentId); setCollapsed(c => { const n = new Set(c); for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id); return n }) } }
   const appKeyHandler = useRef<(e: KeyboardEvent) => void>(() => {})

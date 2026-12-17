@@ -20,6 +20,13 @@ interface MenuView {
   group?: string
 }
 
+/**
+ * Phones and tablets (the iOS-style layout, <= 1024px with a touch screen): the menu is a bottom sheet that sits on top of
+ * the editing toolbar, above the keyboard, like the menu of the iOS app. A tap must never take the focus from the editor,
+ * or the keyboard closes.
+ */
+const touchSheet = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches
+
 /** `preview` returns trusted SVG markup (see slashPreview.ts) for the highlighted item, drawn in a small frame beside the menu. */
 export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T) => MenuView; empty?: string; preview?: (i: T) => string | null }) {
   return () => {
@@ -28,6 +35,9 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
     let items: T[] = []
     let selected = 0
     let cmd: ((i: T) => void) | null = null
+    let sheet = false
+    let lastProps: MenuProps<T> | null = null
+    const onViewport = () => { if (lastProps) place(lastProps) }
 
     const dropPreview = () => {
       pv?.remove()
@@ -35,6 +45,7 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
     }
     /** The frame sits on the menu's inline-end side, or the other side when there is no room; on a very narrow screen it is left out. */
     const drawPreview = () => {
+      if (sheet) return dropPreview()
       const art = items[selected]! !== undefined ? cfg.preview?.(items[selected]!) : null
       if (!el || !art) return dropPreview()
       if (!pv) {
@@ -97,9 +108,19 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
         name.textContent = v.title
         name.setAttribute('dir', 'auto')
         ;(b.querySelector('small') as HTMLElement).textContent = v.desc
-        b.onmousedown = (e) => {
-          e.preventDefault()
-          if (!v.disabled) cmd?.(it)
+        if (sheet) {
+          // touch: keep the focus (and the keyboard) in the editor; a scroll of the list is not a tap
+          b.onpointerdown = (e) => e.preventDefault()
+          b.onmousedown = (e) => e.preventDefault()
+          b.onclick = (e) => {
+            e.preventDefault()
+            if (!v.disabled) cmd?.(it)
+          }
+        } else {
+          b.onmousedown = (e) => {
+            e.preventDefault()
+            if (!v.disabled) cmd?.(it)
+          }
         }
         b.onmousemove = () => {
           if (selected !== i) {
@@ -111,6 +132,10 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
         }
         list.append(b)
       })
+      if (sheet) {
+        list.scrollTop = kept
+        return
+      }
       const foot = document.createElement('div')
       foot.className = 'ds-menu-foot'
       foot.innerHTML = '<span><kbd class="ds-kbd">↑</kbd><kbd class="ds-kbd">↓</kbd> ' + t('Navigate') + '</span><span><kbd class="ds-kbd">↵</kbd> ' + t('Select') + '</span><span><kbd class="ds-kbd">Esc</kbd> ' + t('Close') + '</span>'
@@ -129,6 +154,27 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
       drawPreview()
     }
     const place = (props: MenuProps<T>) => {
+      lastProps = props
+      if (sheet && el) {
+        // the bottom edge of what is visible (the keyboard's top), less the editing toolbar when there is one
+        const vv = window.visualViewport
+        const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+        const bar = document.querySelector('.mobile-block-wrap')?.getBoundingClientRect()
+        const edge = bar && bar.height > 0 && bar.top < bottom ? bar.top : bottom
+        el.style.left = ''
+        el.style.setProperty('--sheet-room', `${Math.max(160, edge - (vv?.offsetTop ?? 0) - 72)}px`)
+        // by its top edge: the same coordinates as the toolbar's rectangle, however the keyboard resized the window
+        const top = Math.max(0, edge - el.offsetHeight)
+        el.style.setProperty('--sheet-top', `${top}px`)
+        // as in the iOS app: the line you type on stays visible above the sheet (room below the page, then a scroll)
+        const scroller = document.querySelector<HTMLElement>('.app[data-mobile-page] .scroller')
+        const caret = props.clientRect?.()
+        if (scroller) {
+          scroller.style.paddingBottom = `${el.offsetHeight + 24}px`
+          if (caret && caret.bottom > top - 12) scroller.scrollTop += caret.bottom - (top - 12)
+        }
+        return
+      }
       const r = props.clientRect?.()
       if (!el || !r) return
       const h = Math.min(el.offsetHeight || 400, 400)
@@ -140,7 +186,14 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
     return {
       onStart: (props: MenuProps<T>) => {
         el = document.createElement('div')
-        el.className = 'ds-pop ds-menu ds-menu--command slash-menu'
+        sheet = touchSheet()
+        el.className = 'ds-pop ds-menu ds-menu--command slash-menu' + (sheet ? ' slash-menu--sheet' : '')
+        if (sheet) {
+          // a touch that starts on the sheet (also between rows, or to scroll it) never blurs the editor
+          el.addEventListener('mousedown', (e) => e.preventDefault())
+          window.visualViewport?.addEventListener('resize', onViewport)
+          window.visualViewport?.addEventListener('scroll', onViewport)
+        }
         el.setAttribute('role', 'menu')
         document.body.append(el)
         items = props.items
@@ -180,6 +233,10 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
         return false
       },
       onExit: () => {
+        if (sheet) document.querySelector<HTMLElement>('.app[data-mobile-page] .scroller')?.style.removeProperty('padding-bottom')
+        window.visualViewport?.removeEventListener('resize', onViewport)
+        window.visualViewport?.removeEventListener('scroll', onViewport)
+        lastProps = null
         dropPreview()
         el?.remove()
         el = null
