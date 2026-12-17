@@ -70,6 +70,8 @@ test('duplicate keeps content and metadata, and leaves the source editable and i
     await ws.setMeta(id, { icon: 'i:star', status: 'doing' })
     await ws.tagPageByName(id, 'پروژه', true)
   }, id)
+  // Title changes are persisted on a timer. Duplicate the saved source.
+  await expect(page.getByTestId('page-row').and(page.locator(`[data-id="${id}"]`))).toContainText('صفحه اصلی')
   await menu(page, id, 'menu-duplicate')
   await expect(page.getByTestId('title')).toHaveValue(/صفحه اصلی.*کپی/)
   const copyId = page.url().split('/').pop()!

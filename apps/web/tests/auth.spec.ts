@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady } from './shell-helpers'
+import { createNew, appReady, reopenWorkspace } from './shell-helpers'
 import appPackage from '../package.json' with { type: 'json' }
 
 // Sign-in with a real account, in each engine: the cookie must be set, survive a reload, be shared by a second tab, and go on signout.
@@ -132,8 +132,7 @@ test('appearance synchronizes across two device profiles under one account', asy
     await other.locator('input[name=username]').fill(username)
     await other.locator('input[name=password]').fill(pw)
     await other.getByTestId('auth-submit').click()
-    await other.getByTestId('ws-list').getByRole('button').first().click()
-    await appReady(other)
+    await reopenWorkspace(other)
     await expect.poll(() => other.locator('html').evaluate(el => el.style.getPropertyValue('--user-accent'))).toBe('#dd6600')
     await expect.poll(() => other.locator('html').evaluate(el => el.style.getPropertyValue('--editor-size'))).toBe('22px')
     await other.getByTestId('nav-settings').click()

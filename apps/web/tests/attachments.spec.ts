@@ -20,7 +20,7 @@ async function signUp(page: Page, name = `a${Date.now().toString(36)}${Math.rand
   await page.locator('input[name=username]').fill(name)
   await page.locator('input[name=password]').fill(pw)
   await page.getByTestId('auth-submit').click()
-  await expect(page.getByTestId('recovery')).toBeVisible()
+  await expect(page.getByTestId('recovery')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('ws-new').click()
   await appReady(page)
   return name

@@ -30,8 +30,10 @@ test('a toggle is a card; review it; it is no longer due; the review is an event
   await openRailMore(page, 'nav-cards')
   await expect(page.getByTestId('fc-due')).toContainText('۱ کارت')
   // Real users do not blur nav-cards manually: Enter right after clicking nav-cards must start review.
+  await expect(page.getByTestId('flashcards')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('fc-question')).toHaveText('پایتخت ایران؟')
+  await expect(page.getByTestId('fc-review')).toBeFocused()
   await page.keyboard.press('Space')
   await expect(page.getByTestId('fc-answer')).toContainText('تهران')
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '۳', code: 'Digit3', bubbles: true })))
@@ -58,9 +60,14 @@ test('the same card reviewed on two devices while apart: both reviews are kept a
     await b.getByTestId('auth-submit').click()
     await reopenWorkspace(b)
     await expect.poll(() => b.evaluate(() => (window as unknown as { __ws: { search: { cards: () => unknown[] } } }).__ws.search.cards().length), { timeout: 30_000 }).toBe(1)
+    // Vite serves the review screen as a lazy chunk. Load it on both devices
+    // before disconnecting, while keeping both reviews entirely offline.
+    for (const p of [a, b]) {
+      await openRailMore(p, 'nav-cards')
+      await expect(p.getByTestId('fc-start')).toBeVisible()
+    }
     await ca.setOffline(true); await cb.setOffline(true)
     for (const [p, grade] of [[a, 2], [b, 3]] as const) {
-      await openRailMore(p, 'nav-cards')
       await p.getByTestId('fc-start').click()
       await p.getByTestId('fc-show').click()
       await p.getByTestId(`fc-grade-${grade}`).click()
