@@ -2140,25 +2140,39 @@
   .app[data-mobile-page][data-keyboard] .page-cols .page { padding-bottom: 96px; }
 }
 
-/* iOS 26 Home Screen app: the system draws a blurred "scroll edge" under the status bar over whatever scrolls there, so the
-   top of the app looked smeared in places. WebKit swaps that blur for a solid colour when an opaque fixed box at least
-   ~10px tall, full width and without backdrop-filter touches the top edge: this strip is that box. */
-@media (display-mode: standalone) and (max-width: 1024px) {
-  .app[data-mobile-dock]::before,
-  .app[data-mobile-sub]::before,
-  .app[data-mobile-page]::before {
-    content: '';
-    position: fixed;
-    inset-inline: 0;
-    top: 0;
-    block-size: max(env(safe-area-inset-top), 12px);
-    /* the same paint as the screen behind it (Home has a tinted corner), so the strip shows no edge */
-    background: inherit;
-    background-size: 100vw 100dvh;
-    background-position: 0 0;
-    /* over the scrolling content, under the top bars */
-    z-index: 7;
-    pointer-events: none;
+/* iOS 26 Home Screen app: the system draws its Liquid Glass "scroll edge" fade over the top ~40pt of the web view, above
+   the page. No CSS or meta tag turns it off, and an opaque bar alone did not hide it on a real iPhone. What works (folio
+   PRs 994/995/999): keep content out of it. --edge-ramp is an extra band under the status bar, painted in the page colour
+   by an opaque fixed strip (WebKit also extends a solid strip > 10px into the system area); the top bars and the page
+   start below it. Browser tabs, Android and desktop are unchanged. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (max-width: 1024px) and (orientation: portrait) {
+    :root { --edge-ramp: 2rem; }
+    .app[data-mobile-dock]::before,
+    .app[data-mobile-sub]::before,
+    .app[data-mobile-page]::before {
+      content: '';
+      position: fixed;
+      inset-inline: 0;
+      top: 0;
+      block-size: calc(env(safe-area-inset-top) + var(--edge-ramp));
+      background-color: var(--ds-bg);
+      z-index: 60;
+      pointer-events: none;
+    }
+    /* Home's tinted corner runs on through the band (the fade over a plain gradient does not show) */
+    .app[data-mobile-dock]::before { background: inherit; background-size: 100vw 100dvh; background-position: 0 0; }
+    .app[data-mobile-dock] .main { padding-top: calc(56px + env(safe-area-inset-top) + var(--edge-ramp)); }
+    .app[data-mobile-dock] .mhs-header { inset-block-start: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
+    .app[data-mobile-sub] .main { padding-top: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
+    .app[data-mobile-page] { padding-top: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
   }
-  .app[data-mobile-page] { padding-top: max(env(safe-area-inset-top), 12px); }
+}
+
+@media (max-width: 1024px) {
+  /* the document itself never scrolls on phones (only the page's scroller does), and the page does not bounce: the bounce
+     at the top made the hide-on-scroll bar flicker */
+  html:has(.app[data-mobile-page]),
+  html:has(.app[data-mobile-page]) body { overflow: hidden; overscroll-behavior: none; }
+  .app[data-mobile-page] .scroller { overscroll-behavior-y: none; }
 }

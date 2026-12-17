@@ -128,13 +128,18 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     let last = scroller.scrollTop
     let travel = 0
     const onScroll = () => {
-      const top = scroller.scrollTop
+      // iOS bounces past both ends (scrollTop below 0 or past the end and back): that is not a direction change, and it
+      // made the bar flicker at the top. Clamp, and ignore moves under 2px.
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      const top = Math.min(max, Math.max(0, scroller.scrollTop))
       const dy = top - last
+      if (Math.abs(dy) < 2) return
       last = top
-      if (top <= 48 || scroller.closest('.app')?.hasAttribute('data-keyboard')) { travel = 0; setBarHidden(false); return }
+      if (top <= 64 || scroller.closest('.app')?.hasAttribute('data-keyboard')) { travel = 0; setBarHidden(false); return }
+      if (top >= max - 2) return // at the bottom: keep the bar as it is
       travel = Math.sign(dy) === Math.sign(travel) ? travel + dy : dy
-      if (travel > 24) setBarHidden(true)
-      else if (travel < -16) setBarHidden(false)
+      if (travel > 28) setBarHidden(true)
+      else if (travel < -20) setBarHidden(false)
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => scroller.removeEventListener('scroll', onScroll)

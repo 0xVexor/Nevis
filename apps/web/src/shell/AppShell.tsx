@@ -207,15 +207,24 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     const viewport = window.visualViewport
     const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
     if (!root) return
+    // The tallest the visible area has been with this width: the keyboard is open when the visible area is well below
+    // it. (Comparing with innerHeight is not enough: some iOS versions shrink the window with the keyboard too.)
+    let full = { width: window.innerWidth, height: Math.max(viewport.height, window.innerHeight) }
+    let frame = 0
     const update = () => {
-      // the on-screen keyboard is open when it takes a good part of the window: the toolbar then sits right on it
-      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 40)
+      if (window.innerWidth !== full.width) full = { width: window.innerWidth, height: viewport.height }
+      full.height = Math.max(full.height, viewport.height)
+      root.toggleAttribute('data-keyboard', full.height - viewport.height > 100 || window.innerHeight - viewport.height > 40)
       if (viewport.scale !== 1) { root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top'); return }
+      // As the iOS app does: the window never scrolls (iOS pans it to show the caret, which moved the whole page and
+      // its top bar off screen); the page fills the visible area from the top and scrolls the caret into view itself.
+      if (window.scrollX || window.scrollY || viewport.offsetTop) window.scrollTo(0, 0)
       root.style.setProperty('--mobile-visible-height', `${viewport.height}px`)
-      root.style.setProperty('--mobile-visible-top', `${viewport.offsetTop}px`)
+      root.style.setProperty('--mobile-visible-top', '0px')
     }
-    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); update()
-    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.removeAttribute('data-keyboard'); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
+    const schedule = () => { update(); cancelAnimationFrame(frame); frame = requestAnimationFrame(update) }
+    viewport.addEventListener('resize', schedule); viewport.addEventListener('scroll', schedule); window.addEventListener('scroll', schedule, { passive: true }); document.addEventListener('focusin', schedule); update()
+    return () => { cancelAnimationFrame(frame); viewport.removeEventListener('resize', schedule); viewport.removeEventListener('scroll', schedule); window.removeEventListener('scroll', schedule); document.removeEventListener('focusin', schedule); root.removeAttribute('data-keyboard'); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
   }, [narrow, onPage])
   const revealCurrent = () => { if (currentId) { setSelected(currentId); setCollapsed(c => { const n = new Set(c); for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id); return n }) } }
   const appKeyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
