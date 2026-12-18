@@ -1,9 +1,10 @@
 // Workspace view-model projections for the shell screens (shell/model.ts).
-import type { PageRow } from '@nevis/core'
+import { livePageIds, type PageRow } from '@nevis/core'
 import type { Page, Task } from './model'
 import type { Workspace } from '../workspace'
 
-/** Every page and database of the workspace (trashed ones carry `deletedAt`), siblings numbered in their order. */
+/** Every live page and database of the workspace, plus the trashed ones (they carry `deletedAt`), siblings numbered in their order.
+ *  A page under a trashed page is left out: it is hidden with its trashed ancestor and comes back when that one is restored. */
 /** `hideInbox`: the Inbox is a page the tree and the lists do not show (the Tasks screen reads its checklist directly). */
 export function projectWorkspacePages(ws: Workspace, hideInbox = true): Page[] {
   const rows: PageRow[] = ws.data.pages
@@ -14,7 +15,8 @@ export function projectWorkspacePages(ws: Workspace, hideInbox = true): Page[] {
   const known = new Set(rows.map(p => p.id))
   const tagName = new Map(ws.data.tags.map(t => [t.id, t.name]))
   const inbox = typeof ws.data.settings.inbox === 'string' ? ws.data.settings.inbox : ''
-  return rows.filter(p => p.id !== inbox || !hideInbox).map(p => {
+  const live = livePageIds(rows)
+  return rows.filter(p => (p.trashed || live.has(p.id)) && (p.id !== inbox || !hideInbox)).map(p => {
     const text = ws.search.excerptOf(p.id)
     return {
       kind: ws.isFolder(p.id) ? 'folder' : ws.isTodoList(p.id) ? 'todo' : ws.isBoard(p.id) ? 'board' : undefined, id: p.id, icon: p.icon || undefined, status: (p.status || undefined) as Page['status'], favorite: !!p.favorite, cover: coverOf(p.cover), titleDir: p.titleDir, excerptDir: ws.search.excerptDirOf?.(p.id), tags: (ws.data.pageTags.get(p.id) ?? []).map(i => tagName.get(i) ?? '').filter(Boolean), words: ws.search.wordsOf(p.id), parentId: p.parent && known.has(p.parent) ? p.parent : null, title: p.title, sort: rank.get(p.id) ?? 0,

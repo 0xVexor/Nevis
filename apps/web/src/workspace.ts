@@ -1,7 +1,7 @@
 // The notes app's state for one workspace in one tab: the page tree, the open documents, and the actions on them.
 // All writes go through the core client (one committed transaction each); this class only decides WHAT to write.
 import { appendDocTask, normalizeFa, removeDocTask, setDocTaskChecked, taskListTemplate } from '@nevis/editor'
-import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagCard, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
+import { AUTO_AFTER_MS, DocHandle, addVersion, foldSchedules, loadDoc, readVersions, thinVersions, type Version, reviewCard, reviewTimes, type Grade, type Rec, type BlobStatus, buildTree, createDatabase, livePageIds, createPage, isInside, movePage, readStructured, renamePage, restorePage, setPageMeta, createTag, tagCard, tagPage, trashPage, setSetting, type Client, type PageNode, type PageRow, type PageTree, type Structured } from '@nevis/core'
 import { exportBundle, importBundle, mdFileName, toMarkdown, type ImportResult } from '@nevis/bundle'
 import * as Y from 'yjs'
 import { project, writeBody, type PMJson } from '@nevis/schema'
@@ -122,6 +122,8 @@ export class Workspace {
   }
 
   // ---- pages ----
+  /** Not trashed and not under a trashed page (a node of the tree). Lists, search and export show only these. */
+  isLive(id: string): boolean { return livePageIds(this.data.pages).has(id) }
   children(parent: string): PageNode[] { return parent === '' ? this.tree.roots : (this.tree.byId.get(parent)?.children ?? []) }
 
   async newPage(parent = '', title = ''): Promise<string> {
@@ -182,7 +184,7 @@ export class Workspace {
     const refs = new Set<string>()
     const titles = new Map([...this.data.databases.values()].flatMap(db => db.rows.map(row => [row.id, row.title] as const)))
     const escape = (value: string) => value.replace(/[\\`*_\[\]<>]/g, '\\$&').replace(/\r?\n/g, ' ')
-    for (const page of this.data.pages.filter(item => !item.trashed)) {
+    for (const page of this.data.pages.filter(item => this.isLive(item.id))) {
       const { path, text } = await this.markdownOf(page.id, refs)
       files[path] = strToU8(text)
       const database = this.data.databases.get(page.id)
@@ -424,11 +426,11 @@ export class Workspace {
     }
     return pending
   }
-  /** The newest pages and databases (not trashed), without sorting the whole list: one pass keeping the best `n`. */
+  /** The newest pages and databases (live: not trashed, not under a trashed page), without sorting the whole list: one pass keeping the best `n`. */
   recent(n: number): PageRow[] {
     const top: PageRow[] = []
     for (const p of this.data.pages) {
-      if (p.trashed) continue
+      if (!this.isLive(p.id)) continue
       if (top.length < n || p.createdAt > top[top.length - 1]!.createdAt) {
         let i = top.length
         while (i > 0 && top[i - 1]!.createdAt < p.createdAt) i--
@@ -443,7 +445,7 @@ export class Workspace {
     const q = normalizeFa(query).trim()
     const out: PageRow[] = []
     for (const p of this.data.pages) {
-      if (p.trashed) continue
+      if (!this.isLive(p.id)) continue
       if (!q || normalizeFa(p.title).includes(q)) { out.push(p); if (out.length >= limit) break }
     }
     return out
@@ -451,13 +453,13 @@ export class Workspace {
   /** One screenful of the "all pages" table: filtered, newest first, `size` rows from `offset`; `total` is the number of matches. */
   pageSlice(query: string, offset: number, size: number): { rows: PageRow[]; total: number } {
     const q = normalizeFa(query).trim()
-    const rows = this.data.pages.filter(p => !p.trashed && (!q || normalizeFa(p.title).includes(q)))
+    const rows = this.data.pages.filter(p => this.isLive(p.id) && (!q || normalizeFa(p.title).includes(q)))
     rows.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
     return { rows: rows.slice(offset, offset + size), total: rows.length }
   }
 
   /** Pages and databases a link may point to. */
-  pageList(): { id: string; title: string }[] { return this.data.pages.filter(p => !p.trashed && !this.isFolder(p.id)).map(p => ({ id: p.id, title: p.title })) }
+  pageList(): { id: string; title: string }[] { return this.data.pages.filter(p => this.isLive(p.id) && !this.isFolder(p.id)).map(p => ({ id: p.id, title: p.title })) }
   notify(message: string) {
     this.notice = message
     this.emit()

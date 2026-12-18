@@ -1,5 +1,6 @@
 // The one-way Markdown mirror (desktop, ADR-0009 §3). After changes (5 s of quiet) the files of the changed pages are rewritten in the chosen folder by
 // Rust (atomic, only when the bytes differ); a page that was trashed or moved has its old file removed. The folder is NEVER read.
+import { livePageIds } from '@nevis/core'
 import type { Workspace } from './workspace'
 import { invoke } from './desktop'
 
@@ -22,7 +23,8 @@ export class Mirror {
   /** Writes what changed now (also the first full write). */
   async run() {
     const pages = this.ws.data.pages.filter(p => p.type !== 'database')
-    const live = new Set(pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.ws.data.pages)
+    const live = new Set(pages.filter(p => alive.has(p.id)).map(p => p.id))
     const todo = this.all ? [...live] : [...this.dirty].filter(i => live.has(i))
     this.all = false; this.dirty.clear()
     const files: [string, string][] = []
