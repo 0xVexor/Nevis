@@ -123,16 +123,41 @@ func NewRecoveryKey() string {
 
 // RecoveryHash is what is stored of a recovery key; letter case, spaces and dashes do not matter.
 func RecoveryHash(key string) string {
+	return SHA256Hex("recovery:" + normalizeKey(key))
+}
+
+// normalizeKey keeps only the letters and digits of a typed key, in upper case.
+func normalizeKey(key string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(key) {
 		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
 			b.WriteRune(r)
 		}
 	}
-	return SHA256Hex("recovery:" + b.String())
+	return b.String()
 }
 
 // SafeEqual compares two strings without leaking where they differ.
 func SafeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+// NewInviteCode is an invite code that an admin makes in Settings: 12 characters of a 32 letter alphabet = 60 bits, shown as
+// XXXX-XXXX-XXXX. People type it on a phone, so it is short and has no 0/O/1/I; sign-up is rate limited per IP.
+func NewInviteCode() string {
+	chars := make([]byte, 12)
+	for i := range chars {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyAlphabet))))
+		if err != nil {
+			panic("no randomness: " + err.Error())
+		}
+		chars[i] = keyAlphabet[n.Int64()]
+	}
+	s := string(chars)
+	return s[0:4] + "-" + s[4:8] + "-" + s[8:]
+}
+
+// InviteCodeHash is what is stored of an invite code; letter case, spaces and dashes do not matter.
+func InviteCodeHash(code string) string {
+	return SHA256Hex("invite:" + normalizeKey(code))
 }

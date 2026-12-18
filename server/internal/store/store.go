@@ -56,6 +56,10 @@ CREATE TABLE IF NOT EXISTS page_share (token TEXT PRIMARY KEY, ws TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected','joined')),
   created_at INTEGER NOT NULL, decided_at INTEGER, invite_hash TEXT UNIQUE, invite_expires_at INTEGER, joined_at INTEGER, account TEXT);
 CREATE INDEX IF NOT EXISTS waitlist_status ON waitlist (status, created_at);
+CREATE TABLE IF NOT EXISTS invite_code (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  max_uses INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL DEFAULT 0, revoked_at INTEGER);
+CREATE TABLE IF NOT EXISTS invite_use (code TEXT NOT NULL, account TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, account)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS email_token (token_hash TEXT PRIMARY KEY, purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),
   account TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS email_token_account ON email_token (account, purpose);

@@ -31,7 +31,7 @@ const allCategories: { id: Category; label: string; icon: string; description: s
   { id: 'sync', label: 'Sync', icon: 'cloud', description: 'Your notes, on every device you own.' },
   { id: 'database', label: 'Database', icon: 'table', description: 'The details behind your connected views.' },
   { id: 'connections', label: 'AI connection', icon: 'globe', description: 'Your knowledge. Your permission.' },
-  { id: 'admin', label: 'Waitlist', icon: 'users', description: 'Accept or reject the people who wait for an account.' },
+  { id: 'admin', label: 'Invites', icon: 'users', description: 'Make invite codes, and accept or reject the people who wait for an account.' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard', description: 'Find your flow, one shortcut at a time.' },
   { id: 'about', label: 'About', icon: 'info', description: 'A calm home for your ideas.' },
 ]

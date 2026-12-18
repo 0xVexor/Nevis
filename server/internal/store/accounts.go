@@ -58,23 +58,35 @@ const SessionTTL = 90 * 24 * time.Hour
 
 func (s *Store) ms() int64 { return s.now().UnixMilli() }
 
-// CreateAccount stores a new account with its first device and session in one transaction. A non-empty inviteHash is a
-// waitlist invitation: it is used up in the same transaction, so one invitation makes at most one account.
-func (s *Store) CreateAccount(ctx context.Context, a Account, d Device, tokenHash string, inviteHash ...string) error {
+// Invite is what a sign-up uses up. Waitlist is the hash of a waitlist invitation (one account). Code is the hash of an invite
+// code that an admin made in Settings (one use of it). Both empty: nothing is used.
+type Invite struct {
+	Waitlist string
+	Code     string
+}
+
+// CreateAccount stores a new account with its first device and session in one transaction. The invitation or invite code in
+// `inv` is used up in the same transaction, so it never makes more accounts than it allows.
+func (s *Store) CreateAccount(ctx context.Context, a Account, d Device, tokenHash string, inv Invite) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	a.CreatedAt = s.ms()
-	if len(inviteHash) > 0 && inviteHash[0] != "" {
+	if inv.Waitlist != "" {
 		res, err := tx.ExecContext(ctx, `UPDATE waitlist SET status = 'joined', joined_at = ?, account = ? WHERE invite_hash = ? AND status = 'accepted' AND invite_expires_at > ?`,
-			a.CreatedAt, a.ID, inviteHash[0], a.CreatedAt)
+			a.CreatedAt, a.ID, inv.Waitlist, a.CreatedAt)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrBadInvite
+		}
+	}
+	if inv.Code != "" {
+		if err := useInviteCode(ctx, tx, inv.Code, a.ID, a.CreatedAt); err != nil {
+			return err
 		}
 	}
 	var email, verified any

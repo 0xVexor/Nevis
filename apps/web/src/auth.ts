@@ -78,10 +78,10 @@ export const resetPassword = async (token: string, newPassword: string): Promise
 export const verifyEmail = async (token: string): Promise<void> => { await call('POST', '/v1/auth/email/verify', { token }) }
 export const setEmail = (email: string): Promise<{ ok: boolean; email: string; emailVerified: boolean }> => call('PUT', '/v1/me/email', { email })
 
-/** A one-time link from an e-mail: `/#invite=…`, `/#verify=…` or `/#reset=…`. The token is in the fragment, so no server log sees it. */
+/** A one-time link from an e-mail (`/#invite=…`, `/#verify=…`, `/#reset=…`), or a sign-up link with an invite code from Settings (`/#invite=XXXX-XXXX-XXXX`). The token is in the fragment, so no server log sees it. */
 export type EmailLink = { kind: 'invite' | 'verify' | 'reset'; token: string }
 export function takeEmailLink(): EmailLink | undefined {
-  const m = /^#(invite|verify|reset)=([A-Za-z0-9_-]{20,})$/.exec(location.hash)
+  const m = /^#(invite|verify|reset)=([A-Za-z0-9_-]{12,})$/.exec(location.hash)
   if (!m) return undefined
   history.replaceState(null, '', location.pathname + location.search) // out of the address bar and the history
   return { kind: m[1] as EmailLink['kind'], token: m[2]! }
@@ -99,3 +99,9 @@ export type WaitlistFilter = WaitlistEntry['status'] | 'all'
 export const adminWaitlist = (status: WaitlistFilter): Promise<{ entries: WaitlistEntry[]; registration: string; email: boolean }> => call('GET', `/v1/admin/waitlist?status=${status}`)
 export const adminAccept = (email: string): Promise<{ ok: boolean; sent: boolean; link?: string; mailError?: boolean }> => call('POST', '/v1/admin/waitlist/accept', { email })
 export const adminReject = (email: string): Promise<{ ok: boolean }> => call('POST', '/v1/admin/waitlist/reject', { email })
+
+/** Server admin (ADMIN_USERS): invite codes made in Settings. The full code is only in the answer of `adminCreateInvite`. */
+export interface InviteCode { id: string; prefix: string; note: string; maxUses: number; uses: number; createdBy: string; createdAt: number; expiresAt: number; revokedAt: number; active: boolean; usedBy: string[] }
+export const adminInvites = (): Promise<{ codes: InviteCode[]; registration: string }> => call('GET', '/v1/admin/invites')
+export const adminCreateInvite = (note: string, maxUses: number, expiresInDays: number): Promise<{ code: string; link?: string; invite: InviteCode }> => call('POST', '/v1/admin/invites', { note, maxUses, expiresInDays })
+export const adminRevokeInvite = (id: string): Promise<{ ok: boolean }> => call('POST', '/v1/admin/invites/revoke', { id })

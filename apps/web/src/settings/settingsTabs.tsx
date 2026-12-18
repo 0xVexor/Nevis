@@ -11,7 +11,7 @@ const ALL_TABS: { id: SettingsTab; label: string; title: string; hint: string; i
   { id: 'sync', label: 'Sync', title: 'Sync', hint: 'Keep your workspaces the same on all your devices.', icon: <Icon name="cloud" size={16} /> },
   { id: 'database', label: 'Database', title: 'Database', hint: 'Calendar defaults, maps and connected services.', icon: <Icon name="table" size={16} /> },
   { id: 'connections', label: 'AI connection', title: 'AI connection', hint: 'Connect ChatGPT, Claude, or Gemini via Remote MCP.', icon: <Icon name="plug" size={16} /> },
-  { id: 'admin', label: 'Waitlist', title: 'Waitlist', hint: 'People who wait for an account. Accept sends them a sign-up link.', icon: <Icon name="users" size={16} /> },
+  { id: 'admin', label: 'Invites', title: 'Invites and waitlist', hint: 'Make invite codes, and accept the people who wait for an account.', icon: <Icon name="users" size={16} /> },
   { id: 'shortcuts', label: 'Shortcuts', title: 'Keyboard shortcuts', hint: 'Everything you can do without leaving the keyboard.', icon: <Icon name="keyboard" size={16} /> },
   { id: 'about', label: 'About', title: 'About', hint: 'What this app is.', icon: <Icon name="info" size={16} /> },
 ]
