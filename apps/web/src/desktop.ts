@@ -54,3 +54,6 @@ export async function onWindowFlush(flush: () => Promise<unknown>): Promise<() =
   await invoke('flush_ready')
   return off
 }
+
+export const checkDesktopUpdate = () => invoke('check_desktop_update') as Promise<string | null>
+export const openDesktopUpdate = (version: string) => invoke('open_desktop_update', { version })
