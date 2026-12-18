@@ -118,6 +118,45 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
     el.addEventListener('touchmove', onMove, { passive: false })
     return () => el.removeEventListener('touchmove', onMove)
   }, [mobile])
+  // Hide-on-scroll top bar (as in the iOS app): a scroll down by your finger hides it, a scroll up or the top of the page
+  // shows it, also while you edit. Scrolls the editor makes by itself (keeping the caret in view) do not move it.
+  const [barHidden, setBarHidden] = useState(false)
+  useEffect(() => { setBarHidden(false) }, [id, mobileEditing])
+  useEffect(() => {
+    const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
+    if (!mobile || !scroller) return
+    let last = scroller.scrollTop
+    let travel = 0
+    let touching = false
+    let flingUntil = 0
+    const onScroll = () => {
+      // iOS bounces past both ends (scrollTop below 0 or past the end and back): that is not a direction change, and it
+      // made the bar flicker at the top. Clamp, and ignore moves under 2px.
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      const top = Math.min(max, Math.max(0, scroller.scrollTop))
+      const dy = top - last
+      if (Math.abs(dy) < 2) return
+      last = top
+      if (top <= 64) { travel = 0; setBarHidden(false); return }
+      if (!touching && performance.now() > flingUntil) { travel = 0; return }
+      if (top >= max - 2) return // at the bottom: keep the bar as it is
+      travel = Math.sign(dy) === Math.sign(travel) ? travel + dy : dy
+      if (travel > 28) setBarHidden(true)
+      else if (travel < -20) setBarHidden(false)
+    }
+    const down = () => { touching = true }
+    const up = () => { touching = false; flingUntil = performance.now() + 1200 } // the fling after the finger lifts
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    scroller.addEventListener('touchstart', down, { passive: true })
+    scroller.addEventListener('touchend', up, { passive: true })
+    scroller.addEventListener('touchcancel', up, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('touchstart', down)
+      scroller.removeEventListener('touchend', up)
+      scroller.removeEventListener('touchcancel', up)
+    }
+  }, [mobile, state])
   const tagInput = useRef<HTMLInputElement>(null)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
   const setTitleDir = (dir: 'auto' | 'rtl' | 'ltr') => void ws.setMeta(id, { titleDir: dir === 'auto' ? '' : dir })
@@ -294,7 +333,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       onTouchCancel={() => { edgeGesture.current = null; edgeSwipeRef.current = 0; setEdgeDragging(false); setEdgeSwipeX(0) }}
     >
       {mobile && (
-        <header className="mobile-page-header">
+        <header className="mobile-page-header" data-hidden={barHidden ? '' : undefined}>
           <button type="button" className="ios-ds-icon-btn" aria-label={t('Home')} onClick={goBack}>
             <Icon name="chevron-left" className="ds-flip" size={18} />
           </button>
