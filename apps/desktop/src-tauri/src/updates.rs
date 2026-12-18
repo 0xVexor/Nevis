@@ -174,6 +174,17 @@ mod tests {
     }
 
     #[test]
+    fn stable_release_replaces_its_release_candidate() {
+        let candidate = Version::parse("0.2.10-rc.1").unwrap();
+        for os in ["macos", "windows"] {
+            assert_eq!(
+                available(&release(), &candidate, os).unwrap().as_deref(),
+                Some("0.2.10")
+            );
+        }
+    }
+
+    #[test]
     fn stable_upgrade_requires_the_platform_installer() {
         let current = Version::new(0, 2, 9);
         for os in ["macos", "windows"] {
