@@ -338,13 +338,21 @@ describe('sort keys (property)', () => {
       expect(keys).toEqual([...keys].sort())
     }), { numRuns: 300 })
   })
-  it('two devices inserting at the same spot get different keys (random suffix), and (sortKey, id) is a strict total order', () => {
-    let clashes = 0
-    for (let i = 0; i < 20_000; i++) if (sortKeyBetween('a1', 'a2') === sortKeyBetween('a1', 'a2')) clashes++
-    expect(clashes).toBe(0) // 58^4 = 11M suffixes: not "impossible", but a clash is also harmless: rows are ordered by (sortKey, id)
-    const rows: PageRow[] = Array.from({ length: 50 }, (_, i) => ({ id: `id${String(i).padStart(2, '0')}`, title: '', parent: '', sortKey: 'a1', trashed: false, kind: 'doc', createdAt: 0, parentHlc: '' }))
-    const t1 = buildTree(rows).roots.map(r => r.page.id), t2 = buildTree([...rows].reverse()).roots.map(r => r.page.id)
-    expect(t1).toEqual(t2) // even with EQUAL sort keys the order is the same on every device
+  it('different suffixes distinguish inserts at the same position', () => {
+    const first = sortKeyBetween('a1', 'a2', () => 0)
+    const second = sortKeyBetween('a1', 'a2', () => 0.5)
+    expect(first).not.toBe(second)
+  })
+  it('orders simultaneous inserts by id when their random suffixes collide', () => {
+    const insert = (id: string): PageRow => ({
+      id, title: '', parent: '', sortKey: sortKeyBetween('a1', 'a2', () => 0.5),
+      trashed: false, kind: 'doc', createdAt: 0, parentHlc: '',
+    })
+    const a = insert('id01'), b = insert('id02')
+    expect(a.sortKey).toBe(b.sortKey)
+    for (const rows of [[a, b], [b, a]]) {
+      expect(buildTree(rows).roots.map(r => r.page.id)).toEqual(['id01', 'id02'])
+    }
   })
 })
 

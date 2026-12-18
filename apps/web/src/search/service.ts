@@ -1,6 +1,6 @@
 // Search, backlinks and tasks of one workspace: DERIVED data (ADR-0010). The index is built from the pages in a Worker, kept in this
 // device's store (`derived_search`, never synced) tagged with NORM_VERSION, and rebuilt whenever that does not match.
-import { extractCards, loadDoc, type PageRow, type RawCard, type Store } from '@nevis/core'
+import { extractCards, livePageIds, loadDoc, type PageRow, type RawCard, type Store } from '@nevis/core'
 import { project } from '@nevis/schema'
 import { NORM_VERSION } from '@nevis/text-fa'
 import { extractPage, type Hit, type PageLinkRef, type PageTask, type SearchDoc } from '@nevis/search'
@@ -124,7 +124,7 @@ export class SearchService {
   /** Pages matching the query, best first (trashed pages are left out). */
   async search(q: string, limit = 20): Promise<Hit[]> {
     const hits = await this.call<Hit[]>({ t: 'search', q, limit: limit * 2 })
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     return hits.filter(h => alive.has(h.id)).slice(0, limit)
   }
 
@@ -136,28 +136,28 @@ export class SearchService {
 
   /** Pages that link to `id`: by the target's id, so a rename of `id` changes nothing here. */
   backlinks(id: string): string[] {
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     return [...this.info].filter(([src, i]) => src !== id && alive.has(src) && i.links.some(l => l.dst === id)).map(([src]) => src)
   }
   /** Every link between live pages (the graph). */
   edges(): { from: string; to: string }[] {
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     const out: { from: string; to: string }[] = []
     for (const [src, i] of this.info) if (alive.has(src)) for (const l of i.links) if (alive.has(l.dst) && l.dst !== src) out.push({ from: src, to: l.dst })
     return out
   }
   /** Every flashcard of every live page. */
   cards(): RawCard[] {
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     return [...this.info].filter(([src]) => alive.has(src)).flatMap(([, i]) => i.cards ?? [])
   }
   /** Every drawing block of every live page. */
   drawings(): { page: string; drawing: { blockId: string; filled: boolean } }[] {
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     return [...this.info].filter(([src]) => alive.has(src)).flatMap(([src, i]) => (i.drawings ?? []).map(drawing => ({ page: src, drawing })))
   }
   tasks(): { page: string; task: PageTask }[] {
-    const alive = new Set(this.pages.filter(p => !p.trashed).map(p => p.id))
+    const alive = livePageIds(this.pages)
     return [...this.info].filter(([src]) => alive.has(src)).flatMap(([src, i]) => i.tasks.map(task => ({ page: src, task })))
   }
 

@@ -107,7 +107,7 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
     const now = Date.now()
     const cutoff = dateFilter === 'today' ? now - 86_400_000 : dateFilter === 'week' ? now - 7 * 86_400_000 : dateFilter === 'month' ? now - 30 * 86_400_000 : 0
     const visiblePages = ws.data.pages.filter(page => {
-      if (page.trashed || page.id === ws.data.settings.inbox) return false
+      if (!ws.isLive(page.id) || page.id === ws.data.settings.inbox) return false
       if (kindFilter === 'database' && page.type !== 'database') return false
       if (kindFilter === 'folder' && !ws.isFolder(page.id)) return false
       if (kindFilter === 'board' && ws.data.settings[`board:${page.id}`] !== true) return false

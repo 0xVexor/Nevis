@@ -152,8 +152,9 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
       else if (caret.top < top) scroller.scrollTop -= top - caret.top
     })
-    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); update()
-    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); root.removeAttribute('data-mobile-editing') }
+    // also while typing: a new line at the bottom must never end up under the toolbar
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', update); update()
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); editor.off('selectionUpdate', update); root.removeAttribute('data-mobile-editing') }
   }, [editor])
   useEffect(() => {
     if (!menu) return

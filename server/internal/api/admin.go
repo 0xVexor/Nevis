@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nevis-app/nevis/server/internal/auth"
 	"github.com/nevis-app/nevis/server/internal/store"
 )
 
@@ -96,5 +97,87 @@ func (s *Server) adminWaitlistReject(w http.ResponseWriter, r *http.Request, p *
 		return
 	}
 	s.Log.Info("waitlist: rejected", "by", p.Username)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// Invite codes made in Settings. The full code is in the answer of the create call only; the database keeps its hash.
+
+const (
+	maxInviteUses = 1000
+	maxInviteDays = 365
+	inviteTTLDay  = 24 * time.Hour
+)
+
+func inviteJSON(c store.InviteCode, now int64) map[string]any {
+	return map[string]any{"id": c.ID, "prefix": c.Prefix, "note": c.Note, "maxUses": c.MaxUses, "uses": c.Uses, "createdBy": c.CreatedBy,
+		"createdAt": c.CreatedAt, "expiresAt": c.ExpiresAt, "revokedAt": c.RevokedAt, "active": c.Active(now), "usedBy": c.UsedBy}
+}
+
+// adminInvites: GET /v1/admin/invites, newest first.
+func (s *Server) adminInvites(w http.ResponseWriter, r *http.Request, _ *store.Principal) {
+	list, err := s.st.InviteCodes(r.Context())
+	if err != nil {
+		fail(w, 500, "internal", "could not read the invite codes", true)
+		return
+	}
+	now := s.Now().UnixMilli()
+	out := make([]map[string]any, 0, len(list))
+	for _, c := range list {
+		out = append(out, inviteJSON(c, now))
+	}
+	writeJSON(w, 200, map[string]any{"codes": out, "registration": s.registration()})
+}
+
+// adminInviteCreate: POST /v1/admin/invites {note, maxUses (0 = no limit), expiresInDays (0 = never)}. The answer holds the
+// code and a sign-up link with it (when PUBLIC_URL is known).
+func (s *Server) adminInviteCreate(w http.ResponseWriter, r *http.Request, p *store.Principal) {
+	var in struct {
+		Note          string `json:"note"`
+		MaxUses       int    `json:"maxUses"`
+		ExpiresInDays int    `json:"expiresInDays"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.MaxUses < 0 || in.MaxUses > maxInviteUses || in.ExpiresInDays < 0 || in.ExpiresInDays > maxInviteDays {
+		fail(w, 400, "bad_request", "maxUses must be 0 to 1000 and expiresInDays 0 to 365", false)
+		return
+	}
+	code := auth.NewInviteCode()
+	c := store.InviteCode{ID: auth.NewID(), Prefix: code[:4], Note: strings.TrimSpace(clip(in.Note, 80)), MaxUses: in.MaxUses, CreatedBy: p.Username}
+	if in.ExpiresInDays > 0 {
+		c.ExpiresAt = s.Now().Add(time.Duration(in.ExpiresInDays) * inviteTTLDay).UnixMilli()
+	}
+	if err := s.st.CreateInviteCode(r.Context(), &c, auth.InviteCodeHash(code)); err != nil {
+		s.Log.Error("invite code", "err", err)
+		fail(w, 500, "internal", "could not make the invite code", true)
+		return
+	}
+	s.Log.Info("invite code: made", "by", p.Username, "id", c.ID, "maxUses", c.MaxUses)
+	c.UsedBy = []string{}
+	out := map[string]any{"code": code, "invite": inviteJSON(c, s.Now().UnixMilli())}
+	if base := strings.TrimSuffix(s.link(r, ""), "/#"); base != "" {
+		out["link"] = base + "/#invite=" + code
+	}
+	writeJSON(w, 200, out)
+}
+
+// adminInviteRevoke: POST /v1/admin/invites/revoke {id}. Accounts made with the code stay.
+func (s *Server) adminInviteRevoke(w http.ResponseWriter, r *http.Request, p *store.Principal) {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := s.st.RevokeInviteCode(r.Context(), in.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			fail(w, 404, "not_found", "no active invite code has this id", false)
+			return
+		}
+		fail(w, 500, "internal", "could not revoke the invite code", true)
+		return
+	}
+	s.Log.Info("invite code: revoked", "by", p.Username, "id", in.ID)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
