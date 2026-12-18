@@ -4,6 +4,7 @@ pub mod mirror;
 pub mod net;
 pub mod secrets;
 pub mod store;
+mod updates;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -397,7 +398,7 @@ pub fn run() {
                 });
             }
         })
-        .invoke_handler(tauri::generate_handler![app_info, server_set, store_commit, store_read, net_request, net_cancel, mirror_sync, blob_put, blob_get, blob_meta, blob_list, blob_set, blob_delete, blob_head, blob_put_piece, blob_get_range, auth_signin, auth_signup, auth_recover, auth_signout, flush_ready, flush_done, app_log, ui_close, app_exit, install_mcp_client])
+        .invoke_handler(tauri::generate_handler![app_info, updates::check_desktop_update, updates::open_desktop_update, server_set, store_commit, store_read, net_request, net_cancel, mirror_sync, blob_put, blob_get, blob_meta, blob_list, blob_set, blob_delete, blob_head, blob_put_piece, blob_get_range, auth_signin, auth_signup, auth_recover, auth_signout, flush_ready, flush_done, app_log, ui_close, app_exit, install_mcp_client])
         .run(tauri::generate_context!())
         .expect("error while running Nevis");
 }

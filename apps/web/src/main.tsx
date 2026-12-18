@@ -19,6 +19,7 @@ import { Brand } from './shell/Brand'
 import { BrandMark } from './shell/BrandMark'
 import { Button, Icon } from './ds'
 import { registerServiceWorker } from './pwa'
+import { DesktopUpdates } from './DesktopUpdates'
 import { UpdatePrompt } from './UpdatePrompt'
 import 'katex/dist/katex.min.css'
 import '@nevis/editor/editor.css'
@@ -581,7 +582,11 @@ if (devWs) {
   const lab = startLab(devWs, 'dev')
   createRoot(document.getElementById('root')!).render(<StrictMode><LabView lab={lab} started={window.__labReady!} /></StrictMode>)
 } else {
-  const renderApp = () => createRoot(document.getElementById('root')!).render(<StrictMode><Root /><UpdatePrompt /></StrictMode>)
+  const renderApp = () => createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {isDesktop ? <DesktopUpdates><Root /></DesktopUpdates> : <><Root /><UpdatePrompt /></>}
+    </StrictMode>
+  )
   registerServiceWorker()
   if (isDesktop) void restoreDesktopSettings().catch(error => console.warn('Could not restore device preferences', error)).then(renderApp)
   else renderApp()

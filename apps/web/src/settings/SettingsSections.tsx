@@ -9,6 +9,7 @@ import { t } from '../i18n'
 import { LATIN_DEFAULT } from '../fontStack'
 import { serverVersion } from '../auth'
 import { isDesktop } from '../desktop'
+import { DesktopUpdateRow } from '../DesktopUpdates'
 
 // ───── building blocks: a card holds rows; a row is "label + hint" on one side and its control on the other ─────
 
@@ -139,6 +140,7 @@ export function About() {
           <small>{server ? t('Server version {version}', { version: server }) : t('Server version unavailable')}</small>
           <small>{t('Created by')} Vexor</small>
         </div>
+        {isDesktop && <DesktopUpdateRow />}
       </PreferenceGroup>
     </>
   )
