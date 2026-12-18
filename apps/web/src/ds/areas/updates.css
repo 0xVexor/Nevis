@@ -16,3 +16,6 @@
 .update-download progress::-webkit-progress-value { border-radius: var(--ds-r-full); background: var(--ds-accent); }
 .update-download small { color: var(--ds-text-2); font-size: var(--ds-text-caption); }
 @media (max-width: 480px) { .update-notice { inset-inline-end: var(--ds-s4); inset-block-end: var(--ds-s4); } }
+.ds-toast.update-notice { flex-direction: column; align-items: stretch; padding: var(--ds-s4); }
+.update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ds-s2); }
+.update-actions .ds-btn--primary .ds-icon { color: inherit; }

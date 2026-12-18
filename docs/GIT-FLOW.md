@@ -30,6 +30,10 @@ There are two permanent branches.
    ```
    The tag builds the desktop apps and a versioned server image.
 
+The installer workflow creates a draft. After both installers finish, publish the stable release as GitHub’s latest release. Keep the tag and asset names in sync with `apps/desktop/src-tauri/src/updates.rs`. For example, `nx/v0.2.8` uses `Nevis_0.2.8_x64-setup.exe` and `Nevis_0.2.8_universal.dmg`.
+
+Desktop builds with update notifications check GitHub’s public latest release on startup and every six hours while visible. Users can also check in Settings → About. Download opens the platform installer in the default browser. Installation is manual.
+
 Each push to `main` builds the server image `latest`. Production does not update by itself; see [deploy.md](deploy.md) for the manual upgrade.
 
 ## Urgent fixes
