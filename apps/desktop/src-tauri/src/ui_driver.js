@@ -9,7 +9,6 @@
   const tid = id => document.querySelector('[data-testid=' + id + ']')
   // React tracks controlled inputs through the native setter: a plain `.value =` would be ignored
   const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
-  const button = t => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t)
   // the rail's New menu (the old app's way): open it, then click the item
   const create = async item => { (await wait(() => tid('new-menu'), 'the New button')).click(); (await wait(() => tid(item), 'the menu item ' + item)).click() }
   const editorText = () => (document.querySelector('.ProseMirror') || {}).textContent || ''
@@ -25,7 +24,7 @@
         setVal(form.querySelector('input[name=server]'), cfg.server)
         form.requestSubmit()
         const auth = await wait(() => tid('auth-form'), 'auth form')
-        button('حساب ندارم').click()
+        tid('auth-switch').click()
         setVal(auth.querySelector('input[name=username]'), cfg.user)
         setVal(auth.querySelector('input[name=password]'), cfg.password)
         await sleep(100)
@@ -42,13 +41,16 @@
       } else if (phase === 4) {
         // the all-blocks page in the REAL desktop WebView and under its CSP: KaTeX, Mermaid, code highlighting, Excalidraw from our own assets
         await wait(() => tid('new-menu'), 'the restored workspace')
-        tid('nav-templates').click()
-        ;(await wait(() => tid('template-all-blocks'), 'all-blocks template')).click()
-        await wait(() => tid('template-all-blocks')?.getAttribute('aria-selected') === 'true', 'selected template')
-        tid('tpl-use').click()
+        const previous = window.__editor
+        await create('new-page')
+        const editor = await wait(() => window.__editor !== previous && !window.__editor?.isDestroyed && window.__editor, 'new page editor')
+        editor.commands.setContent(cfg.template)
         await wait(() => document.querySelector('.math-block .katex'), 'a rendered formula', 60000)
         ;(await wait(() => document.querySelector('.mermaid-block'), 'diagram block')).scrollIntoView()
-        await wait(() => document.querySelector('.mermaid-block svg'), 'a rendered diagram', 60000)
+        const diagram = await wait(() => document.querySelector('.mermaid-view > svg'), 'a rendered diagram', 60000)
+        // A blocked SVG stylesheet still produces a diagram, with black nodes and missing connectors.
+        const edge = diagram.querySelector('.flowchart-link')
+        if (!edge || getComputedStyle(edge).stroke === 'none') throw new Error('Mermaid connector styles missing')
         await wait(() => document.querySelector('.code-wrap .hljs-keyword'), 'highlighted code', 20000)
         document.querySelector('.drawing-block .dr-edit').click()
         await wait(() => document.querySelector('.drawing-modal .excalidraw'), 'the drawing editor', 90000)

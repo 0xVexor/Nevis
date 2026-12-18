@@ -4,6 +4,7 @@
 //  launch 4: restart; the "all blocks" page is made and every block renders in the desktop WebView (its own CSP);
 //  launch 2: restart (no server form, no sign-in): the workspace list; the page has the text; sign out.
 //  launch 3: restart after sign-out: the sign-in form.
+import { allBlocksTemplate } from '../../../packages/editor/src/template.ts'
 import { spawn } from 'node:child_process'
 import { appEnv, bin, build, runApp, sandbox, startServer } from './lib.mjs'
 
@@ -11,7 +12,7 @@ if (!process.env.NO_BUILD) build()
 const srv = await startServer()
 const sb = sandbox()
 const user = `ui${Date.now().toString(36)}`
-const cfg = phase => JSON.stringify({ phase, server: srv.url, user, password: 'correct horse battery' })
+const cfg = phase => JSON.stringify({ phase, template: phase === 4 ? allBlocksTemplate() : undefined, server: srv.url, user, password: 'correct horse battery' })
 let ok = false
 try {
   // launch 1 is timed from the moment the app says CLOSING until the process is gone
