@@ -145,7 +145,7 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   await page.locator('.mhs-top-actions').getByRole('button', { name: 'تنظیمات' }).click()
   await expect(page.getByTestId('settings')).toBeVisible()
   await expect(page.locator('.ios-sub-header')).toBeVisible()
-  await expect(page.locator('.ios-prefs-tabs')).toBeVisible()
+  await expect(page.locator('.ios-set-screen')).toBeVisible()
   await page.locator('.ios-sub-header').getByRole('button', { name: 'عقب' }).click()
   await expect(page.getByTestId('mobile-home-study')).toBeVisible()
 

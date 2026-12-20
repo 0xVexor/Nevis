@@ -1856,7 +1856,6 @@
   /* Graph Mobile Controls & Sheet */
   .app[data-mobile-sub] .gr-stage:not([data-has-sel]) .gr-card { display: none; }
   .app[data-mobile-sub] .gr-stats { display: flex !important; top: auto; bottom: 14px; inset-inline-start: 14px; }
-  .app[data-mobile-sub] .gr-find { max-height: 44vh; }
 
   /* Command Palette / Search as Mobile Sheet */
   .ds-command-scrim { align-items: flex-end !important; padding: 0 !important; }
@@ -1868,9 +1867,7 @@
   }
   .ds-command-foot { display: none !important; }
 
-  /* Settings Mobile Cleanup */
-  .app[data-mobile-sub] .prefs-title { display: none; }
-  .app[data-mobile-sub] .prefs-panel-title { padding-top: 8px; }
+  /* Settings Mobile Swatches */
   .app[data-mobile-sub] .prefs-swatches { flex-wrap: wrap; }
 
   .app[data-mobile-page] [data-mobile-editing] .scroller,
@@ -2111,74 +2108,183 @@
     color: var(--ds-accent);
   }
 
-  /* ── iOS Mobile Parity: Settings, Graph, Templates, Tasks, Flashcards ── */
+  /* ── iOS Native-Style Mobile Screens: Settings, Templates, Graph, Tasks, Flashcards ── */
 
-  /* Settings (matches SettingsScreen.swift) */
-  .app[data-mobile-sub] .prefs-embedded {
-    background: transparent;
-    min-height: 100%;
-  }
-  .app[data-mobile-sub] .prefs-content {
-    max-width: 720px;
+  /* Settings (single-column vertical grouped list matching SettingsScreen.swift) */
+  .ios-set-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 680px;
     margin-inline: auto;
-    padding: 8px 16px calc(32px + env(safe-area-inset-bottom));
+    padding: 8px 16px calc(36px + env(safe-area-inset-bottom));
   }
-  .app[data-mobile-sub] .prefs-eyebrow,
-  .app[data-mobile-sub] .prefs-context {
-    display: none;
-  }
-  .app[data-mobile-sub] .prefs-title h1 {
-    font-size: 28px;
+  .ios-set-head h1 {
+    margin: 0 0 3px;
+    font-size: 30px;
     font-weight: 750;
     letter-spacing: -0.025em;
-    margin: 0 0 2px;
   }
-  .app[data-mobile-sub] .prefs-title p {
+  .ios-set-head p {
+    margin: 0;
     font-size: 13px;
     color: var(--ds-text-2);
-    margin: 0 0 12px;
   }
-  .app[data-mobile-sub] .prefs-columns {
-    display: block;
-    gap: 0;
+  .ios-set-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
-  .app[data-mobile-sub] .prefs-panel {
+  .ios-set-caption {
+    margin: 0;
+    padding-inline: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--ds-text-2);
+  }
+  .ios-set-card {
     background: var(--ds-raised);
     border: 1px solid var(--ds-line);
     border-radius: var(--ios-card-r);
-    padding: 16px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-  }
-  .app[data-mobile-sub] .prefs-panel-title {
-    margin-bottom: 12px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--ds-line);
-  }
-  .app[data-mobile-sub] .prefs-panel-title h2 {
-    font-size: 18px;
-    font-weight: 700;
-    margin: 0 0 2px;
-  }
-  .app[data-mobile-sub] .prefs-panel-title p {
-    font-size: 12.5px;
-    color: var(--ds-text-2);
-    margin: 0;
-  }
-  .app[data-mobile-sub] .prefs-panel-footer {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--ds-line);
+    padding: 12px 14px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  }
+  .ios-set-card .ds-pref-group {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+  }
+  .ios-set-card .ds-pref-group-title { display: none; }
+  .ios-set-card .ds-pref-row {
+    padding-inline: 0;
+    min-height: 44px;
+  }
+  .ios-set-reset {
+    width: 100%;
+    min-height: 46px;
+    border: 1px solid color-mix(in srgb, #dc2626 26%, transparent);
+    border-radius: var(--ios-card-r);
+    background: var(--ds-raised);
+    color: #dc2626;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ios-set-reset:active { opacity: 0.8; }
+
+  /* Templates (2-column card grid + preview sheet) */
+  .ios-tpl-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-width: 720px;
+    margin-inline: auto;
+    padding: 8px 16px calc(36px + env(safe-area-inset-bottom));
+  }
+  .ios-tpl-head h1 {
+    margin: 0 0 4px;
+    font-size: 30px;
+    font-weight: 750;
+    letter-spacing: -0.025em;
+  }
+  .ios-tpl-head p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ds-text-2);
+    line-height: 1.45;
+  }
+  .ios-tpl-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ios-tpl-caption {
+    margin: 0;
+    padding-inline: 4px;
     font-size: 12px;
+    font-weight: 600;
     color: var(--ds-text-2);
   }
-  .app[data-mobile-sub] .ios-prefs-tabs {
-    padding: 6px 16px 10px;
-    gap: 8px;
+  .ios-tpl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ios-tpl-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px;
+    text-align: start;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-card-r);
+    background: var(--ds-raised);
+    color: var(--ds-text);
+    font: inherit;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .ios-tpl-card:active { transform: scale(0.98); }
+  .ios-tpl-card.is-active { border-color: color-mix(in srgb, var(--ds-accent) 45%, transparent); }
+  .ios-tpl-card-ic {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--ios-sm-r);
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+  }
+  .ios-tpl-card b {
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+  .ios-tpl-card small {
+    font-size: 11.5px;
+    color: var(--ds-text-2);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .ios-tpl-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 6px;
+  }
+  .ios-tpl-sheet-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ds-text-2);
+  }
+  .ios-tpl-paper {
+    width: 100%;
+    max-width: none;
+    max-height: 44dvh;
+    overflow-y: auto;
+    padding: 14px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-tile-r);
+    background: var(--ds-sunk);
+  }
+  .ios-tpl-use-btn {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+    border-radius: var(--ios-tile-r);
+    font-size: 15px;
+    font-weight: 650;
   }
 
   /* Graph (matches GraphScreen.swift) */
@@ -2199,11 +2305,13 @@
     inset-block-start: 10px;
     inset-inline: 12px;
     max-width: none;
+    max-height: 42vh;
+    overflow-y: auto;
     width: auto;
     padding: 10px;
     border-radius: var(--ios-card-r);
     border: 1px solid var(--ds-line);
-    background: color-mix(in srgb, var(--ds-raised) 86%, transparent);
+    background: color-mix(in srgb, var(--ds-raised) 88%, transparent);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
@@ -2226,63 +2334,6 @@
     backdrop-filter: blur(14px);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
     z-index: 7;
-  }
-
-  /* Templates (matches iOS mobile template picker) */
-  .app[data-mobile-sub] .tpl {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 0 0 calc(28px + env(safe-area-inset-bottom));
-    height: auto;
-    min-height: 0;
-  }
-  .app[data-mobile-sub] .tpl-choices {
-    width: 100%;
-    max-width: none;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ios-card-r);
-    background: var(--ds-raised);
-    padding: 10px;
-    max-height: none;
-    overflow: visible;
-  }
-  .app[data-mobile-sub] .tpl-option {
-    width: 100%;
-    border-radius: var(--ios-tile-r);
-    padding: 10px 12px;
-    min-height: 52px;
-  }
-  .app[data-mobile-sub] .tpl-preview {
-    width: 100%;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ios-card-r);
-    background: var(--ds-raised);
-    overflow: hidden;
-  }
-  .app[data-mobile-sub] .tpl-preview-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 14px;
-    border-bottom: 1px solid var(--ds-line);
-  }
-  .app[data-mobile-sub] .tpl-preview-head .ds-btn {
-    width: 100%;
-    min-height: 42px;
-    justify-content: center;
-    border-radius: var(--ios-sm-r);
-  }
-  .app[data-mobile-sub] .tpl-stage {
-    padding: 14px;
-    background: var(--ds-sunk);
-  }
-  .app[data-mobile-sub] .tpl-paper {
-    width: 100%;
-    max-width: none;
-    min-height: 220px;
-    border-radius: var(--ios-tile-r);
-    padding: 16px;
   }
 
   /* Tasks & Flashcards polish (matches TasksScreen.swift / FlashcardsScreen.swift) */

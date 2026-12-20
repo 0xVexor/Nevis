@@ -4,7 +4,8 @@ import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactN
 import { dailyNoteTemplate } from '@nevis/editor'
 import { formatDateFa } from '@nevis/core'
 import { motion } from 'motion/react'
-import { Button, Icon, Screen, useMenu, useUIMotion } from '../ds'
+import { Button, Icon, MobileSheet, Screen, useMenu, useUIMotion } from '../ds'
+import { useMobileLayout } from '../useMobileLayout'
 import { iconNode } from '../ds/iconSet'
 import { go } from '../router'
 import { t } from '../i18n'
@@ -115,6 +116,8 @@ function PaperBlock({ block: b }: { block: Block }) {
 }
 
 export function Templates({ ws }: { ws: Workspace }) {
+  const mobile = useMobileLayout()
+  const [sheetOpen, setSheetOpen] = useState(false)
   const motionOf = useUIMotion()
   const { open: openMenu, menu } = useMenu()
   const dailyDate = today(readSynced(ws).calendar)
@@ -166,6 +169,52 @@ export function Templates({ ws }: { ws: Workspace }) {
       <span className="tpl-option-text"><b dir="auto">{c.title}</b><small dir="auto">{c.hint}</small></span>
     </button>
   )
+  if (mobile) {
+    const card = (c: Choice) => (
+      <button
+        key={c.id}
+        type="button"
+        data-id={c.id}
+        data-testid={`template-${c.id}`}
+        className={'ios-tpl-card' + (c.id === current ? ' is-active' : '')}
+        onClick={() => { setCurrent(c.id); setSheetOpen(true) }}
+      >
+        <span className="ios-tpl-card-ic">{c.icon}</span>
+        <b dir="auto">{c.title}</b>
+        <small dir="auto">{c.hint}</small>
+      </button>
+    )
+    return (
+      <div className="ios-tpl-screen" data-testid="templates">
+        <header className="ios-tpl-head">
+          <h1>{t('Templates')}</h1>
+          <p>{t('Pick a starting point. The preview shows what the new page will contain.')}</p>
+        </header>
+        <section className="ios-tpl-section">
+          <h2 className="ios-tpl-caption">{t('Start empty')}</h2>
+          <div className="ios-tpl-grid">{empty.map(card)}</div>
+        </section>
+        <section className="ios-tpl-section">
+          <h2 className="ios-tpl-caption">{t('Ready-made pages')}</h2>
+          <div className="ios-tpl-grid">{ready.map(card)}</div>
+        </section>
+        <MobileSheet open={sheetOpen} title={chosen.title} onClose={() => setSheetOpen(false)}>
+          <div className="ios-tpl-sheet">
+            <p className="ios-tpl-sheet-hint" dir="auto">{chosen.hint}</p>
+            <div className="tpl-paper ios-tpl-paper">
+              <span className="tpl-paper-icon">{chosen.icon}</span>
+              <p className="tpl-paper-title" dir="auto" data-empty={!chosen.pageTitle?.trim() || undefined}>{chosen.pageTitle?.trim() || t('Untitled')}</p>
+              {chosen.starter === 'board' ? <BoardSketch />
+                : chosen.starter === 'database' ? <DatabaseSketch />
+                  : !chosen.blocks?.length ? <div className="tpl-blank"><p className="tpl-paper-hint">{t('Start writing, or press / for blocks')}</p><Line width={66} /><Line width={48} /></div>
+                    : chosen.blocks.map((b, i) => <PaperBlock key={i} block={b} />)}
+            </div>
+            <Button variant="primary" className="ios-tpl-use-btn" data-testid="tpl-use" disabled={creating} onClick={() => { setSheetOpen(false); useChoice(chosen) }}>{chosen.action}</Button>
+          </div>
+        </MobileSheet>
+      </div>
+    )
+  }
   return (
     <Screen width="wide" fill title={t('Templates')} description={t('Pick a starting point. The preview shows what the new page will contain.')}>
       {menu}
