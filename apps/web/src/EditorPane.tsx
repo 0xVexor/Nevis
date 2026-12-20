@@ -121,7 +121,7 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
   // Hide-on-scroll top bar (as in the iOS app): a scroll down by your finger hides it, a scroll up or the top of the page
   // shows it, also while you edit. Scrolls the editor makes by itself (keeping the caret in view) do not move it.
   const [barHidden, setBarHidden] = useState(false)
-  useEffect(() => { setBarHidden(false) }, [id, mobileEditing])
+  useEffect(() => { setBarHidden(false) }, [id, mobileEditing, titleFocused])
   useEffect(() => {
     const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
     if (!mobile || !scroller) return
@@ -283,6 +283,13 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
         }
         return true
       })
+      return
+    }
+    const toggleEl = target?.closest('.toggle')
+    if (toggleEl && (target?.closest('.toggle-btn') || target?.closest('.toggle-body > :first-child'))) {
+      event.preventDefault()
+      event.stopPropagation()
+      toggleEl.classList.toggle('open')
     }
   }
   const handleReadDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -360,9 +367,12 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
                   setMobileEditing(false)
                   void ws.flushAll()
                 } else {
+                  const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
+                  const savedScroll = scroller?.scrollTop ?? 0
                   editor.setEditable(true)
                   setMobileEditing(true)
-                  editor.commands.focus('end')
+                  // Never jump to the bottom of the page when entering Edit mode.
+                  requestAnimationFrame(() => { if (scroller) scroller.scrollTop = savedScroll })
                 }
               }}
             >

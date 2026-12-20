@@ -34,9 +34,11 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
   const mobile = useMobileLayout()
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
   useEffect(() => {
-    // Delay prewarming lazy chunks until after initial workspace & open document traffic settles.
-    const timer = window.setTimeout(() => {
+    // Delay prewarming lazy chunks until idle and after initial workspace & open document traffic settles.
+    const prewarm = () => {
       if (!navigator.onLine) return
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.closest('input, textarea, [contenteditable="true"]')) return
       void Promise.allSettled([
         import('./DatabaseView').catch(() => undefined),
         import('./DatabaseRowPeek').catch(() => undefined),
@@ -49,7 +51,12 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
         import('./BoardPage').catch(() => undefined),
         import('./views/Databases').catch(() => undefined),
       ])
-    }, 2500)
+    }
+    const timer = window.setTimeout(() => {
+      if ('requestIdleCallback' in window) {
+        (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(prewarm, { timeout: 2000 })
+      } else prewarm()
+    }, 4000)
     return () => window.clearTimeout(timer)
   }, [])
   useReminders(ws)
@@ -89,16 +96,31 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
   const handledDelete = useRef(false)
   useEffect(() => {
     ws.onOpenPage = id => { if (ws.tree.byId.has(id)) select(id); else ws.notify(t('Page not found')) }
+    const statusKey = (s: WsStatus) => `${s.leader}|${s.online}|${s.outbox}|${s.unsaved}|${s.lastSyncAt}|${s.persisted}|${s.lastError}|${s.upgradeRequired}|${JSON.stringify(s.files)}`
+    let lastStatusKey = ''
+    const pollStatus = () => {
+      if (ws.rt.workspaceDeleted && !handledDelete.current) {
+        handledDelete.current = true
+        onWorkspaceDeleted?.()
+        return
+      }
+      void ws.status().then(s => {
+        const key = statusKey(s)
+        if (key === lastStatusKey) return
+        lastStatusKey = key
+        setStatus(s)
+      })
+    }
     const refresh = () => {
       if (ws.rt.workspaceDeleted && !handledDelete.current) {
         handledDelete.current = true
         onWorkspaceDeleted?.()
         return
       }
-      redraw(n => n + 1); void ws.status().then(setStatus)
+      redraw(n => n + 1); pollStatus()
     }
     const off = ws.subscribe(refresh)
-    const timer = setInterval(refresh, 1000)
+    const timer = setInterval(pollStatus, 1000)
     refresh()
     // the last chance to save: the tab is hidden or closing (the 300 ms throttle must not lose the last words)
     const hide = () => { if (document.visibilityState === 'hidden') void ws.flushAll() }

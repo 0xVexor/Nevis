@@ -29,14 +29,20 @@ const isHashed = url => url.pathname.startsWith('/assets/')
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE)
-    // Hashed files that an older version already has are copied, not downloaded again (users on slow or metered networks).
-    await Promise.all(SHELL.map(async path => {
-      const old = path.startsWith('/assets/') ? await caches.match(path) : undefined
-      if (old) return cache.put(path, old)
-      const res = await fetch(path, { cache: 'no-cache' })
-      if (!res.ok) throw new Error(`precache ${path}: HTTP ${res.status}`)
-      return cache.put(path, res)
-    }))
+    // Bounded concurrency avoids saturating mobile HTTP/2 streams during first install.
+    let i = 0
+    const worker = async () => {
+      while (i < SHELL.length) {
+        const path = SHELL[i++]
+        // Hashed files that an older version already has are copied, not downloaded again (users on slow or metered networks).
+        const old = path.startsWith('/assets/') ? await caches.match(path) : undefined
+        if (old) { await cache.put(path, old); continue }
+        const res = await fetch(path, { cache: 'no-cache' })
+        if (!res.ok) throw new Error(`precache ${path}: HTTP ${res.status}`)
+        await cache.put(path, res)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, SHELL.length) }, worker))
   })())
 })
 

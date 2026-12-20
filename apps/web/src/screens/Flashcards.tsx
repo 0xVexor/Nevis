@@ -106,7 +106,27 @@ export function Flashcards({ ws }: { ws: Workspace }) {
     return () => removeEventListener('keydown', key)
   }, [deck, card, shown, rate, due, cards, recs])
 
-  if (!data) return <Screen title={t('Flashcards')}><div className="ds-empty" role="status">{loadError ? <><span>{t('Could not complete the action. Please try again.')}</span><Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button></> : t('Loading…')}</div></Screen>
+  if (!data) {
+    if (mobile) {
+      return (
+        <div className="ios-fc-screen" data-testid="flashcards">
+          {loadError ? (
+            <div className="ios-empty-card" role="alert">
+              <span className="ios-empty-ic"><Icon name="cloud-off" size={24} /></span>
+              <p>{t('Could not complete the action. Please try again.')}</p>
+              <Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button>
+            </div>
+          ) : (
+            <div className="ios-route-loading" role="status">
+              <span className="ios-spinner" aria-hidden="true" />
+              <span>{t('Loading…')}</span>
+            </div>
+          )}
+        </div>
+      )
+    }
+    return <Screen title={t('Flashcards')}><div className="ds-empty" role="status">{loadError ? <><span>{t('Could not complete the action. Please try again.')}</span><Button onClick={() => void reload().catch(() => setLoadError(true))}>{t('Try again')}</Button></> : t('Loading…')}</div></Screen>
+  }
 
   if (deck === null) {
     const rows = flatRows(deckTree(deckInput, { tagId: activeTag, query, sort }), query ? new Set() : closed)

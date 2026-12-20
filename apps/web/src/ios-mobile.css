@@ -5,6 +5,47 @@
   .desktop-home-study { display: none; }
   .mobile-home-study { display: block; }
 
+  /* Native iOS touch feel: suppress grey tap-highlight flashes, stop double-tap zoom, and add crisp pressed feedback. */
+  .app[data-mobile-dock],
+  .app[data-mobile-sub],
+  .app[data-mobile-page] {
+    touch-action: manipulation;
+  }
+  /* Prevent iOS Safari auto-zoom on focus (requires >= 16px computed font-size on inputs/selects). */
+  .app[data-mobile-dock] :is(input:not([type='checkbox']):not([type='radio']), select),
+  .app[data-mobile-sub] :is(input:not([type='checkbox']):not([type='radio']), textarea, select),
+  .app[data-mobile-page] :is(input:not([type='checkbox']):not([type='radio']), textarea:not(.pg-title), select),
+  .ds-command-dialog input,
+  .lang-search,
+  .plp-search input,
+  .ios-prompt-input,
+  .mobile-link-form input {
+    font-size: 16px !important;
+  }
+  .app[data-mobile-dock] :is(button, a),
+  .app[data-mobile-sub] :is(button, a),
+  .app[data-mobile-page] :is(button, a) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ios-page-row-main:active,
+  .mhs-row:active,
+  .ios-file-row-main:active,
+  .ios-sheet-row:active,
+  .ios-command-row:active,
+  .ios-folder-tile-main:active {
+    background: var(--ds-sunk);
+  }
+  /* Touch devices have no :hover — keep Mermaid and Drawing controls accessible while editing. */
+  .app[data-mobile-page] [data-mobile-editing] .mermaid-block:not(.editing) .mermaid-bar,
+  .app[data-mobile-page] [data-mobile-editing] .drawing-block .drawing-actions {
+    opacity: 0.92;
+    pointer-events: auto;
+  }
+  .app[data-mobile-page] .img-fig.ProseMirror-selectednode .img-bar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   .app[data-mobile-dock],
   .app[data-mobile-sub],
   .app[data-mobile-page] {
@@ -536,9 +577,9 @@
     padding: 7px 12px;
     border-radius: max(20px, calc(var(--ios-card-r) + 6px));
     border: 1px solid color-mix(in srgb, var(--ds-line) 85%, white 15%);
-    background: color-mix(in srgb, var(--ds-raised) 76%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
+    background: color-mix(in srgb, var(--ds-raised) 86%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
     touch-action: none;
   }
@@ -1512,7 +1553,7 @@
     background: transparent;
     color: var(--ds-text);
     font: inherit;
-    font-size: 15.5px;
+    font-size: 16px;
     outline: none;
   }
   .ios-tk-add-up {
@@ -1832,9 +1873,9 @@
     padding: 5px 7px;
     border: 1px solid var(--ds-line);
     border-radius: max(16px, var(--ios-card-r));
-    background: color-mix(in srgb, var(--ds-raised) 94%, transparent);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+    background: color-mix(in srgb, var(--ds-raised) 96%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.10);
     pointer-events: auto;
   }
@@ -1901,6 +1942,7 @@
     background: color-mix(in srgb, var(--ds-accent) 14%, transparent);
   }
   .mobile-block-bar button:disabled { opacity: 0.3; cursor: default; }
+  .mobile-link-form { padding: 8px 4px 4px; display: flex; flex-direction: column; gap: 8px; }
   .mobile-block-bar .mobile-hide-kb {
     width: 40px;
     min-width: 40px;

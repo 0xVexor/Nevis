@@ -109,31 +109,66 @@ function moveLine(ed: Editor, dir: -1 | 1): void {
       ed.chain().focus().insertContentAt(end, { type: 'paragraph' }).setTextSelection(end + 1).run()
       return
     }
-  } else {
-    try {
-      const cur = ed.view.coordsAtPos(head)
-      for (let step = 22; step <= 88; step += 22) {
-        const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top - step })
-        if (hit && hit.pos < head) { ed.chain().focus().setTextSelection(hit.pos).run(); return }
-      }
-    } catch { /* ignore offscreen caret */ }
+    return
   }
-  const nextPos = Math.max(1, Math.min(ed.state.doc.content.size, head + dir * 2))
-  ed.chain().focus().setTextSelection(nextPos).run()
+  try {
+    const cur = ed.view.coordsAtPos(head)
+    for (let step = 22; step <= 88; step += 22) {
+      const hit = ed.view.posAtCoords({ left: cur.left, top: cur.top - step })
+      if (hit && hit.pos < head) { ed.chain().focus().setTextSelection(hit.pos).run(); return }
+    }
+  } catch { /* ignore offscreen caret */ }
+  // Fallback to previous block's end instead of jumping sideways by ±2 chars.
+  if ($from.depth >= 1) {
+    const before = $from.before(1)
+    if (before > 0) {
+      const target = Math.max(1, before - 1)
+      ed.chain().focus().setTextSelection(target).run()
+    }
+  }
+}
+
+function activeDir(ed: Editor): 'rtl' | 'ltr' | 'auto' {
+  const { $from } = ed.state.selection
+  for (let d = $from.depth; d >= 0; d--) {
+    const dir = $from.node(d).attrs?.dir
+    if (dir === 'rtl' || dir === 'ltr' || dir === 'auto') return dir
+  }
+  return 'auto'
 }
 
 type InsertTab = 'text' | 'lists' | 'blocks'
 const TEXT_KINDS: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Quote']
 const LIST_KINDS: Kind[] = ['Bulleted list', 'Numbered list', 'Checklist']
 const BLOCK_IDS = ['toggle', 'callout', 'code', 'table', 'math', 'mathInline', 'mermaid', 'drawing', 'image', 'imageUrl', 'file', 'voice', 'pageLink'] as const
+const BLOCK_ICONS: Record<(typeof BLOCK_IDS)[number], string> = {
+  toggle: 'chevron-right',
+  callout: 'info',
+  code: 'code',
+  table: 'table',
+  math: 'sparkles',
+  mathInline: 'sparkles',
+  mermaid: 'graph',
+  drawing: 'pencil',
+  image: 'image',
+  imageUrl: 'link',
+  file: 'file',
+  voice: 'mic',
+  pageLink: 'file-text',
+}
 
 export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
-  const [menu, setMenu] = useState<'convert' | 'insert' | 'more' | null>(null)
+  const [menu, setMenu] = useState<'convert' | 'insert' | 'more' | 'link' | null>(null)
+  const [linkDraft, setLinkDraft] = useState('https://')
   const [insertTab, setInsertTab] = useState<InsertTab>('text')
   const [kind, setKind] = useState<Kind>(() => active(editor))
   const [, refresh] = useState(0)
   const selection = useRef({ from: 1, to: 1 })
+  const sheetOnTitle = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
+  const onTitle = !!titleTarget?.active
+  const onTitleRef = useRef(onTitle)
+  onTitleRef.current = onTitle
   useEffect(() => { const update = () => { setKind(active(editor)); refresh(value => value + 1) }; editor.on('selectionUpdate', update); editor.on('transaction', update); return () => { editor.off('selectionUpdate', update); editor.off('transaction', update) } }, [editor])
   useEffect(() => {
     const viewport = window.visualViewport
@@ -142,15 +177,19 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     if (!root) return
     root.setAttribute('data-mobile-editing', '')
     const update = () => requestAnimationFrame(() => {
-      if (!editor.isFocused || editor.isDestroyed) return
+      if (onTitleRef.current || !editor.isFocused || editor.isDestroyed) return
+      const activeEl = document.activeElement
+      if (activeEl instanceof HTMLElement && activeEl.classList.contains('pg-title')) return
       const scroller = root.querySelector<HTMLElement>('.scroller')
       const toolbar = bar.current
       if (!scroller || !toolbar) return
-      const caret = editor.view.coordsAtPos(editor.state.selection.head)
-      const bottom = Math.min(scroller.getBoundingClientRect().bottom, toolbar.getBoundingClientRect().top) - 12
-      const top = scroller.getBoundingClientRect().top + 64
-      if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
-      else if (caret.top < top) scroller.scrollTop -= top - caret.top
+      try {
+        const caret = editor.view.coordsAtPos(editor.state.selection.head)
+        const bottom = Math.min(scroller.getBoundingClientRect().bottom, toolbar.getBoundingClientRect().top) - 12
+        const top = scroller.getBoundingClientRect().top + 64
+        if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
+        else if (caret.top < top) scroller.scrollTop -= top - caret.top
+      } catch { /* ignore unmounted caret coordinates */ }
     })
     // also while typing: a new line at the bottom must never end up under the toolbar
     viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', update); update()
@@ -161,9 +200,11 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     const close = (event: PointerEvent) => { if (event.target instanceof Node && !bar.current?.contains(event.target)) setMenu(null) }
     document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
   }, [menu])
-  const open = (which: 'convert' | 'insert' | 'more') => {
+  const open = (which: 'convert' | 'insert' | 'more' | 'link') => {
+    sheetOnTitle.current = onTitleRef.current || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
     selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     if (which === 'insert') setInsertTab('text')
+    if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
     setMenu(current => current === which ? null : which)
   }
   const runSerialized = (fn: () => void) => {
@@ -200,21 +241,34 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       editor.chain().focus().unsetLink().run()
       return
     }
-    const url = window.prompt(t('Link address'), editor.getAttributes('link').href ?? 'https://')
-    if (!url || !url.trim()) return
-    editor.chain().focus().setLink({ href: url.trim() }).run()
+    open('link')
+  }
+  const applyLink = () => {
+    const raw = linkDraft.trim()
+    setMenu(null)
+    if (!raw || raw === 'https://') return
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('/') || raw.startsWith('#') ? raw : `https://${raw}`
+    const { from, to } = selection.current
+    editor.chain().focus().setTextSelection({ from, to }).setLink({ href: url }).run()
   }
 
   const root = document.querySelector('.app[data-mobile-page]')
   if (!root) return null
 
-  const curDir = titleTarget?.active ? titleTarget.dir : (editor.getAttributes('paragraph').dir ?? editor.getAttributes('heading').dir ?? 'auto')
-  const setDir = (next: 'auto' | 'rtl' | 'ltr') => {
-    if (titleTarget?.active) titleTarget.setDir(next)
-    else editor.chain().focus().setDirection(next).run()
+  const dirOnTitle = (menu === 'more' ? sheetOnTitle.current : onTitle)
+  const curDir = dirOnTitle ? (titleTarget?.dir ?? 'auto') : activeDir(editor)
+  const setDir = (next: 'auto' | 'rtl' | 'ltr', fromSheet = false) => {
+    const targetTitle = fromSheet ? sheetOnTitle.current : (onTitleRef.current || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title')))
+    if (targetTitle && titleTarget) {
+      titleTarget.setDir(next)
+      if (fromSheet) setMenu(null)
+    } else {
+      editor.chain().focus().setDirection(next).run()
+      if (fromSheet) setMenu(null)
+    }
   }
   const inTable = editor.isActive('table')
-  const pickerTitle = menu === 'convert' ? t('Block type') : menu === 'insert' ? t('Insert block') : t('More tools')
+  const pickerTitle = menu === 'convert' ? t('Block type') : menu === 'insert' ? t('Insert block') : menu === 'link' ? t('Link address') : t('More tools')
 
   return createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
@@ -268,21 +322,43 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
             if (!item) return null
             return (
               <button key={id} type="button" role="menuitemradio" aria-checked={false} aria-label={item.title} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => insertSlash(id)}>
-                <span className="ios-command-ic" aria-hidden="true"><Icon name="sparkles" size={16} /></span>
+                <span className="ios-command-ic" aria-hidden="true"><Icon name={BLOCK_ICONS[id]} size={16} /></span>
                 <span className="ios-command-copy"><strong>{item.title}</strong><small>{item.hint}</small></span>
               </button>
             )
           })}
+          {menu === 'link' && (
+            <form className="mobile-link-form" onSubmit={e => { e.preventDefault(); applyLink() }}>
+              <input
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                className="ios-prompt-input"
+                dir="ltr"
+                autoFocus
+                value={linkDraft}
+                placeholder="https://example.com"
+                aria-label={t('Link address')}
+                onChange={e => setLinkDraft(e.target.value)}
+              />
+              <div className="ios-confirm-actions">
+                <button type="button" className="ios-btn-secondary" onClick={() => setMenu(null)}>{t('Cancel')}</button>
+                <button type="submit" className="ios-btn-primary">{t('Add')}</button>
+              </div>
+            </form>
+          )}
           {menu === 'more' && (
             <div className="mobile-more-menu">
               <div className="mobile-more-section">
                 <small>{t('Text direction')}</small>
                 <div className="mobile-more-grid">
-                  <button type="button" aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('rtl')}>RTL</button>
-                  <button type="button" aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('ltr')}>LTR</button>
-                  <button type="button" aria-pressed={curDir === 'auto'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('auto')}>{t('Auto')}</button>
+                  <button type="button" aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('rtl', true)}>RTL</button>
+                  <button type="button" aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('ltr', true)}>LTR</button>
+                  <button type="button" aria-pressed={curDir === 'auto'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('auto', true)}>{t('Auto')}</button>
                 </div>
               </div>
+              {!sheetOnTitle.current && (
               <div className="mobile-more-section">
                 <small>{t('Alignment')}</small>
                 <div className="ios-align-grid">
@@ -292,6 +368,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
                   <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={editor.isActive({ textAlign: 'justify' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('justify').run()}>{Svg.alignJustify}</button>
                 </div>
               </div>
+              )}
+              {!sheetOnTitle.current && (
               <div className="mobile-more-section">
                 <small>{t('Text')}</small>
                 <div className="mobile-more-grid">
@@ -302,7 +380,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
                   <button type="button" disabled={!editor.can().liftListItem('listItem') && !editor.can().liftListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().liftListItem('taskItem').run()) editor.chain().focus().liftListItem('listItem').run() }}><Icon name="arrow-left" size={16} /><span>{t('Outdent')}</span></button>
                 </div>
               </div>
-              {inTable && (
+              )}
+              {!sheetOnTitle.current && inTable && (
                 <div className="mobile-more-section">
                   <small>{t('Table')}</small>
                   <div className="mobile-more-grid">
@@ -322,23 +401,23 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     )}
     <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')}>
       <div className="mobile-tools-scroll">
-        <button type="button" className="mobile-tool-add" aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}>{Svg.plus}</button>
-        <button type="button" className="mobile-tool-kind" aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}>
+        <button type="button" className="mobile-tool-add" disabled={onTitle} aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}>{Svg.plus}</button>
+        <button type="button" className="mobile-tool-kind" disabled={onTitle} aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}>
           <span className="mobile-kind-badge">{BADGES[kind]}</span>
           <span className="mobile-kind-label">{t(kind)}</span>
           <span className="mobile-kind-chev">{Svg.chev}</span>
         </button>
-        <button type="button" aria-label={t('Line up')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, -1)}>{Svg.up}</button>
-        <button type="button" aria-label={t('Line down')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, 1)}>{Svg.down}</button>
-        <button type="button" aria-label={t('Bold')} aria-pressed={editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>{Svg.bold}</button>
-        <button type="button" aria-label={t('Italic')} aria-pressed={editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>{Svg.italic}</button>
-        <button type="button" aria-label={t('Link')} aria-pressed={editor.isActive('link')} onPointerDown={e => e.preventDefault()} onClick={toggleLink}>{Svg.link}</button>
-        <button type="button" aria-label={t('Checklist')} aria-pressed={editor.isActive('taskList')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()}>{Svg.check}</button>
-        <button type="button" aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}>{Svg.mic}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Line up')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, -1)}>{Svg.up}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Line down')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, 1)}>{Svg.down}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Bold')} aria-pressed={!onTitle && editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>{Svg.bold}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Italic')} aria-pressed={!onTitle && editor.isActive('italic')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>{Svg.italic}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Link')} aria-pressed={!onTitle && editor.isActive('link')} onPointerDown={e => e.preventDefault()} onClick={toggleLink}>{Svg.link}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Checklist')} aria-pressed={!onTitle && editor.isActive('taskList')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()}>{Svg.check}</button>
+        <button type="button" disabled={onTitle} aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}>{Svg.mic}</button>
         <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}>{Svg.rtl}</button>
         <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}>{Svg.ltr}</button>
-        <button type="button" aria-label={t('Undo')} disabled={!editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>{Svg.undo}</button>
-        <button type="button" aria-label={t('Redo')} disabled={!editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>{Svg.redo}</button>
+        <button type="button" aria-label={t('Undo')} disabled={onTitle || !editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>{Svg.undo}</button>
+        <button type="button" aria-label={t('Redo')} disabled={onTitle || !editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>{Svg.redo}</button>
         <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={e => e.preventDefault()} onClick={() => open('more')}>{Svg.more}</button>
       </div>
       <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}>{Svg.kb}</button>
