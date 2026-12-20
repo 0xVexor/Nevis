@@ -169,6 +169,20 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   const onTitle = !!titleTarget?.active
   const onTitleRef = useRef(onTitle)
   onTitleRef.current = onTitle
+  const lastFocusZone = useRef<'title' | 'body'>('body')
+  useEffect(() => {
+    if (onTitle) lastFocusZone.current = 'title'
+  }, [onTitle])
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target
+      if (!(target instanceof HTMLElement)) return
+      if (target.classList.contains('pg-title')) lastFocusZone.current = 'title'
+      else if (target.closest('.ProseMirror')) lastFocusZone.current = 'body'
+    }
+    document.addEventListener('focusin', onFocusIn, true)
+    return () => document.removeEventListener('focusin', onFocusIn, true)
+  }, [])
   useEffect(() => { const update = () => { setKind(active(editor)); refresh(value => value + 1) }; editor.on('selectionUpdate', update); editor.on('transaction', update); return () => { editor.off('selectionUpdate', update); editor.off('transaction', update) } }, [editor])
   useEffect(() => {
     const viewport = window.visualViewport
@@ -201,7 +215,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
   }, [menu])
   const open = (which: 'convert' | 'insert' | 'more' | 'link') => {
-    sheetOnTitle.current = onTitleRef.current || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
+    sheetOnTitle.current = onTitleRef.current || lastFocusZone.current === 'title' || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
     selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     if (which === 'insert') setInsertTab('text')
     if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
@@ -258,10 +272,14 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   const dirOnTitle = (menu === 'more' ? sheetOnTitle.current : onTitle)
   const curDir = dirOnTitle ? (titleTarget?.dir ?? 'auto') : activeDir(editor)
   const setDir = (next: 'auto' | 'rtl' | 'ltr', fromSheet = false) => {
-    const targetTitle = fromSheet ? sheetOnTitle.current : (onTitleRef.current || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title')))
+    const targetTitle = fromSheet
+      ? sheetOnTitle.current
+      : (onTitleRef.current || lastFocusZone.current === 'title' || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title')))
     if (targetTitle && titleTarget) {
       titleTarget.setDir(next)
       if (fromSheet) setMenu(null)
+      const titleEl = document.querySelector<HTMLTextAreaElement>('.app[data-mobile-page] .pg-title')
+      if (titleEl && document.activeElement !== titleEl) titleEl.focus({ preventScroll: true })
     } else {
       editor.chain().focus().setDirection(next).run()
       if (fromSheet) setMenu(null)
@@ -414,8 +432,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         <button type="button" disabled={onTitle} aria-label={t('Link')} aria-pressed={!onTitle && editor.isActive('link')} onPointerDown={e => e.preventDefault()} onClick={toggleLink}>{Svg.link}</button>
         <button type="button" disabled={onTitle} aria-label={t('Checklist')} aria-pressed={!onTitle && editor.isActive('taskList')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleTaskList().run()}>{Svg.check}</button>
         <button type="button" disabled={onTitle} aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}>{Svg.mic}</button>
-        <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}>{Svg.rtl}</button>
-        <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}>{Svg.ltr}</button>
+        <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}>{Svg.rtl}</button>
+        <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}>{Svg.ltr}</button>
         <button type="button" aria-label={t('Undo')} disabled={onTitle || !editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>{Svg.undo}</button>
         <button type="button" aria-label={t('Redo')} disabled={onTitle || !editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>{Svg.redo}</button>
         <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={e => e.preventDefault()} onClick={() => open('more')}>{Svg.more}</button>

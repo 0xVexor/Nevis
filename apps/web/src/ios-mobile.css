@@ -45,6 +45,19 @@
     opacity: 1;
     pointer-events: auto;
   }
+  /* Hide desktop column/section drag handles on mobile & stack multi-column layouts vertically (matches iOS). */
+  .app[data-mobile-page] :is(.drag-handle, [data-drag-handle], .section-drag-surface, .layout-resizers, .layout-resizer, .ds-grip, .slash-preview) {
+    display: none !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  .app[data-mobile-page] .layout-group > .layout-columns,
+  .app[data-mobile-page] .layout-group > .layout-export {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: var(--ds-s3, 12px);
+  }
 
   .app[data-mobile-dock],
   .app[data-mobile-sub],
@@ -489,8 +502,16 @@
   }
   .mhs-voice-wrap {
     max-width: 720px;
-    margin: 6px auto 0;
+    margin: 0 auto;
     padding-inline: 18px;
+  }
+  .app[data-mobile-dock] .mhs-voice-wrap .voice-rec-bar {
+    position: fixed;
+    inset-block-end: calc(88px + env(safe-area-inset-bottom));
+    inset-inline: 16px;
+    max-inline-size: 460px;
+    margin-inline: auto;
+    z-index: 30;
   }
   .mhs-row {
     display: flex;
@@ -944,7 +965,7 @@
     width: 100%;
     max-width: 740px;
     margin-inline: auto;
-    padding: 12px 20px calc(120px + env(safe-area-inset-bottom));
+    padding: 60px 20px calc(120px + env(safe-area-inset-bottom));
   }
   .app[data-mobile-page] .pg-head { padding-top: 0; }
   .app[data-mobile-page] .pg-add {
@@ -1024,9 +1045,10 @@
   }
 
   .mobile-page-header {
-    position: sticky;
-    top: 0;
-    z-index: 8;
+    position: fixed;
+    top: calc(var(--mobile-visible-top, 0px) + env(safe-area-inset-top));
+    inset-inline: 0;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1037,8 +1059,8 @@
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
     will-change: transform;
   }
-  /* hide on scroll: the bar slides up while you read down the page and comes back when you scroll up */
-  .mobile-page-header[data-hidden] { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+  /* hide on scroll: fixed bar slides completely out of view so content fills the top with zero blank gap */
+  .mobile-page-header[data-hidden] { transform: translateY(calc(-100% - env(safe-area-inset-top))); opacity: 0; pointer-events: none; }
   .mobile-page-center { flex: 1; display: flex; justify-content: center; min-width: 0; }
   .mobile-page-save { font-size: 12px; color: var(--ds-text-2); white-space: nowrap; }
   .mobile-page-actions { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -2189,25 +2211,8 @@
    start below it. Browser tabs, Android and desktop are unchanged. */
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) and (max-width: 1024px) and (orientation: portrait) {
-    :root { --edge-ramp: 2rem; }
-    .app[data-mobile-dock]::before,
-    .app[data-mobile-sub]::before,
-    .app[data-mobile-page]::before {
-      content: '';
-      position: fixed;
-      inset-inline: 0;
-      top: 0;
-      block-size: calc(env(safe-area-inset-top) + var(--edge-ramp));
-      background-color: var(--ds-bg);
-      z-index: 60;
-      pointer-events: none;
-    }
-    /* Home's tinted corner runs on through the band (the fade over a plain gradient does not show) */
-    .app[data-mobile-dock]::before { background: inherit; background-size: 100vw 100dvh; background-position: 0 0; }
-    .app[data-mobile-dock] .main { padding-top: calc(56px + env(safe-area-inset-top) + var(--edge-ramp)); }
-    .app[data-mobile-dock] .mhs-header { inset-block-start: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
-    .app[data-mobile-sub] .main { padding-top: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
-    .app[data-mobile-page] { padding-top: calc(env(safe-area-inset-top) + var(--edge-ramp)); }
+    /* Status bar uses black-translucent so the app background runs edge-to-edge with no white strip or extra gap. */
+    :root { --edge-ramp: 0px; }
   }
 }
 

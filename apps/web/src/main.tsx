@@ -266,8 +266,13 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
     if (handledDeepLink.current || !startDeepLink) return
     if (startDeepLink.ws && startDeepLink.ws !== id) return
     handledDeepLink.current = true
-    if (startDeepLink.page) go({ name: 'page', id: startDeepLink.page })
-    if (location.search) history.replaceState(null, '', location.pathname + (startDeepLink.page ? `#/page/${encodeURIComponent(startDeepLink.page)}` : location.hash))
+    const targetHash = startDeepLink.page ? `#/page/${encodeURIComponent(startDeepLink.page)}` : location.hash
+    if (location.search) {
+      history.replaceState(null, '', location.pathname + targetHash)
+      if (startDeepLink.page) dispatchEvent(new HashChangeEvent('hashchange'))
+    } else if (startDeepLink.page) {
+      go({ name: 'page', id: startDeepLink.page })
+    }
   }, [])
   const enter = useCallback(async (id: string) => {
     if (pending.current) return

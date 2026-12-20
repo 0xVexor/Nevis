@@ -154,7 +154,11 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
   const page = selected ? ws.tree.byId.get(selected)?.page : undefined
   const screen = (() => {
     if (route.name === 'page') {
-      if (!page) return <p className="small screen">{ws.data.pages.some(p => p.id === selected) ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
+      if (!page) {
+        const trashed = ws.data.pages.some(p => p.id === selected)
+        if (!trashed && (!status || (status.online && !status.lastSyncAt))) return routeLoading
+        return <p className="small screen">{trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
+      }
       if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
       return (
         <Suspense fallback={routeLoading}>
