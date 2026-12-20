@@ -304,7 +304,24 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       else editor.commands.focus()
     })
   }
+  const edgeDragFraction = edgeSwipeX ? Math.min(1, Math.abs(edgeSwipeX) / Math.max(window.innerWidth, 320)) : 1
   return (
+    <>
+    {mobile && edgeSwipeX !== 0 && createPortal(
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: '#000',
+          opacity: 0.2 * (1 - edgeDragFraction),
+          pointerEvents: 'none',
+          zIndex: 18,
+          transition: edgeDragging ? 'none' : 'opacity 0.24s ease',
+        }}
+      />,
+      document.body
+    )}
     <div
       ref={pageColsRef}
       className={'page-cols' + (meta?.cover ? ' has-cover' : '')}
@@ -312,8 +329,9 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       data-mobile-editing={mobile && mobileEditing ? '' : undefined}
       style={mobile ? {
         transform: edgeSwipeX ? `translate3d(${edgeSwipeX}px, 0, 0)` : undefined,
-        borderRadius: edgeSwipeX ? '28px' : undefined,
-        boxShadow: edgeSwipeX ? '0 12px 36px rgba(0, 0, 0, 0.2)' : undefined,
+        borderRadius: edgeSwipeX ? '44px' : undefined,
+        boxShadow: edgeSwipeX ? '0 14px 40px rgba(0, 0, 0, 0.22)' : undefined,
+        willChange: edgeDragging ? 'transform' : undefined,
         transition: edgeDragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease',
       } : undefined}
       onTouchStart={(e) => {
@@ -501,5 +519,6 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
       </div>
       {mobile && mobileEditing && editor && !diverged && <MobileBlockBar editor={editor} titleTarget={titleTarget} />}
     </div>
+    </>
   )
 }

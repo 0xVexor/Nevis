@@ -180,7 +180,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: transparent;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--ds-bg) 82%, transparent) 0%, color-mix(in srgb, var(--ds-bg) 45%, transparent) 62%, transparent 100%);
   }
   .mhs-header button,
   .mhs-navigation button,
@@ -598,10 +598,10 @@
     padding: 7px 12px;
     border-radius: max(20px, calc(var(--ios-card-r) + 6px));
     border: 1px solid color-mix(in srgb, var(--ds-line) 85%, white 15%);
-    background: color-mix(in srgb, var(--ds-raised) 86%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    backdrop-filter: blur(12px) saturate(140%);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+    background: color-mix(in srgb, var(--ds-raised) 84%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 55%, transparent), 0 12px 28px rgba(0, 0, 0, 0.14);
     touch-action: none;
   }
   .mhs-dock-tip {
@@ -2213,6 +2213,16 @@
   @media (display-mode: standalone) and (max-width: 1024px) and (orientation: portrait) {
     /* Status bar uses black-translucent so the app background runs edge-to-edge with no white strip or extra gap. */
     :root { --edge-ramp: 0px; }
+    .app[data-mobile-page]::before {
+      content: '';
+      position: fixed;
+      inset-inline: 0;
+      top: 0;
+      block-size: calc(env(safe-area-inset-top) + 12px);
+      background: linear-gradient(to bottom, var(--ds-bg) 0%, color-mix(in srgb, var(--ds-bg) 85%, transparent) 65%, transparent 100%);
+      z-index: 25;
+      pointer-events: none;
+    }
   }
 }
 
