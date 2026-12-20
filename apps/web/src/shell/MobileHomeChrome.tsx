@@ -190,7 +190,7 @@ export function MobileHomeChrome({
           <button type="button" className="ios-ds-icon-btn" data-testid="nav-graph" aria-label={t('Graph')} onClick={() => go({ name: 'graph' })}>
             <Icon name="graph" size={17} />
           </button>
-          <button type="button" className="ios-ds-icon-btn" aria-label={t('Search')} onClick={onSearch}>
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Search')} onClick={() => go({ name: 'all' })}>
             <Icon name="search" size={17} />
           </button>
           <button type="button" className="ios-ds-icon-btn" data-testid="nav-settings" aria-label={t('Settings')} onClick={() => go({ name: 'settings', tab: 'sync' })}>
