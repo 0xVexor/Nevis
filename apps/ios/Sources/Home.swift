@@ -65,6 +65,34 @@ struct Home: View {
 
                 VStack(spacing: 0) {
                     homeTopBar
+                    if showQuickVoice {
+                        VoiceRecorderOverlay(
+                            onSave: { data, filename in
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showQuickVoice = false }
+                                let b64 = data.base64EncodedString()
+                                let dataUrl = "data:audio/mp4;base64," + b64
+                                Task {
+                                    do {
+                                        let title = phrase("Voice note", "یادداشت صوتی")
+                                        let id = try await library.workspace.call("create", ["parent": "", "title": title] as [String: Any], as: String.self)
+                                        _ = try await library.workspace.call("open", ["id": id, "editing": true, "lang": Persian.active ? "fa" : "en"] as [String: Any], as: EditorAccessDummy.self)
+                                        _ = try? await library.workspace.call("insertAudio", ["dataUrl": dataUrl, "name": filename] as [String: Any], as: Bool.self)
+                                        _ = try? await library.workspace.call("close", "", as: Bool.self)
+                                        try await library.refresh()
+                                        await library.syncInBackground()
+                                        presentDocument(id: id, editing: true)
+                                    } catch {
+                                        library.problem = error.localizedDescription
+                                    }
+                                }
+                            },
+                            onCancel: { withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showQuickVoice = false } },
+                            onError: { msg in withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showQuickVoice = false }; library.problem = msg }
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     Group {
                         if !library.ready {
                             if !library.startFailed {
@@ -378,7 +406,11 @@ struct Home: View {
     private var homeTopBar: some View {
         HomeTopBar(
             onWorkspaceMenu: { showWorkspaceMenu = true },
-            onQuickVoice: { showQuickVoice.toggle() },
+            onQuickVoice: {
+                withAnimation(prefs.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)) {
+                    showQuickVoice.toggle()
+                }
+            },
             onTodayNote: {
                 Task {
                     do {
@@ -405,31 +437,6 @@ struct Home: View {
         let recents = Array(library.pages.dropFirst().prefix(8))
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if showQuickVoice {
-                    VoiceRecorderOverlay(
-                        onSave: { data, filename in
-                            showQuickVoice = false
-                            let b64 = data.base64EncodedString()
-                            let dataUrl = "data:audio/mp4;base64," + b64
-                            Task {
-                                do {
-                                    let title = phrase("Voice note", "یادداشت صوتی")
-                                    let id = try await library.workspace.call("create", ["parent": "", "title": title] as [String: Any], as: String.self)
-                                    _ = try await library.workspace.call("open", ["id": id, "editing": true, "lang": Persian.active ? "fa" : "en"] as [String: Any], as: EditorAccessDummy.self)
-                                    _ = try? await library.workspace.call("insertAudio", ["dataUrl": dataUrl, "name": filename] as [String: Any], as: Bool.self)
-                                    _ = try? await library.workspace.call("close", "", as: Bool.self)
-                                    try await library.refresh()
-                                    await library.syncInBackground()
-                                    presentDocument(id: id, editing: true)
-                                } catch {
-                                    library.problem = error.localizedDescription
-                                }
-                            }
-                        },
-                        onCancel: { showQuickVoice = false },
-                        onError: { msg in showQuickVoice = false; library.problem = msg }
-                    )
-                }
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(todayLabel)

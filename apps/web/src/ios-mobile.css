@@ -53,10 +53,28 @@
     width: 0 !important;
     height: 0 !important;
   }
-  .app[data-mobile-page] .layout-group > .layout-columns,
-  .app[data-mobile-page] .layout-group > .layout-export {
+  .app[data-mobile-page] :is(.layout-columns, .layout-export) {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: var(--ds-s3, 12px);
+  }
+  .app[data-mobile-page] .layout-column {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  /* Unify page/file icon tiles on mobile to match iOS (borderless accent-tinted rounded square, no rainbow clash) */
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent) !important;
+    color: var(--ds-accent) !important;
+  }
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile svg {
+    color: inherit !important;
+  }
+  /* Prevent iOS Safari zoom/jump when tapping tag/property inputs */
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page], .ios-sheet) :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+    font-size: 16px !important;
   }
 
   .app[data-mobile-dock],
@@ -858,7 +876,7 @@
   .ios-sheet-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: 120;
     background: rgba(0, 0, 0, 0.34);
     display: flex;
     align-items: flex-end;
@@ -993,8 +1011,11 @@
     width: 44px;
     height: 44px;
     border: 0;
+    outline: 0;
+    box-shadow: none;
     border-radius: var(--ios-tile-r);
-    background: var(--ds-sunk);
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
     display: grid;
     place-items: center;
     padding: 0;

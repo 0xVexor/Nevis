@@ -45,7 +45,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   lang: 'en',
   dir: 'auto',
-  theme: 'light',
+  theme: 'system',
   appearancePreset: 'calm',
   accent: null,
   bg: { kind: 'default' },

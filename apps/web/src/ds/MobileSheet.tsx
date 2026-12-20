@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './icons'
 import { t } from './text'
 
@@ -39,7 +40,7 @@ export function MobileSheet({
   }, [open, onClose])
 
   if (!open) return null
-  return (
+  return createPortal(
     <div className="ios-sheet-backdrop" role="presentation" onClick={onClose}>
       <div
         className="ios-sheet"
@@ -62,7 +63,8 @@ export function MobileSheet({
         )}
         <div className="ios-sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
