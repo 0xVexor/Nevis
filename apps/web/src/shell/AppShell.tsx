@@ -227,11 +227,12 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
       full.height = Math.max(full.height, viewport.height)
       root.toggleAttribute('data-keyboard', full.height - viewport.height > 100 || window.innerHeight - viewport.height > 40)
       if (viewport.scale !== 1) { root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top'); return }
-      // As the iOS app does: the window never scrolls (iOS pans it to show the caret, which moved the whole page and
-      // its top bar off screen); the page fills the visible area from the top and scrolls the caret into view itself.
-      if (window.scrollX || window.scrollY || viewport.offsetTop) window.scrollTo(0, 0)
+      // As the iOS app does: keep the page shell pinned to the visual viewport so opening the keyboard after tapping
+      // inside the editor never shifts the page or its top bar off screen.
+      const offsetTop = Math.max(0, Math.round(viewport.offsetTop))
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
       root.style.setProperty('--mobile-visible-height', `${viewport.height}px`)
-      root.style.setProperty('--mobile-visible-top', '0px')
+      root.style.setProperty('--mobile-visible-top', `${offsetTop}px`)
     }
     const schedule = () => { update(); cancelAnimationFrame(frame); frame = requestAnimationFrame(update) }
     viewport.addEventListener('resize', schedule); viewport.addEventListener('scroll', schedule); window.addEventListener('scroll', schedule, { passive: true }); document.addEventListener('focusin', schedule); update()
