@@ -1068,7 +1068,8 @@
   .app[data-mobile-page] .pg-title { font-size: 30px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; }
   .app[data-mobile-page] .pg-title-row { align-items: flex-start; gap: 10px; padding-bottom: 6px; border-bottom: 0; margin-bottom: 10px; }
   .app[data-mobile-page] .ec .tiptap,
-  .app[data-mobile-page] .ec .ProseMirror { font-size: 16px; line-height: 1.8; min-height: 45vh; overflow-wrap: anywhere; }
+  .app[data-mobile-page] .ec .ProseMirror { font-size: 16px; line-height: 1.6; min-height: 45vh; overflow-wrap: anywhere; caret-color: var(--ds-accent); }
+  .app[data-mobile-page] .pg-title { caret-color: var(--ds-accent); }
   .app[data-mobile-page] .tiptap h2 { padding-inline-start: 12px; }
   .app[data-mobile-page] .tiptap h2::before { inset-inline-start: 0 !important; }
   .app[data-mobile-page] .tiptap ul[data-type='taskList'] li { gap: 8px; }

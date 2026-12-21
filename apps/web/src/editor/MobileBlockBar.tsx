@@ -210,7 +210,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         const headerHidden = !header || header.hasAttribute('data-hidden')
         const isViewportEvent = e?.type === 'resize' || e?.type === 'scroll'
         const top = scrollerRect.top + (headerHidden ? 12 : (isViewportEvent ? 60 : 12))
-        if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
+        // Small tolerance prevents micro-nudges on every keystroke while typing inside a paragraph.
+        if (caret.bottom > bottom + (isViewportEvent ? 0 : 8)) scroller.scrollTop += caret.bottom - bottom
         else if (caret.top < scrollerRect.top + 8 && isViewportEvent) scroller.scrollTop -= top - caret.top
       } catch { /* ignore unmounted caret coordinates */ }
     })
