@@ -5,6 +5,7 @@ import { SLASH_ITEMS } from '@nevis/editor'
 import { Icon } from '../ds'
 import { t } from '../i18n'
 import type { TitleDirectionTarget } from '../shell/Toolbar'
+import { LANGS } from './languages'
 
 type Kind = 'Text' | 'Heading 1' | 'Heading 2' | 'Heading 3' | 'Bulleted list' | 'Numbered list' | 'Checklist' | 'Quote' | 'Code block'
 const kinds: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Checklist', 'Quote', 'Code block']
@@ -158,7 +159,7 @@ const BLOCK_ICONS: Record<(typeof BLOCK_IDS)[number], string> = {
 }
 
 export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
-  const [menu, setMenu] = useState<'convert' | 'insert' | 'more' | 'link' | null>(null)
+  const [menu, setMenu] = useState<'convert' | 'insert' | 'more' | 'link' | 'table' | 'lang' | null>(null)
   const menuRef = useRef(menu)
   menuRef.current = menu
   const [linkDraft, setLinkDraft] = useState('https://')
@@ -225,7 +226,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     const close = (event: PointerEvent) => { if (event.target instanceof Node && !bar.current?.contains(event.target)) setMenu(null) }
     document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
   }, [menu])
-  const open = (which: 'convert' | 'insert' | 'more' | 'link') => {
+  const open = (which: 'convert' | 'insert' | 'more' | 'link' | 'table' | 'lang') => {
     sheetOnTitle.current = onTitleRef.current || lastFocusZone.current === 'title' || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
     selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     if (which === 'insert') setInsertTab('text')
@@ -297,7 +298,32 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     }
   }
   const inTable = editor.isActive('table')
-  const pickerTitle = menu === 'convert' ? t('Block type') : menu === 'insert' ? t('Insert block') : menu === 'link' ? t('Link address') : t('More tools')
+  const inCode = editor.isActive('codeBlock')
+  const curLang = inCode ? String(editor.getAttributes('codeBlock')?.language ?? '') : ''
+  const curLangLabel = curLang ? (LANGS.find(l => l.id === curLang)?.name ?? curLang) : t('Auto')
+  const exitCodeBlock = () => {
+    const { $from } = editor.state.selection
+    for (let d = $from.depth; d >= 1; d--) {
+      if ($from.node(d).type.name === 'codeBlock') {
+        const after = $from.after(d)
+        if (after >= editor.state.doc.content.size) {
+          editor.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
+        } else {
+          const nextNode = editor.state.doc.nodeAt(after)
+          const target = nextNode?.isTextblock ? after + 1 : after
+          editor.chain().focus().setTextSelection(Math.min(editor.state.doc.content.size, target)).run()
+        }
+        return
+      }
+    }
+  }
+  const pickerTitle =
+    menu === 'convert' ? t('Block type')
+    : menu === 'insert' ? t('Insert block')
+    : menu === 'link' ? t('Link address')
+    : menu === 'table' ? t('Table actions')
+    : menu === 'lang' ? t('Programming language')
+    : t('More tools')
 
   return createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
@@ -377,6 +403,54 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
               </div>
             </form>
           )}
+          {menu === 'table' && (
+            <>
+              {[
+                { label: 'Add row above', desc: 'Insert a row above', icon: 'plus', run: () => editor.chain().focus().addRowBefore().run() },
+                { label: 'Add row below', desc: 'Insert a row below', icon: 'plus', run: () => editor.chain().focus().addRowAfter().run() },
+                { label: 'Add column before', desc: 'Insert column before', icon: 'plus', run: () => editor.chain().focus().addColumnBefore().run() },
+                { label: 'Add column after', desc: 'Insert column after', icon: 'plus', run: () => editor.chain().focus().addColumnAfter().run() },
+                { label: 'Toggle header row', desc: 'Toggle table header row', icon: 'table', run: () => editor.chain().focus().toggleHeaderRow().run() },
+                { label: 'Delete row', desc: 'Remove current row', icon: 'trash', run: () => editor.chain().focus().deleteRow().run() },
+                { label: 'Delete column', desc: 'Remove current column', icon: 'trash', run: () => editor.chain().focus().deleteColumn().run() },
+                { label: 'Delete table', desc: 'Remove entire table', icon: 'trash', danger: true, run: () => editor.chain().focus().deleteTable().run() },
+              ].map(act => (
+                <button
+                  key={act.label}
+                  type="button"
+                  role="menuitem"
+                  className={'ios-command-row' + (act.danger ? ' is-danger' : '')}
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={() => { act.run(); setMenu(null) }}
+                >
+                  <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={16} /></span>
+                  <span className="ios-command-copy"><strong>{t(act.label)}</strong><small>{t(act.desc)}</small></span>
+                </button>
+              ))}
+            </>
+          )}
+          {menu === 'lang' && (
+            <>
+              {[{ id: '', name: t('Auto'), alias: 'Plain text / Automatic' }, ...LANGS].map(lang => {
+                const activeLang = curLang === lang.id
+                return (
+                  <button
+                    key={lang.id || 'auto'}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeLang}
+                    className={'ios-command-row' + (activeLang ? ' is-active' : '')}
+                    onPointerDown={e => e.preventDefault()}
+                    onClick={() => { editor.chain().focus().updateAttributes('codeBlock', { language: lang.id }).run(); setMenu(null) }}
+                  >
+                    <span className="ios-command-ic" aria-hidden="true"><Icon name="code" size={16} /></span>
+                    <span className="ios-command-copy"><strong>{lang.name}</strong><small>{lang.id || lang.alias}</small></span>
+                    {activeLang && <span className="ios-command-tick"><Icon name="check" size={16} /></span>}
+                  </button>
+                )
+              })}
+            </>
+          )}
           {menu === 'more' && (
             <div className="mobile-more-menu">
               <div className="mobile-more-section">
@@ -436,6 +510,22 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
           <span className="mobile-kind-label">{t(kind)}</span>
           <span className="mobile-kind-chev">{Svg.chev}</span>
         </button>
+        {!onTitle && inCode && (
+          <>
+            <button type="button" className="table-op" aria-label={t('Programming language')} aria-haspopup="menu" aria-expanded={menu === 'lang'} onPointerDown={e => e.preventDefault()} onClick={() => open('lang')}>
+              {curLangLabel}
+            </button>
+            <button type="button" className="exit-code" aria-label={t('Exit code block')} onPointerDown={e => e.preventDefault()} onClick={exitCodeBlock}>
+              {t('Exit')}
+            </button>
+          </>
+        )}
+        {!onTitle && inTable && (
+          <button type="button" className="table-op" aria-label={t('Table actions')} aria-haspopup="menu" aria-expanded={menu === 'table'} onPointerDown={e => e.preventDefault()} onClick={() => open('table')}>
+            <Icon name="table" size={15} />
+            <span>{t('Table')}</span>
+          </button>
+        )}
         <button type="button" disabled={onTitle} aria-label={t('Line up')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, -1)}>{Svg.up}</button>
         <button type="button" disabled={onTitle} aria-label={t('Line down')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, 1)}>{Svg.down}</button>
         <button type="button" disabled={onTitle} aria-label={t('Bold')} aria-pressed={!onTitle && editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>{Svg.bold}</button>

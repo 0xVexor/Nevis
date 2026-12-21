@@ -2676,4 +2676,119 @@
   html:has(.app[data-mobile-page]),
   html:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
   .app[data-mobile-page] .scroller { overscroll-behavior-y: none; }
+
+  /* iOS-parity toolbars for code blocks, mermaid diagrams, math & tables (matches apps/ios/Engine/editor.css) */
+  .app[data-mobile-page] .code-wrap > .code-bar {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px 4px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .app[data-mobile-page] .code-wrap .code-lang-btn,
+  .app[data-mobile-page] .code-wrap .code-copy {
+    opacity: 0.94;
+    background: var(--ds-sunk);
+    color: var(--ds-text-2);
+    border: 1px solid var(--ds-line);
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 28px;
+    font: 600 12px/1.2 var(--ds-font-ui, sans-serif);
+    box-shadow: none;
+  }
+  .app[data-mobile-page] .code-wrap .code-lang-btn:active,
+  .app[data-mobile-page] .code-wrap .code-copy:active {
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
+  }
+  .app[data-mobile-page] .mermaid-block > .mermaid-bar {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 10px 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .app[data-mobile-page] .mermaid-block.editing > .mermaid-bar {
+    display: none;
+  }
+  .app[data-mobile-page] [data-mobile-page]:not([data-mobile-editing]) .mermaid-block > .mermaid-bar button:not(.mm-big) {
+    display: none;
+  }
+  .app[data-mobile-page] .mermaid-block > .mermaid-bar button {
+    border: 1px solid var(--ds-line);
+    background: var(--ds-sunk);
+    color: var(--ds-text);
+    border-radius: var(--ds-r-sm, 8px);
+    padding: 6px 12px;
+    min-height: 30px;
+    font: 600 12.5px/1.2 var(--ds-font-ui, sans-serif);
+    box-shadow: none;
+  }
+  .app[data-mobile-page] .mermaid-block > .mermaid-bar button:active {
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
+  }
+  .app[data-mobile-page] .math-hint,
+  .app[data-mobile-page] .mermaid-hint {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .app[data-mobile-page] .math-act {
+    border: 1px solid var(--ds-line);
+    background: var(--ds-sunk);
+    color: var(--ds-text);
+    border-radius: var(--ds-r-sm, 8px);
+    padding: 6px 12px;
+    font: 600 12.5px/1.2 var(--ds-font-ui, sans-serif);
+  }
+  .app[data-mobile-page] .math-act.is-primary {
+    background: var(--ds-accent);
+    border-color: var(--ds-accent);
+    color: #fff;
+  }
+  .mobile-tools-scroll .exit-code {
+    gap: 4px;
+    padding: 0 11px !important;
+    background: var(--ds-accent-soft) !important;
+    color: var(--ds-accent) !important;
+    font-size: 12.5px;
+    font-weight: 650;
+  }
+  .mobile-tools-scroll .table-op {
+    gap: 5px;
+    padding: 0 10px !important;
+    background: var(--ds-sunk) !important;
+    color: var(--ds-text) !important;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ios-command-row.is-danger .ios-command-ic {
+    background: color-mix(in oklab, var(--ds-bad, #d93838) 14%, var(--ds-sunk));
+    color: var(--ds-bad, #d93838);
+  }
+  .ios-command-row.is-danger .ios-command-copy strong {
+    color: var(--ds-bad, #d93838);
+  }
 }
