@@ -19,6 +19,7 @@ import { AccountEmail } from '../settings/AccountEmail'
 import { WaitlistAdmin } from '../settings/WaitlistAdmin'
 import { InviteCodesAdmin } from '../settings/InviteCodesAdmin'
 import { Appearance, EditorSettings, GeneralSettings, LanguageSettings, SettingsWorkspace } from '../settings/SettingsWorkspace'
+import { MobileSettings } from '../settings/MobileSettings'
 import { ShortcutsSettings } from '../settings/ShortcutsSettings'
 import { SETTINGS_TABS, type SettingsTab } from '../settings/settingsTabs'
 import { PanelHost } from '../shell/panelHost'
@@ -122,52 +123,19 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
   )
   if (mobile) {
     return (
-      <div className="ios-set-screen" data-testid="settings">
-        <header className="ios-set-head">
-          <h1>{t('Settings')}</h1>
-          <p>{t('Changes save automatically.')}</p>
-        </header>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('Appearance')}</h2>
-          <div className="ios-set-card">{panels.appearance}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('Editor')}</h2>
-          <div className="ios-set-card">{panels.editor}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('Language')}</h2>
-          <div className="ios-set-card">{panels.language}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('General')}</h2>
-          <div className="ios-set-card">{panels.general}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('Sync')}</h2>
-          <div className="ios-set-card">{panels.sync}{panels.database}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('Your data')}</h2>
-          <div className="ios-set-card">{panels.data}</div>
-        </section>
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('AI & MCP')}</h2>
-          <div className="ios-set-card">{panels.connections}</div>
-        </section>
-        {account?.account.admin && (
-          <section className="ios-set-section">
-            <h2 className="ios-set-caption">{t('Admin')}</h2>
-            <div className="ios-set-card">{panels.admin}</div>
-          </section>
-        )}
-        <section className="ios-set-section">
-          <h2 className="ios-set-caption">{t('About')}</h2>
-          <div className="ios-set-card">{panels.about}</div>
-        </section>
-        <button type="button" className="ios-set-reset" onClick={reset}>{t('Reset all')}</button>
+      <>
+        <MobileSettings
+          ws={ws}
+          calendar={synced.calendar}
+          account={account}
+          pendingFiles={files.pending}
+          onSaveExport={kind => void saveExport(kind)}
+          onImportMarkdown={pickMarkdownImport}
+          onWorkspaces={onWorkspaces}
+          onReset={reset}
+        />
         {confirmSheet}
-      </div>
+      </>
     )
   }
   return (
