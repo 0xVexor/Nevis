@@ -2675,7 +2675,27 @@
      at the top made the hide-on-scroll bar flicker */
   html:has(.app[data-mobile-page]),
   html:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
-  .app[data-mobile-page] .scroller { overscroll-behavior-y: none; }
+  .app[data-mobile-page] .scroller { overscroll-behavior-y: none; position: relative; }
+
+  /* Exact iOS floating 3-dot pill above focused table (matches apps/ios/Engine/editor.css:151-153) */
+  .app[data-mobile-page] .table-action-pill {
+    position: absolute;
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 24px;
+    padding: 0;
+    border-radius: var(--ds-r-sm, 7px);
+    background: color-mix(in oklab, var(--ds-raised) 94%, transparent);
+    color: var(--ds-text-2);
+    border: 1px solid var(--ds-line);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  }
+  .app[data-mobile-page] .table-action-pill:active {
+    background: var(--ds-sunk);
+  }
 
   /* iOS-parity toolbars for code blocks, mermaid diagrams, math & tables (matches apps/ios/Engine/editor.css) */
   .app[data-mobile-page] .code-wrap > .code-bar {

@@ -169,6 +169,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   const selection = useRef({ from: 1, to: 1 })
   const sheetOnTitle = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
+  const [tablePillPos, setTablePillPos] = useState<{ top: number; left: number; host: HTMLElement } | null>(null)
   const onTitle = !!titleTarget?.active
   const onTitleRef = useRef(onTitle)
   onTitleRef.current = onTitle
@@ -221,6 +222,76 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', onSel); update()
     return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); editor.off('selectionUpdate', onSel); root.removeAttribute('data-mobile-editing') }
   }, [editor])
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
+    const scroller = root?.querySelector<HTMLElement>('.scroller')
+    if (!root || !scroller) return
+    const positionTablePill = () => {
+      if (editor.isDestroyed || !editor.isEditable || !editor.isFocused || !editor.isActive('table') || menuRef.current) {
+        setTablePillPos(null)
+        return
+      }
+      try {
+        const domAt = editor.view.domAtPos(editor.state.selection.from).node
+        const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
+        const wrap = elNode?.closest('.tableWrapper, table')
+        if (!wrap) { setTablePillPos(null); return }
+        const mr = scroller.getBoundingClientRect()
+        const r = wrap.getBoundingClientRect()
+        if (r.width <= 0 || r.height <= 0) { setTablePillPos(null); return }
+        setTablePillPos({
+          top: Math.max(4, r.top - mr.top + scroller.scrollTop - 28),
+          left: Math.max(20, Math.min(scroller.clientWidth - 46, r.right - mr.left - 34)),
+          host: scroller,
+        })
+      } catch {
+        setTablePillPos(null)
+      }
+    }
+    const onBlur = () => setTablePillPos(null)
+    const onCodeLangTap = (e: Event) => {
+      if (!(e.target instanceof Element)) return
+      const btn = e.target.closest('.code-lang-btn, .code-lang')
+      if (!btn) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.type !== 'click') return
+      const wrap = btn.closest('.code-wrap, .code-block, .code-bar')?.parentElement || btn.closest('.code-wrap, .code-block')
+      const codeEl = wrap?.querySelector('code')
+      if (codeEl) {
+        try {
+          const pos = editor.view.posAtDOM(codeEl, 0)
+          editor.chain().focus().setTextSelection(pos).run()
+        } catch {
+          editor.commands.focus()
+        }
+      }
+      setMenu('lang')
+    }
+    const dom = editor.view.dom
+    editor.on('focus', positionTablePill)
+    editor.on('blur', onBlur)
+    editor.on('selectionUpdate', positionTablePill)
+    editor.on('transaction', positionTablePill)
+    scroller.addEventListener('scroll', positionTablePill, { passive: true })
+    window.addEventListener('resize', positionTablePill)
+    dom.addEventListener('pointerdown', onCodeLangTap, true)
+    dom.addEventListener('mousedown', onCodeLangTap, true)
+    dom.addEventListener('click', onCodeLangTap, true)
+    positionTablePill()
+    return () => {
+      editor.off('focus', positionTablePill)
+      editor.off('blur', onBlur)
+      editor.off('selectionUpdate', positionTablePill)
+      editor.off('transaction', positionTablePill)
+      scroller.removeEventListener('scroll', positionTablePill)
+      window.removeEventListener('resize', positionTablePill)
+      dom.removeEventListener('pointerdown', onCodeLangTap, true)
+      dom.removeEventListener('mousedown', onCodeLangTap, true)
+      dom.removeEventListener('click', onCodeLangTap, true)
+      setTablePillPos(null)
+    }
+  }, [editor, menu])
   useEffect(() => {
     if (!menu) return
     const close = (event: PointerEvent) => { if (event.target instanceof Node && !bar.current?.contains(event.target)) setMenu(null) }
@@ -325,7 +396,22 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     : menu === 'lang' ? t('Programming language')
     : t('More tools')
 
-  return createPortal(<div className="mobile-block-wrap" ref={bar}>
+  return <>
+    {tablePillPos && createPortal(
+      <button
+        type="button"
+        className="table-action-pill"
+        aria-label={t('Table actions')}
+        aria-haspopup="menu"
+        style={{ top: tablePillPos.top, left: tablePillPos.left }}
+        onPointerDown={e => e.preventDefault()}
+        onClick={() => { setTablePillPos(null); setMenu('table') }}
+      >
+        {Svg.more}
+      </button>,
+      tablePillPos.host,
+    )}
+    {createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
       <section className="mobile-block-menu ios-picker" role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
         <div className="ios-picker-grabber" aria-hidden="true" />
@@ -541,5 +627,6 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       </div>
       <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}>{Svg.kb}</button>
     </div>
-  </div>, root)
+  </div>, root)}
+  </>
 }
