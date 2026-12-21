@@ -4,6 +4,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { prepareExcalidraw, readScene, writeScene } from '@nevis/editor'
 import { Button } from './ds'
 import { t } from './i18n'
+import { useMobileLayout } from './useMobileLayout'
 import type { SceneData } from './shell/DrawingCanvas'
 
 const DrawingCanvas = lazy(() => import('./shell/DrawingCanvas'))
@@ -12,6 +13,7 @@ function DrawingEditor({ initial, max, notify, close }: { initial: SceneData | n
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
+  const mobile = useMobileLayout()
   useEffect(() => { root.current?.focus() }, [])
   const done = () => {
     if (!api.current || saving) return
@@ -22,7 +24,7 @@ function DrawingEditor({ initial, max, notify, close }: { initial: SceneData | n
   }
   return <div ref={root} className="drawing-modal" role="dialog" aria-modal="true" aria-label={t('Drawing')} tabIndex={-1}
     onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); done() } }}>
-    <div className="drawing-bar"><strong>{t('Drawing')}</strong><span className="drawing-hint">{t('Ctrl+Enter save')}</span>
+    <div className="drawing-bar"><strong>{t('Drawing')}</strong>{!mobile && <span className="drawing-hint">{t('Ctrl+Enter save')}</span>}
       <Button size="sm" onClick={() => close(null)}>{t('Cancel')}</Button>
       <Button size="sm" variant="primary" data-testid="drawing-save" onClick={done} disabled={saving}>{saving ? t('Saving…') : t('Done')}</Button>
     </div>

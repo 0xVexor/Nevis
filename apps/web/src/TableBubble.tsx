@@ -9,6 +9,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { useAnchor } from './editor/useAnchor'
 import { hasHeaderColumn, hasHeaderRow } from './editor/tableHeader'
 import { t } from './i18n'
+import { useMobileLayout } from './useMobileLayout'
 
 /** The DOM table the cursor is in. */
 function tableDom(editor: Editor): HTMLElement | null {
@@ -39,6 +40,7 @@ const Group = ToolbarGroup
  * Anchored to the complete frame; useAnchor keeps the drag surface clear while scrolling.
  */
 export function TableBubble({ editor }: { editor: Editor }) {
+  const mobile = useMobileLayout()
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -65,7 +67,7 @@ export function TableBubble({ editor }: { editor: Editor }) {
   // A toolbar shown below a table must leave its following paragraph clickable.
   const box = useAnchor(editor, open, () => tableDom(editor), [s?.w, s?.align], 56)
 
-  if (!open) return null
+  if (!open || mobile) return null
   const run = (fn: (c: ChainedCommands) => ChainedCommands) => fn(editor.chain().focus()).run()
   return createPortal(
     <Toolbar ref={box} className="table-bubble" label={t('Table')} style={{ position: 'fixed', zIndex: 'var(--ds-z-float)' }} onMouseDown={(e) => e.preventDefault()}>
