@@ -190,8 +190,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
     if (!root) return
     root.setAttribute('data-mobile-editing', '')
-    const update = () => requestAnimationFrame(() => {
-      if (onTitleRef.current || !editor.isFocused || editor.isDestroyed) return
+    const update = (e?: Event) => requestAnimationFrame(() => {
+      if (onTitleRef.current || !editor.isFocused || editor.isDestroyed || editor.view.composing) return
       const activeEl = document.activeElement
       if (activeEl instanceof HTMLElement && activeEl.classList.contains('pg-title')) return
       const scroller = root.querySelector<HTMLElement>('.scroller')
@@ -199,15 +199,23 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       if (!scroller || !toolbar) return
       try {
         const caret = editor.view.coordsAtPos(editor.state.selection.head)
-        const bottom = Math.min(scroller.getBoundingClientRect().bottom, toolbar.getBoundingClientRect().top) - 12
-        const top = scroller.getBoundingClientRect().top + 64
+        // WebKit can return { top: 0, bottom: 0 } during RTL/Persian text input; never scroll on bogus rects.
+        if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) return
+        const scrollerRect = scroller.getBoundingClientRect()
+        const toolbarTop = toolbar.getBoundingClientRect().top
+        const bottom = Math.min(scrollerRect.bottom, toolbarTop) - 12
+        const header = root.querySelector<HTMLElement>('.mobile-page-header')
+        const headerHidden = !header || header.hasAttribute('data-hidden')
+        const isViewportEvent = e?.type === 'resize' || e?.type === 'scroll'
+        const top = scrollerRect.top + (headerHidden ? 12 : (isViewportEvent ? 60 : 12))
         if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
-        else if (caret.top < top) scroller.scrollTop -= top - caret.top
+        else if (caret.top < scrollerRect.top + 8 && isViewportEvent) scroller.scrollTop -= top - caret.top
       } catch { /* ignore unmounted caret coordinates */ }
     })
+    const onSel = () => update()
     // also while typing: a new line at the bottom must never end up under the toolbar
-    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', update); update()
-    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); editor.off('selectionUpdate', update); root.removeAttribute('data-mobile-editing') }
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', onSel); update()
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); editor.off('selectionUpdate', onSel); root.removeAttribute('data-mobile-editing') }
   }, [editor])
   useEffect(() => {
     if (!menu) return
