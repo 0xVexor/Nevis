@@ -2713,18 +2713,35 @@
     color: var(--ds-accent);
   }
 
-  /* iOS-parity toolbars for code blocks, mermaid diagrams, math & tables (matches apps/ios/Engine/editor.css & ds/areas/{content,editor}.css) */
+  /* Exact iOS code block & mermaid styling (matches packages/editor/src/editor.css + apps/ios/Engine/editor.css) */
+  .app[data-mobile-page] .code-wrap {
+    position: relative;
+    direction: ltr;
+    margin: 0.6rem 0;
+    border: 0;
+    border-radius: 10px;
+    background: #0d1117;
+    color: #e6edf3;
+    overflow: hidden;
+  }
+  .app[data-mobile-page] .code-wrap::before,
+  .app[data-mobile-page] .code-wrap::after {
+    content: none !important;
+    display: none !important;
+  }
   .app[data-mobile-page] .code-wrap > .code-bar,
   .app[data-mobile-page] .tiptap[contenteditable='false'] .code-wrap > .code-bar {
     position: absolute;
-    inset: 0 0 auto 0;
-    top: 0;
-    block-size: var(--ds-control, 40px);
+    inset: 6px 6px auto auto;
+    top: 6px;
+    right: 6px;
+    left: auto;
+    block-size: auto;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 10px;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0;
     z-index: 2;
     background: transparent;
     border: 0;
@@ -2732,64 +2749,102 @@
     opacity: 1;
     pointer-events: auto;
   }
+  .app[data-mobile-page] .code-wrap .code-al {
+    display: none !important;
+  }
   .app[data-mobile-page] .code-wrap pre,
   .app[data-mobile-page] .tiptap .code-wrap pre {
-    padding: calc(var(--ds-control, 40px) + 12px) var(--ds-s4, 16px) var(--ds-s4, 16px);
+    margin: 0;
+    padding: 2.3rem 0.85rem 0.85rem;
+    border: 0;
+    border-radius: 10px;
+    background: #0d1117;
+    color: #e6edf3;
+    box-shadow: none;
+    overflow-x: auto;
+    text-align: left;
+    font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.65;
   }
+  .app[data-mobile-page] .code-wrap .hljs-comment,
+  .app[data-mobile-page] .code-wrap .hljs-quote { color: #8b949e; }
+  .app[data-mobile-page] .code-wrap .hljs-keyword,
+  .app[data-mobile-page] .code-wrap .hljs-selector-tag,
+  .app[data-mobile-page] .code-wrap .hljs-literal,
+  .app[data-mobile-page] .code-wrap .hljs-doctag { color: #ff7b72; }
+  .app[data-mobile-page] .code-wrap .hljs-string,
+  .app[data-mobile-page] .code-wrap .hljs-regexp,
+  .app[data-mobile-page] .code-wrap .hljs-addition { color: #a5d6ff; }
+  .app[data-mobile-page] .code-wrap .hljs-number,
+  .app[data-mobile-page] .code-wrap .hljs-attr,
+  .app[data-mobile-page] .code-wrap .hljs-attribute { color: #79c0ff; }
+  .app[data-mobile-page] .code-wrap .hljs-title,
+  .app[data-mobile-page] .code-wrap .hljs-section,
+  .app[data-mobile-page] .code-wrap .hljs-name { color: #d2a8ff; }
+  .app[data-mobile-page] .code-wrap .hljs-built_in,
+  .app[data-mobile-page] .code-wrap .hljs-type,
+  .app[data-mobile-page] .code-wrap .hljs-variable { color: #ffa657; }
+  .app[data-mobile-page] .code-wrap .hljs-deletion { color: #ffa198; }
   .app[data-mobile-page] .code-wrap .code-lang-btn,
   .app[data-mobile-page] .code-wrap .code-copy,
   .app[data-mobile-page] .code-wrap .code-diagram {
     opacity: 0.92;
-    background: var(--ds-sunk);
-    color: var(--ds-text-2);
-    border: 1px solid var(--ds-line);
+    background: color-mix(in oklab, #161b22 92%, transparent);
+    color: #c9d1d9;
+    border: 1px solid rgba(240, 246, 252, 0.14);
     border-radius: 7px;
-    padding: 4px 10px;
-    min-height: 26px;
-    height: 26px;
-    font: 600 12px/1.2 var(--ds-font-ui, sans-serif);
+    padding: 4px 8px;
+    min-height: 24px;
+    height: 24px;
+    font: 600 11.5px/1.2 var(--ds-font-ui, sans-serif);
     box-shadow: none;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
   }
   .app[data-mobile-page] .code-wrap .code-lang-btn:active,
   .app[data-mobile-page] .code-wrap .code-copy:active,
   .app[data-mobile-page] .code-wrap .code-diagram:active {
-    background: var(--ds-accent-soft);
-    color: var(--ds-accent);
+    background: rgba(240, 246, 252, 0.14);
+    color: #fff;
   }
   .app[data-mobile-page] .mermaid-block {
     position: relative;
-    margin: 12px 0;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-r-lg, 14px);
-    background: var(--ds-raised);
-    overflow: hidden;
+    margin: 0.6rem 0;
+    border: 1px solid transparent;
+    border-radius: var(--ds-r-lg, 12px);
+    background: transparent;
+    text-align: center;
+    overflow: visible;
+  }
+  .app[data-mobile-page] .mermaid-block .mermaid-view {
+    padding: 10px 4px;
+    text-align: center;
+    overflow-x: auto;
   }
   .app[data-mobile-page] .mermaid-block > .mermaid-bar {
     position: absolute;
-    top: 8px;
-    inset-inline-end: 8px;
+    top: 4px;
+    inset-inline-end: 4px;
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
     gap: 4px;
     margin: 0;
-    padding: 4px;
+    padding: 3px;
     background: color-mix(in oklab, var(--ds-raised) 92%, transparent);
     border: 1px solid var(--ds-line);
-    border-radius: var(--ds-r-lg, 12px);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    border-radius: var(--ds-r, 10px);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.16s ease;
+    transition: opacity 0.14s ease;
     z-index: 2;
   }
   .app[data-mobile-page] .mermaid-block.ProseMirror-selectednode > .mermaid-bar,
-  .app[data-mobile-page][data-mobile-editing] .mermaid-block:not(.editing) > .mermaid-bar,
   .app[data-mobile-page] .mermaid-block:has(> .mermaid-view:is(.error, .empty)) > .mermaid-bar {
     opacity: 1;
     pointer-events: auto;
@@ -2797,7 +2852,7 @@
   .app[data-mobile-page] .mermaid-block:has(> .mermaid-view:is(.error, .empty)) > .mermaid-bar {
     position: static;
     width: fit-content;
-    margin: 8px 8px 0 auto;
+    margin: 6px auto 0;
   }
   .app[data-mobile-page] .mermaid-block.editing > .mermaid-bar {
     display: none;
@@ -2809,9 +2864,9 @@
     border: 0;
     background: transparent;
     color: var(--ds-text-2);
-    border-radius: var(--ds-r-sm, 8px);
+    border-radius: var(--ds-r-sm, 7px);
     padding: 4px 10px;
-    min-height: 28px;
+    min-height: 26px;
     font: 600 12px/1.2 var(--ds-font-ui, sans-serif);
     box-shadow: none;
     white-space: nowrap;
@@ -2822,13 +2877,16 @@
   }
   .app[data-mobile-page] .mermaid-edit {
     border-top: 1px solid var(--ds-line);
-    padding: 12px;
-    background: var(--ds-sunk);
+    padding: 10px 0 4px;
+    background: transparent;
   }
   .app[data-mobile-page] .mermaid-src {
-    font-size: 14px !important;
-    border-radius: var(--ds-r, 10px);
+    font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 13.5px !important;
+    border-radius: 8px;
     background: var(--ds-bg);
+    direction: ltr;
+    text-align: left;
   }
   .app[data-mobile-page] .math-hint,
   .app[data-mobile-page] .mermaid-hint {
