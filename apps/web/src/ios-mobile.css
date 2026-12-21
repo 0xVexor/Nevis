@@ -2653,7 +2653,7 @@
   .app[data-mobile-page][data-keyboard] .mobile-block-menu.ios-picker {
     max-height: max(150px, min(55vh, calc(var(--mobile-visible-height, 100dvh) - env(safe-area-inset-top) - 82px)));
   }
-  .app[data-mobile-page][data-keyboard] .page-cols .page { padding-bottom: 96px; }
+  .app[data-mobile-page][data-keyboard] .page-cols .page { padding-bottom: 180px; }
 }
 
 /* iOS 26 Home Screen app: the system draws its Liquid Glass "scroll edge" fade over the top ~40pt of the web view, above
@@ -2685,24 +2685,32 @@
   html:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
   .app[data-mobile-page] .scroller { overscroll-behavior-y: none; position: relative; }
 
-  /* Exact iOS floating 3-dot pill above focused table (matches apps/ios/Engine/editor.css:151-153) */
+  /* Exact iOS floating 3-dot pill above focused table (matches apps/ios/Engine/editor.css:151-153) with generous touch hit-area */
   .app[data-mobile-page] .table-action-pill {
     position: absolute;
-    z-index: 40;
+    z-index: 45;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 24px;
+    width: 34px;
+    height: 26px;
     padding: 0;
-    border-radius: var(--ds-r-sm, 7px);
-    background: color-mix(in oklab, var(--ds-raised) 94%, transparent);
+    border-radius: var(--ds-r-sm, 8px);
+    background: color-mix(in oklab, var(--ds-raised) 96%, transparent);
     color: var(--ds-text-2);
     border: 1px solid var(--ds-line);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app[data-mobile-page] .table-action-pill::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
   }
   .app[data-mobile-page] .table-action-pill:active {
-    background: var(--ds-sunk);
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
   }
 
   /* iOS-parity toolbars for code blocks, mermaid diagrams, math & tables (matches apps/ios/Engine/editor.css & ds/areas/{content,editor}.css) */

@@ -206,49 +206,94 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         // WebKit can return { top: 0, bottom: 0 } during RTL/Persian text input; never scroll on bogus rects.
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) return
         const scrollerRect = scroller.getBoundingClientRect()
-        const toolbarTop = toolbar.getBoundingClientRect().top
-        const bottom = Math.min(scrollerRect.bottom, toolbarTop) - 12
+        const toolbarRect = toolbar.getBoundingClientRect()
+        const toolbarTop = toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56)
+        // Always keep at least one full line of clearance above the floating toolbar/keyboard.
+        const lineHeight = Math.max(26, caret.bottom - caret.top)
+        const clearance = Math.max(36, Math.round(lineHeight * 1.4))
+        const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
         const headerHidden = !header || header.hasAttribute('data-hidden')
         const isViewportEvent = e?.type === 'resize'
         const top = scrollerRect.top + (headerHidden ? 12 : (isViewportEvent ? 60 : 12))
-        // Small tolerance prevents micro-nudges on every keystroke while typing inside a paragraph.
-        if (caret.bottom > bottom + (isViewportEvent ? 0 : 8)) scroller.scrollTop += caret.bottom - bottom
+        if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
         else if (caret.top < scrollerRect.top + 8 && isViewportEvent && scroller.scrollTop > 0) scroller.scrollTop = Math.max(0, scroller.scrollTop - (top - caret.top))
       } catch { /* ignore unmounted caret coordinates */ }
     })
-    const onSel = () => update()
-    // also while typing: a new line at the bottom must never end up under the toolbar
-    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update); editor.on('selectionUpdate', onSel); update()
-    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update); editor.off('selectionUpdate', onSel); root.removeAttribute('data-mobile-editing') }
+    const timers: number[] = []
+    const scheduleSettle = (e?: Event) => {
+      update(e)
+      while (timers.length) window.clearTimeout(timers.pop())
+      timers.push(window.setTimeout(() => update(e), 120))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 360))
+    }
+    const onSel = () => scheduleSettle()
+    const onFocus = () => scheduleSettle({ type: 'resize' } as Event)
+    const onTouchEnd = () => scheduleSettle({ type: 'resize' } as Event)
+    const dom = editor.view.dom
+    // also while typing or tapping: the caret must always stay at least one line above the toolbar/keyboard
+    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update)
+    editor.on('selectionUpdate', onSel); editor.on('focus', onFocus)
+    dom.addEventListener('touchend', onTouchEnd, { passive: true })
+    update()
+    return () => {
+      while (timers.length) window.clearTimeout(timers.pop())
+      viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update)
+      editor.off('selectionUpdate', onSel); editor.off('focus', onFocus)
+      dom.removeEventListener('touchend', onTouchEnd)
+      root.removeAttribute('data-mobile-editing')
+    }
   }, [editor])
   useEffect(() => {
     const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
     const scroller = root?.querySelector<HTMLElement>('.scroller')
     if (!root || !scroller) return
+    let blurTimer = 0
+    const findTableElement = (): HTMLElement | null => {
+      const sel = editor.state.selection
+      const { $from } = sel
+      for (let d = $from.depth; d > 0; d--) {
+        if ($from.node(d).type.name === 'table') {
+          const dom = editor.view.nodeDOM($from.before(d))
+          if (dom instanceof HTMLElement) {
+            return dom.matches('.tableWrapper') ? dom : (dom.closest<HTMLElement>('.tableWrapper') ?? dom)
+          }
+        }
+      }
+      try {
+        const domAt = editor.view.domAtPos(sel.from).node
+        const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
+        return elNode?.closest<HTMLElement>('.tableWrapper, table') ?? null
+      } catch {
+        return null
+      }
+    }
     const positionTablePill = () => {
+      window.clearTimeout(blurTimer)
       if (editor.isDestroyed || !editor.isEditable || !editor.isFocused || !editor.isActive('table') || menuRef.current) {
         setTablePillPos(null)
         return
       }
-      try {
-        const domAt = editor.view.domAtPos(editor.state.selection.from).node
-        const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
-        const wrap = elNode?.closest('.tableWrapper, table')
-        if (!wrap) { setTablePillPos(null); return }
-        const mr = scroller.getBoundingClientRect()
-        const r = wrap.getBoundingClientRect()
-        if (r.width <= 0 || r.height <= 0) { setTablePillPos(null); return }
-        setTablePillPos({
-          top: Math.max(4, r.top - mr.top + scroller.scrollTop - 28),
-          left: Math.max(20, Math.min(scroller.clientWidth - 46, r.right - mr.left - 34)),
-          host: scroller,
-        })
-      } catch {
-        setTablePillPos(null)
-      }
+      const wrap = findTableElement()
+      if (!wrap) { setTablePillPos(null); return }
+      const mr = scroller.getBoundingClientRect()
+      const r = wrap.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) { setTablePillPos(null); return }
+      const rawTop = r.top - mr.top + scroller.scrollTop - 32
+      const minVisibleTop = scroller.scrollTop + 56
+      setTablePillPos({
+        top: Math.max(4, rawTop < scroller.scrollTop + 4 ? minVisibleTop : rawTop),
+        left: Math.max(16, Math.min(scroller.clientWidth - 46, r.right - mr.left - 38)),
+        host: scroller,
+      })
     }
-    const onBlur = () => setTablePillPos(null)
+    const onBlur = () => {
+      window.clearTimeout(blurTimer)
+      // Delay hiding so tapping the portaled 3-dot pill never cancels itself before onClick fires.
+      blurTimer = window.setTimeout(() => {
+        if (!editor.isFocused && !menuRef.current) setTablePillPos(null)
+      }, 180)
+    }
     const onCodeLangTap = (e: Event) => {
       if (!(e.target instanceof Element)) return
       const btn = e.target.closest('.code-lang-btn, .code-lang')
@@ -280,6 +325,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     dom.addEventListener('click', onCodeLangTap, true)
     positionTablePill()
     return () => {
+      window.clearTimeout(blurTimer)
       editor.off('focus', positionTablePill)
       editor.off('blur', onBlur)
       editor.off('selectionUpdate', positionTablePill)
@@ -294,7 +340,11 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   }, [editor, menu])
   useEffect(() => {
     if (!menu) return
-    const close = (event: PointerEvent) => { if (event.target instanceof Node && !bar.current?.contains(event.target)) setMenu(null) }
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return
+      if (bar.current?.contains(event.target) || event.target.closest('.table-action-pill')) return
+      setMenu(null)
+    }
     document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
   }, [menu])
   const open = (which: 'convert' | 'insert' | 'more' | 'link' | 'table' | 'lang') => {
@@ -404,8 +454,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         aria-label={t('Table actions')}
         aria-haspopup="menu"
         style={{ top: tablePillPos.top, left: tablePillPos.left }}
-        onPointerDown={e => e.preventDefault()}
-        onClick={() => { setTablePillPos(null); setMenu('table') }}
+        onPointerDown={e => { e.preventDefault(); e.stopPropagation() }}
+        onClick={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); setMenu('table') }}
       >
         {Svg.more}
       </button>,
