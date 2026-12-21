@@ -219,9 +219,9 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         const toolbarRect = toolbar.getBoundingClientRect()
         const vpBottom = viewport.offsetTop + viewport.height
         const toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
-        // Always keep at least one full line of clearance above the floating toolbar/keyboard.
+        // Always keep generous clearance (~1.8 lines / >=48px) above the floating toolbar & iOS accessory bar.
         const lineHeight = Math.max(26, caret.bottom - caret.top)
-        const clearance = Math.max(40, Math.round(lineHeight * 1.5))
+        const clearance = Math.max(48, Math.round(lineHeight * 1.8))
         const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
         const headerHidden = !header || header.hasAttribute('data-hidden')
@@ -238,6 +238,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       timers.push(window.setTimeout(() => update(e), 120))
       timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 320))
       timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 580))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 850))
     }
     const onSel = () => scheduleSettle()
     const onFocus = () => scheduleSettle({ type: 'resize' } as Event)
@@ -323,6 +324,9 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
           editor.commands.focus()
         }
       }
+      selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
+      editor.commands.blur()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       setMenu('lang')
     }
     const dom = editor.view.dom
@@ -364,7 +368,30 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     if (which === 'insert') setInsertTab('text')
     if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
-    setMenu(current => current === which ? null : which)
+    if (menu === which) {
+      setMenu(null)
+      return
+    }
+    // Match native iOS (apps/ios/Engine/toolbar.ts:261-263): dismiss the software keyboard when opening any picker sheet
+    // so the sheet sits comfortably at the bottom with full height instead of crowding above the keyboard.
+    if (which !== 'link') {
+      editor.commands.blur()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    }
+    setMenu(which)
+  }
+  const closeSheet = (refocus = false) => {
+    setMenu(null)
+    if (!refocus) return
+    requestAnimationFrame(() => {
+      if (sheetOnTitle.current) {
+        const titleEl = document.querySelector<HTMLTextAreaElement>('.app[data-mobile-page] .pg-title')
+        titleEl?.focus()
+      } else if (!editor.isDestroyed && editor.isEditable) {
+        const { from, to } = selection.current
+        try { editor.chain().focus().setTextSelection({ from, to }).run() } catch { editor.commands.focus() }
+      }
+    })
   }
   const runSerialized = (fn: () => void) => {
     if (editor.view.composing) editor.view.dom.addEventListener('compositionend', () => requestAnimationFrame(fn), { once: true })
@@ -467,8 +494,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         aria-haspopup="menu"
         style={{ top: tablePillPos.top, left: tablePillPos.left }}
         onPointerDown={e => { e.preventDefault(); e.stopPropagation() }}
-        onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); setMenu('table') }}
-        onClick={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); setMenu('table') }}
+        onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); open('table') }}
+        onClick={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); open('table') }}
       >
         {Svg.more}
       </button>,
@@ -476,11 +503,11 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     )}
     {createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
-      <section className="mobile-block-menu ios-picker" role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
+      <section className="mobile-block-menu ios-picker" data-sheet={menu} role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
         <div className="ios-picker-grabber" aria-hidden="true" />
         <header className="ios-picker-head">
           <span className="ios-picker-title">{pickerTitle}</span>
-          <button type="button" className="ios-picker-close" aria-label={t('Close')} onPointerDown={e => e.preventDefault()} onClick={() => setMenu(null)}>
+          <button type="button" className="ios-picker-close" aria-label={t('Close')} onPointerDown={e => e.preventDefault()} onClick={() => closeSheet(true)}>
             {Svg.close}
           </button>
         </header>
@@ -651,7 +678,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         </div>
       </section>
     )}
-    <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')}>
+    <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')} hidden={!!menu && menu !== 'link'}>
       <div className="mobile-tools-scroll">
         <button type="button" className="mobile-tool-add" disabled={onTitle} aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}>{Svg.plus}</button>
         <button type="button" className="mobile-tool-kind" disabled={onTitle} aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}>
