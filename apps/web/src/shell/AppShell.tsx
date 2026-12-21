@@ -234,9 +234,16 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
       root.style.setProperty('--mobile-visible-height', `${viewport.height}px`)
       root.style.setProperty('--mobile-visible-top', `${offsetTop}px`)
     }
-    const schedule = () => { update(); cancelAnimationFrame(frame); frame = requestAnimationFrame(update) }
-    viewport.addEventListener('resize', schedule); viewport.addEventListener('scroll', schedule); window.addEventListener('scroll', schedule, { passive: true }); document.addEventListener('focusin', schedule); update()
-    return () => { cancelAnimationFrame(frame); viewport.removeEventListener('resize', schedule); viewport.removeEventListener('scroll', schedule); window.removeEventListener('scroll', schedule); document.removeEventListener('focusin', schedule); root.removeAttribute('data-keyboard'); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
+    let settle = 0
+    const schedule = () => {
+      update()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+      window.clearTimeout(settle)
+      settle = window.setTimeout(update, 350)
+    }
+    viewport.addEventListener('resize', schedule); viewport.addEventListener('scroll', schedule); window.addEventListener('scroll', schedule, { passive: true }); document.addEventListener('focusin', schedule); document.addEventListener('focusout', schedule); update()
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(settle); viewport.removeEventListener('resize', schedule); viewport.removeEventListener('scroll', schedule); window.removeEventListener('scroll', schedule); document.removeEventListener('focusin', schedule); document.removeEventListener('focusout', schedule); root.removeAttribute('data-keyboard'); root.style.removeProperty('--mobile-visible-height'); root.style.removeProperty('--mobile-visible-top') }
   }, [narrow, onPage])
   const revealCurrent = () => { if (currentId) { setSelected(currentId); setCollapsed(c => { const n = new Set(c); for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id); return n }) } }
   const appKeyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
