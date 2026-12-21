@@ -33,7 +33,7 @@
   .ios-sheet-row:active,
   .ios-command-row:active,
   .ios-folder-tile-main:active {
-    background: var(--ds-sunk);
+    background: color-mix(in srgb, var(--ds-text) 5%, transparent);
   }
   /* Touch devices have no :hover — keep Mermaid and Drawing controls accessible while editing. */
   .app[data-mobile-page] [data-mobile-editing] .mermaid-block:not(.editing) .mermaid-bar,
@@ -1449,19 +1449,32 @@
     place-items: center;
     cursor: pointer;
   }
-  .ios-file-row { display: flex; align-items: center; width: 100%; }
+  .ios-file-row,
+  .ios-file-row.fx-item,
+  .ios-file-row.fx-item:hover {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: var(--ds-raised);
+  }
   .ios-file-row-main {
     flex: 1;
     min-width: 0;
+    min-height: 58px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 11px 6px 11px 12px;
+    gap: 12px;
+    padding-block: 11px;
+    padding-inline-start: 12px;
+    padding-inline-end: 6px;
     border: 0;
     background: transparent;
     color: var(--ds-text);
     text-align: start;
     cursor: pointer;
+    transition: background 0.12s ease;
   }
   .ios-file-kids {
     flex: none;
