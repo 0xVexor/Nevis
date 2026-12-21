@@ -278,7 +278,10 @@ export function SwipeDeleteRow({
       s.lastX = touch.clientX
       s.lastT = now
       const raw = snapped.current + dx
-      const clamped = Math.max(-220, Math.min(220, raw))
+      const maxPull = 96
+      const clamped = Math.abs(raw) <= maxPull
+        ? raw
+        : Math.sign(raw) * (maxPull + (Math.abs(raw) - maxPull) * 0.28)
       applyOffset(clamped)
     }
     node.addEventListener('touchmove', onNativeMove, { passive: false })

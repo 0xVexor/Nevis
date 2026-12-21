@@ -172,20 +172,32 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     isOpenBox: (id: string) => { const k = index.kids.get(id) ?? []; const pg = byId.get(id); return k.length || pg?.kind === 'folder' ? !collapsed.has(id) : null },
     parentOf: (id: string) => byId.get(id)?.parentId ?? null,
   }
-  const rowItems = (id: string): MenuItem[] => [
-    ...(byId.get(id)?.kind !== 'folder' ? [{ label: t('Open'), icon: <Icon name="external-link" size={16} />, onSelect: () => open(id) }] : []),
-    { kind: 'sep' },
-    { kind: 'head', label: 'Create' },
-    { label: t('New subpage'), testid: 'menu-subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(id) },
-    { label: 'Add folder', testid: 'menu-new-folder', icon: <Icon name="folder-plus" size={16} />, onSelect: () => pageActions.newFolder(id) },
-    { label: 'Add board', testid: 'menu-new-board', icon: <Icon name="pencil" size={16} />, onSelect: () => void ws.newBoard(id).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))) },
-    ...(byId.get(id)?.kind !== 'folder' ? [{ label: byId.get(id)?.favorite ? t('Remove from favorites') : t('Add to favorites'), icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(id, { favorite: !byId.get(id)?.favorite }) }] : []),
-    { kind: 'sep' },
-    { kind: 'head', label: 'Organize' },
-    ...(byId.has(id) ? pageActions.organizeItems(byId.get(id)!) : []),
-    { kind: 'sep' },
-    { label: t('Delete'), testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(id); if (id === currentId) go({ name: 'home' }) } },
-  ]
+  const rowItems = (id: string): MenuItem[] => {
+    const page = byId.get(id)
+    if (narrow) {
+      const mobileRowKeep = new Set(['menu-rename', 'menu-duplicate', 'menu-move'])
+      return [
+        ...(page?.kind !== 'folder' ? [{ label: t('Open'), icon: <Icon name="external-link" size={16} />, onSelect: () => open(id) }] : []),
+        { label: t('New subpage'), testid: 'menu-subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(id) },
+        ...(page ? pageActions.organizeItems(page).filter(item => item.kind !== 'sep' && item.kind !== 'head' && !!item.testid && mobileRowKeep.has(item.testid)) : []),
+        { label: t('Delete'), testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(id); if (id === currentId) go({ name: 'home' }) } },
+      ]
+    }
+    return [
+      ...(page?.kind !== 'folder' ? [{ label: t('Open'), icon: <Icon name="external-link" size={16} />, onSelect: () => open(id) }] : []),
+      { kind: 'sep' },
+      { kind: 'head', label: 'Create' },
+      { label: t('New subpage'), testid: 'menu-subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(id) },
+      { label: 'Add folder', testid: 'menu-new-folder', icon: <Icon name="folder-plus" size={16} />, onSelect: () => pageActions.newFolder(id) },
+      { label: 'Add board', testid: 'menu-new-board', icon: <Icon name="pencil" size={16} />, onSelect: () => void ws.newBoard(id).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))) },
+      ...(page?.kind !== 'folder' ? [{ label: page?.favorite ? t('Remove from favorites') : t('Add to favorites'), icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(id, { favorite: !page?.favorite }) }] : []),
+      { kind: 'sep' },
+      { kind: 'head', label: 'Organize' },
+      ...(page ? pageActions.organizeItems(page) : []),
+      { kind: 'sep' },
+      { label: t('Delete'), testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(id); if (id === currentId) go({ name: 'home' }) } },
+    ]
+  }
   const panelKind = route.name === 'tasks' || route.name === 'settings' ? 'host' : 'vault'
   const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)
   // The side panel belongs to Home, a page, Tasks and Settings; every other screen fills the window (as in the old app)
@@ -425,19 +437,18 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     }
   }, [narrow, dockTab])
 
+  const mobileKeepTestids = new Set(['menu-rename', 'menu-duplicate', 'menu-move', 'menu-lock-page'])
   const pageMoreMenuItems: MenuItem[] = shareMenu ? [
     ...(byId.has(shareMenu.id) ? [
       { label: 'Outline & page details', icon: <Icon name="panel-right" size={16} />, onSelect: () => setDrawerOpen(true) },
       ...(onHistory ? [{ label: 'Version history', icon: <Icon name="history" size={16} />, onSelect: () => onHistory() }] : []),
-      { label: reader ? 'Leave reader mode' : 'Reader mode', icon: <Icon name="book" size={16} />, onSelect: () => setReader(r => !r) },
       { label: 'New subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(shareMenu.id) },
       { label: byId.get(shareMenu.id)?.favorite ? 'Remove from favorites' : 'Add to favorites', icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(shareMenu.id, { favorite: !byId.get(shareMenu.id)?.favorite }) },
       { kind: 'sep' as const },
     ] : []),
-    ...pageActions.shareItems(shareMenu.id),
+    ...pageActions.shareItems(shareMenu.id).filter(item => item.kind !== 'sep' && item.kind !== 'head' && item.testid === 'share-public-link'),
     ...(byId.has(shareMenu.id) ? [
-      { kind: 'sep' as const },
-      ...pageActions.organizeItems(byId.get(shareMenu.id)!),
+      ...pageActions.organizeItems(byId.get(shareMenu.id)!).filter(item => item.kind !== 'sep' && item.kind !== 'head' && !!item.testid && mobileKeepTestids.has(item.testid)),
       { kind: 'sep' as const },
       { label: 'Delete', testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(shareMenu.id); if (shareMenu.id === currentId) mobileBack() } },
     ] : []),

@@ -2044,6 +2044,7 @@
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
     padding: 0 0 10px;
     overflow: hidden;
+    overscroll-behavior: contain;
     pointer-events: auto;
   }
   .ios-picker-grabber {
@@ -2104,6 +2105,8 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
     padding: 0 10px 6px;
   }

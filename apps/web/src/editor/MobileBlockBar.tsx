@@ -159,6 +159,8 @@ const BLOCK_ICONS: Record<(typeof BLOCK_IDS)[number], string> = {
 
 export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
   const [menu, setMenu] = useState<'convert' | 'insert' | 'more' | 'link' | null>(null)
+  const menuRef = useRef(menu)
+  menuRef.current = menu
   const [linkDraft, setLinkDraft] = useState('https://')
   const [insertTab, setInsertTab] = useState<InsertTab>('text')
   const [kind, setKind] = useState<Kind>(() => active(editor))
@@ -191,7 +193,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     if (!root) return
     root.setAttribute('data-mobile-editing', '')
     const update = (e?: Event) => requestAnimationFrame(() => {
-      if (onTitleRef.current || !editor.isFocused || editor.isDestroyed || editor.view.composing) return
+      if (menuRef.current || onTitleRef.current || !editor.isFocused || editor.isDestroyed || editor.view.composing) return
       const activeEl = document.activeElement
       if (activeEl instanceof HTMLElement && activeEl.classList.contains('pg-title')) return
       const scroller = root.querySelector<HTMLElement>('.scroller')
@@ -298,7 +300,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
 
   return createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
-      <section className="mobile-block-menu ios-picker" role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle}>
+      <section className="mobile-block-menu ios-picker" role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
         <div className="ios-picker-grabber" aria-hidden="true" />
         <header className="ios-picker-head">
           <span className="ios-picker-title">{pickerTitle}</span>
@@ -323,7 +325,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
             ))}
           </div>
         )}
-        <div className="ios-picker-scroll">
+        <div className="ios-picker-scroll" onTouchMove={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
           {menu === 'convert' && kinds.map(item => (
             <button key={item} type="button" role="menuitemradio" aria-checked={kind === item} aria-label={t(item)} className={'ios-command-row' + (kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, false)}>
               <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
