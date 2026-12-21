@@ -746,6 +746,18 @@
     gap: 12px;
   }
   .ios-pages-head h1 { margin: 0; font-size: 30px; font-weight: 750; letter-spacing: -0.025em; }
+  .ios-pages-title { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .ios-pages-count {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ds-text-2);
+    background: var(--ds-sunk);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ios-pages-head-acts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .ios-pages-empty-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; }
   .ios-trash-pill {
     display: inline-flex;
     align-items: center;
