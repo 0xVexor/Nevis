@@ -175,9 +175,8 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
   const rowItems = (id: string): MenuItem[] => {
     const page = byId.get(id)
     if (narrow) {
-      const mobileRowKeep = new Set(['menu-rename', 'menu-duplicate', 'menu-move'])
+      const mobileRowKeep = new Set(['menu-rename', 'menu-move'])
       return [
-        ...(page?.kind !== 'folder' ? [{ label: t('Open'), icon: <Icon name="external-link" size={16} />, onSelect: () => open(id) }] : []),
         { label: t('New subpage'), testid: 'menu-subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(id) },
         ...(page ? pageActions.organizeItems(page).filter(item => item.kind !== 'sep' && item.kind !== 'head' && !!item.testid && mobileRowKeep.has(item.testid)) : []),
         { label: t('Delete'), testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(id); if (id === currentId) go({ name: 'home' }) } },
@@ -437,19 +436,14 @@ export function AppShell({ ws, route, status, children, onSearch, searchOpen, on
     }
   }, [narrow, dockTab])
 
-  const mobileKeepTestids = new Set(['menu-rename', 'menu-duplicate', 'menu-move', 'menu-lock-page'])
+  const mobileKeepTestids = new Set(['menu-rename', 'menu-move', 'menu-lock-page'])
   const pageMoreMenuItems: MenuItem[] = shareMenu ? [
     ...(byId.has(shareMenu.id) ? [
-      { label: 'Outline & page details', icon: <Icon name="panel-right" size={16} />, onSelect: () => setDrawerOpen(true) },
-      ...(onHistory ? [{ label: 'Version history', icon: <Icon name="history" size={16} />, onSelect: () => onHistory() }] : []),
-      { label: 'New subpage', icon: <Icon name="plus" size={16} />, onSelect: () => onNewPage(shareMenu.id) },
       { label: byId.get(shareMenu.id)?.favorite ? 'Remove from favorites' : 'Add to favorites', icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(shareMenu.id, { favorite: !byId.get(shareMenu.id)?.favorite }) },
-      { kind: 'sep' as const },
     ] : []),
     ...pageActions.shareItems(shareMenu.id).filter(item => item.kind !== 'sep' && item.kind !== 'head' && item.testid === 'share-public-link'),
     ...(byId.has(shareMenu.id) ? [
       ...pageActions.organizeItems(byId.get(shareMenu.id)!).filter(item => item.kind !== 'sep' && item.kind !== 'head' && !!item.testid && mobileKeepTestids.has(item.testid)),
-      { kind: 'sep' as const },
       { label: 'Delete', testid: 'menu-delete', icon: <Icon name="trash" size={16} />, danger: true, onSelect: () => { void ws.trash(shareMenu.id); if (shareMenu.id === currentId) mobileBack() } },
     ] : []),
   ] : []

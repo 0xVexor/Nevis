@@ -100,22 +100,13 @@ export function MobileFilesScreen({
   }, [moveTarget, pages, byId, childrenCount, moveQuery])
 
   const actionItems: MobileSheetItem[] = actionPage ? [
-    ...(actionPage.kind === 'folder'
-      ? [{ id: 'open', label: t('Open'), icon: 'folder-open', onSelect: () => openNode(actionPage) }]
-      : [{ id: 'open', label: t('Open'), icon: 'external-link', onSelect: () => onOpen(actionPage.id) }]),
-    {
+    ...(actionPage.kind === 'folder' ? [{
       id: 'new-inside',
       label: t('New subpage'),
       icon: 'plus',
       onSelect: () => { void ops.create(actionPage.id, 'page').then(created => onOpen(created.id)) },
-    },
-    { id: 'rename', label: t('Rename'), icon: 'pencil', onSelect: () => setRenameTarget(actionPage) },
-    ...(actionPage.kind !== 'folder' ? [{
-      id: 'dup',
-      label: t('Duplicate'),
-      icon: 'copy',
-      onSelect: () => { void ops.duplicate(actionPage.id, actionPage.parentId ?? null) },
     }] : []),
+    { id: 'rename', label: t('Rename'), icon: 'pencil', onSelect: () => setRenameTarget(actionPage) },
     {
       id: 'move',
       label: t('Move or copy to…'),
@@ -209,7 +200,7 @@ export function MobileFilesScreen({
 
       <div className="ios-search-box">
         <Icon name="search" size={16} />
-        <input type="search" dir="auto" value={query} placeholder={t('Search…')} aria-label={t('Search…')} onChange={e => setQuery(e.target.value)} />
+        <input type="search" dir="auto" enterKeyHint="search" value={query} placeholder={t('Search…')} aria-label={t('Search…')} onChange={e => setQuery(e.target.value)} />
         {query && <button type="button" className="ios-search-clear" aria-label={t('Clear')} onClick={() => setQuery('')}><Icon name="x" size={14} /></button>}
       </div>
 
@@ -246,14 +237,14 @@ export function MobileFilesScreen({
             </section>
           )}
           {docs.length > 0 && (
-            <section className="ios-files-section">
+            <section className="ios-files-section" onTouchStart={() => { if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'search') document.activeElement.blur() }}>
               <div className="fx-head ios-files-sec-head">{t('Pages')}</div>
               <div className="ios-grouped-card">{docs.map(renderDocRow)}</div>
             </section>
           )}
         </>
       ) : (
-        <section className="ios-files-section">
+        <section className="ios-files-section" onTouchStart={() => { if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'search') document.activeElement.blur() }}>
           <div className="fx-head ios-files-sec-head">{t('Pages')}</div>
           <div className="ios-grouped-card">{filtered.map(renderDocRow)}</div>
         </section>

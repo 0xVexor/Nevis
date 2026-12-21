@@ -14,7 +14,7 @@ import { showToast } from '../toast'
 
 export function Files({ ws, initialFolder }: { ws: Workspace; initialFolder?: string }) {
   const mobile = useMobileLayout()
-  const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt && (!mobile || !ws.data.databases.has(p.id))), [ws.data, ws.search.ready, ws.search.progress.done, mobile]) // eslint-disable-line react-hooks/exhaustive-deps
   const stub = (id: string, parent: string | null): Page => ({ id, parentId: parent, title: '', favorite: false, sort: 0, content: null, updatedAt: Date.now(), deletedAt: null })
   const ops: FileOps = {
     rename: (id, title) => ws.setTitle(id, title),

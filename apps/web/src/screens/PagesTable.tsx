@@ -36,7 +36,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pag
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'updatedAt', dir: -1 })
 
   const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages])
-  const real = useMemo(() => pages.filter((p) => p.kind !== 'folder'), [pages])
+  const real = useMemo(() => pages.filter((p) => p.kind !== 'folder' && (!mobile || !p.database)), [pages, mobile])
   const pathOf = (p: Page) => {
     const parts: string[] = []
     for (let c = p.parentId ? byId.get(p.parentId) : undefined; c; c = c.parentId ? byId.get(c.parentId) : undefined) parts.unshift(c.title || '…')

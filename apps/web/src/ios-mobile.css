@@ -588,7 +588,8 @@
   }
   /* Avoid double nested rounded tile inside Home/Pages icon containers */
   .mhs-row-ic .pg-ic.tile,
-  .ios-page-row-ic .pg-ic.tile {
+  .ios-page-row-ic .pg-ic.tile,
+  .ios-folder-tile-ic .pg-ic.tile {
     background: transparent !important;
     width: auto;
     height: auto;

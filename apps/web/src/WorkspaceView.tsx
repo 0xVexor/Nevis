@@ -162,7 +162,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
       if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
       return (
         <Suspense fallback={routeLoading}>
-          {ws.isBoard(page.id) ? <BoardPage key={page.id} ws={ws} id={page.id} title={page.title} /> : page.type === 'database' ? <DatabaseView key={page.id} ws={ws} id={page.id} onPeek={row => setPeek({ db: page.id, row })} /> : <EditorPane key={`${page.id}:${ws.reopenCount(page.id)}`} ws={ws} id={page.id} title={page.title} />}
+          {ws.isBoard(page.id) ? <BoardPage key={page.id} ws={ws} id={page.id} title={page.title} /> : page.type === 'database' ? (mobile ? <p className="small screen">{t('Databases are available on desktop and web.')}</p> : <DatabaseView key={page.id} ws={ws} id={page.id} onPeek={row => setPeek({ db: page.id, row })} />) : <EditorPane key={`${page.id}:${ws.reopenCount(page.id)}`} ws={ws} id={page.id} title={page.title} />}
         </Suspense>
       )
     }
@@ -170,7 +170,7 @@ export function WorkspaceView({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted,
     if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates ws={ws} /></Suspense>
     if (route.name === 'settings') return <Suspense fallback={routeLoading}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
     if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
-    if (route.name === 'databases') return <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDb} /></Suspense>
+    if (route.name === 'databases') return mobile ? <p className="small screen">{t('Databases are available on desktop and web.')}</p> : <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDb} /></Suspense>
     if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
     if (route.name === 'files') return <Files ws={ws} />
     if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph ws={ws} currentId={lastPage.current || undefined} /></Suspense>
