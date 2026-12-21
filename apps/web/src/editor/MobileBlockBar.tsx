@@ -202,15 +202,26 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       const toolbar = bar.current
       if (!scroller || !toolbar) return
       try {
-        const caret = editor.view.coordsAtPos(editor.state.selection.head)
-        // WebKit can return { top: 0, bottom: 0 } during RTL/Persian text input; never scroll on bogus rects.
+        let caret = editor.view.coordsAtPos(editor.state.selection.head)
+        // WebKit can return { top: 0, bottom: 0 } during RTL/Persian text input or wrapped lines; fall back to DOM selection rect.
+        if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) {
+          const domSel = window.getSelection()
+          if (domSel && domSel.rangeCount > 0) {
+            const rects = domSel.getRangeAt(0).getClientRects()
+            const last = rects.length > 0 ? rects[rects.length - 1] : domSel.getRangeAt(0).getBoundingClientRect()
+            if (last && (last.top !== 0 || last.bottom !== 0) && last.bottom > last.top) {
+              caret = { top: last.top, bottom: last.bottom, left: last.left, right: last.right }
+            }
+          }
+        }
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) return
         const scrollerRect = scroller.getBoundingClientRect()
         const toolbarRect = toolbar.getBoundingClientRect()
-        const toolbarTop = toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56)
+        const vpBottom = viewport.offsetTop + viewport.height
+        const toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
         // Always keep at least one full line of clearance above the floating toolbar/keyboard.
         const lineHeight = Math.max(26, caret.bottom - caret.top)
-        const clearance = Math.max(36, Math.round(lineHeight * 1.4))
+        const clearance = Math.max(40, Math.round(lineHeight * 1.5))
         const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
         const headerHidden = !header || header.hasAttribute('data-hidden')
@@ -225,7 +236,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       update(e)
       while (timers.length) window.clearTimeout(timers.pop())
       timers.push(window.setTimeout(() => update(e), 120))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 360))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 320))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 580))
     }
     const onSel = () => scheduleSettle()
     const onFocus = () => scheduleSettle({ type: 'resize' } as Event)
@@ -455,6 +467,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         aria-haspopup="menu"
         style={{ top: tablePillPos.top, left: tablePillPos.left }}
         onPointerDown={e => { e.preventDefault(); e.stopPropagation() }}
+        onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); setMenu('table') }}
         onClick={e => { e.preventDefault(); e.stopPropagation(); setTablePillPos(null); setMenu('table') }}
       >
         {Svg.more}
