@@ -389,8 +389,15 @@ export function EditorPane({ ws, id, title }: { ws: Workspace; id: string; title
                   const savedScroll = scroller?.scrollTop ?? 0
                   editor.setEditable(true)
                   setMobileEditing(true)
-                  // Never jump to the bottom of the page when entering Edit mode.
-                  requestAnimationFrame(() => { if (scroller) scroller.scrollTop = savedScroll })
+                  // Never jump upward or to the bottom when entering Edit mode and opening the keyboard.
+                  requestAnimationFrame(() => {
+                    window.scrollTo(0, 0)
+                    if (scroller) scroller.scrollTop = savedScroll
+                  })
+                  window.setTimeout(() => {
+                    window.scrollTo(0, 0)
+                    if (scroller && !editor.isFocused) scroller.scrollTop = savedScroll
+                  }, 320)
                 }
               }}
             >

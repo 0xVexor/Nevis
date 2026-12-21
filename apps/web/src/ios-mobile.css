@@ -45,11 +45,13 @@
     opacity: 1;
     pointer-events: auto;
   }
-  /* Hide desktop column/section drag handles on mobile & stack multi-column layouts vertically (matches iOS). */
-  .app[data-mobile-page] :is(.drag-handle, [data-drag-handle], .section-drag-surface, .layout-resizers, .layout-resizer, .ds-grip, .slash-preview) {
+  /* Hide desktop column/section drag handles on mobile (including grips portaled to body) & stack multi-column layouts vertically (matches iOS). */
+  body:has(.app[data-mobile-page]) :is(.drag-handle, [data-drag-handle], .section-drag-surface, [data-layout-drag-surface], .layout-resizers, .layout-resizer, .ds-grip, .slash-preview, .layout-snap-hover-outline),
+  .app[data-mobile-page] :is(.drag-handle, [data-drag-handle], .section-drag-surface, [data-layout-drag-surface], .layout-resizers, .layout-resizer, .ds-grip, .slash-preview, .layout-snap-hover-outline) {
     display: none !important;
     pointer-events: none !important;
     visibility: hidden !important;
+    opacity: 0 !important;
     width: 0 !important;
     height: 0 !important;
   }
