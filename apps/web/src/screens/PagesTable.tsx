@@ -66,7 +66,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pag
   const rows = useMemo(() => {
     const words = normalizeFa(q).split(/\s+/).filter(Boolean)
     const list = real
-      .filter((p) => !words.length || words.every((w) => normalizeFa(`${p.title} ${(p.tags ?? []).join(' ')} ${pathOf(p)}`).includes(w)))
+      .filter((p) => !words.length || words.every((w) => normalizeFa(`${p.title} ${pageExcerpt(p.content)} ${(p.tags ?? []).join(' ')} ${pathOf(p)}`).includes(w)))
       .filter((p) => tags.every((t) => (p.tags ?? []).some((x) => normalizeFa(x) === normalizeFa(t))))
       .filter((p) => (status === '' ? true : status === 'none' ? !p.status : p.status === status))
       .map((p) => ({ p, path: pathOf(p), words: wordCount(p) }))
