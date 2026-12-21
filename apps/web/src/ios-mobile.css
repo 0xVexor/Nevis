@@ -242,6 +242,7 @@
   }
   @media (max-width: 375px) {
     .mhs-header { padding-inline: 12px; }
+    .mhs-brand { padding: 6px 9px; font-size: 12.5px; }
     .mhs-top-actions { gap: 4px; }
     .mhs-top-actions .ios-ds-icon-btn { width: 32px; height: 32px; }
   }
@@ -258,7 +259,7 @@
 
   .mhs-greet {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
   }
@@ -278,6 +279,7 @@
     gap: 6px;
     flex: none;
     max-width: 44%;
+    min-height: 32px;
     padding: 6px 11px;
     border: 0;
     border-radius: var(--ios-sm-r);
@@ -287,7 +289,9 @@
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
   }
+  .mhs-cloud-pill:active:not(:disabled) { transform: scale(0.96); opacity: 0.85; }
   .mhs-cloud-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mhs-cloud-pill.is-offline {
     background: color-mix(in srgb, var(--ds-text-3) 14%, transparent);
@@ -295,6 +299,7 @@
   }
 
   /* Continue writing Hero Card */
+  .mhs-continue { min-width: 0; }
   .mhs-card {
     position: relative;
     overflow: hidden;
@@ -302,6 +307,7 @@
     flex-direction: column;
     gap: 11px;
     width: 100%;
+    min-width: 0;
     padding: 18px;
     text-align: start;
     border-radius: var(--ios-card-r);
@@ -309,7 +315,10 @@
     background: linear-gradient(135deg, var(--ds-raised), color-mix(in srgb, var(--ds-accent) 5%, var(--ds-raised)));
     color: var(--ds-text);
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
   }
+  .mhs-card:active { transform: scale(0.985); }
   .mhs-card-watermark {
     position: absolute;
     top: 12px;
@@ -480,10 +489,15 @@
     min-height: 4px;
     border-radius: 4px;
     background: color-mix(in srgb, var(--ds-line) 75%, transparent);
+    transition: height 0.25s ease, opacity 0.2s ease;
   }
   .mhs-activity-bar.is-active,
   .mhs-activity-bar.is-today {
     background: var(--ds-accent);
+  }
+  .mhs-activity-bar.is-today {
+    opacity: 1;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 30%, transparent);
   }
 
   /* Recent Pages Card */
@@ -503,6 +517,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    min-height: 32px;
     padding: 5px 10px;
     border: 0;
     border-radius: var(--ios-sm-r);
@@ -510,7 +525,10 @@
     color: var(--ds-accent);
     font-size: 12px;
     font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
   }
+  .mhs-see-all:active { transform: scale(0.96); opacity: 0.85; }
   .mhs-recent-card,
   .ios-grouped-card {
     border-radius: var(--ios-card-r);
@@ -520,7 +538,7 @@
   }
   .mhs-voice-wrap {
     max-width: 720px;
-    margin: 6px auto 12px;
+    margin: 6px auto -4px;
     padding-inline: 18px;
   }
   .app[data-mobile-dock] .mhs-voice-wrap .voice-rec-bar {
@@ -540,16 +558,21 @@
   .mhs-row-btn {
     flex: 1;
     min-width: 0;
+    min-height: 58px;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 11px 8px 11px 14px;
+    padding-block: 11px;
+    padding-inline-start: 14px;
+    padding-inline-end: 8px;
     border: 0;
     background: transparent;
     color: var(--ds-text);
     text-align: start;
     cursor: pointer;
+    transition: background 0.12s ease;
   }
+  .mhs-row-btn:active { background: color-mix(in srgb, var(--ds-text) 4%, transparent); }
   .mhs-row-swipe { border-top: 1px solid var(--ds-line); }
   .mhs-row-swipe:first-child { border-top: 0; }
   .mhs-row-ic,
@@ -562,6 +585,13 @@
     border-radius: var(--ios-sm-r);
     background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
     color: var(--ds-accent);
+  }
+  /* Avoid double nested rounded tile inside Home/Pages icon containers */
+  .mhs-row-ic .pg-ic.tile,
+  .ios-page-row-ic .pg-ic.tile {
+    background: transparent !important;
+    width: auto;
+    height: auto;
   }
   .mhs-row-main {
     flex: 1;
