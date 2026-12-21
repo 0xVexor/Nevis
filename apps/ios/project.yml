@@ -42,6 +42,7 @@ targets:
       path: Info-App.plist
       properties:
         NevisServerURL: https://nevis.manaz.pro
+        NSMicrophoneUsageDescription: Nevis uses the microphone to record voice notes and attach them to your pages.
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               - nevis
