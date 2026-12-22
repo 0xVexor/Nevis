@@ -218,7 +218,10 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     if (!root) return
     root.setAttribute('data-mobile-editing', '')
     const update = (e?: Event) => requestAnimationFrame(() => {
-      if (menuRef.current || onTitleRef.current || !editor.isFocused || editor.isDestroyed || editor.view.composing) return
+      const isViewportOrTap = e?.type === 'resize' || e?.type === 'focus' || e?.type === 'touchend'
+      if (menuRef.current || onTitleRef.current || !editor.isFocused || editor.isDestroyed) return
+      // Only skip composing on keystroke selectionUpdate; never skip when keyboard resizes or user taps a line.
+      if (editor.view.composing && !isViewportOrTap) return
       const activeEl = document.activeElement
       if (activeEl instanceof HTMLElement && activeEl.classList.contains('pg-title')) return
       const scroller = root.querySelector<HTMLElement>('.scroller')
@@ -226,7 +229,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       if (!scroller || !toolbar) return
       try {
         let caret = editor.view.coordsAtPos(editor.state.selection.head)
-        // WebKit can return { top: 0, bottom: 0 } during RTL/Persian text input or wrapped lines; fall back to DOM selection rect.
+        // Fallback 1: DOM selection client rects (handles RTL/Persian wrapped lines where coordsAtPos returns 0).
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) {
           const domSel = window.getSelection()
           if (domSel && domSel.rangeCount > 0) {
@@ -237,13 +240,23 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
             }
           }
         }
+        // Fallback 2: Block element rect (handles empty <p><br></p> bullet/checklist items in iOS WebKit).
+        if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) {
+          const domAt = editor.view.domAtPos(editor.state.selection.head).node
+          const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
+          const blockEl = elNode?.closest('p, li, h1, h2, h3, td, th, pre, blockquote') ?? elNode
+          const br = blockEl?.getBoundingClientRect()
+          if (br && (br.top !== 0 || br.bottom !== 0) && br.bottom > br.top) {
+            caret = { top: br.top, bottom: br.bottom, left: br.left, right: br.right }
+          }
+        }
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) return
         const scrollerRect = scroller.getBoundingClientRect()
         const toolbarRect = toolbar.getBoundingClientRect()
         const vpBottom = viewport.offsetTop + viewport.height
         const toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
-        // Always keep generous clearance (~1.8 lines / >=48px) above the floating toolbar & iOS accessory bar.
-        const lineHeight = Math.max(26, caret.bottom - caret.top)
+        // Always keep generous clearance (~1.8 lines / >=48px) above the dock & iOS accessory bar.
+        const lineHeight = Math.max(26, Math.min(48, caret.bottom - caret.top))
         const clearance = Math.max(48, Math.round(lineHeight * 1.8))
         const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
