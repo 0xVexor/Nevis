@@ -269,47 +269,37 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     })
     const timers: number[] = []
     const clearTimers = () => { while (timers.length) window.clearTimeout(timers.pop()) }
-    const scheduleSettle = (e?: Event) => {
-      update(e)
+    const scheduleSettle = (e?: Event, delayFirst = 0) => {
       clearTimers()
-      timers.push(window.setTimeout(() => update(e), 120))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 320))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 580))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 850))
+      if (delayFirst > 0) timers.push(window.setTimeout(() => update(e), delayFirst))
+      else update(e)
+      timers.push(window.setTimeout(() => update(e), Math.max(140, delayFirst + 100)))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 360))
+      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 620))
     }
-    let touchStart: { x: number; y: number; scrollTop: number; moved: boolean } | null = null
+    let touchStart: { x: number; y: number } | null = null
     const onTouchStart = (e: TouchEvent) => {
       const pt = e.touches[0]
-      const scroller = root.querySelector<HTMLElement>('.scroller')
       if (!pt) return
-      touchStart = { x: pt.clientX, y: pt.clientY, scrollTop: scroller?.scrollTop ?? 0, moved: false }
+      touchStart = { x: pt.clientX, y: pt.clientY }
     }
     const onTouchMove = (e: TouchEvent) => {
       const pt = e.touches[0]
       if (!pt || !touchStart) return
       if (Math.hypot(pt.clientX - touchStart.x, pt.clientY - touchStart.y) >= 10) {
-        touchStart.moved = true
         clearTimers()
       }
     }
-    const onTouchEnd = () => {
-      const start = touchStart
-      touchStart = null
-      if (!start || start.moved) return
-      const scroller = root.querySelector<HTMLElement>('.scroller')
-      if (scroller && Math.abs(scroller.scrollTop - start.scrollTop) >= 4) return
-      // Genuine tap (not a scroll/swipe): keep the tapped caret cleanly above the keyboard and dock.
-      scheduleSettle({ type: 'resize' } as Event)
-    }
+    // Never scroll on touchend: iOS updates the DOM selection AFTER touchend, so scrolling on touchend reads the OLD
+    // offscreen caret and snaps the user back when they scrolled far away and tapped a new block/table.
+    // Instead, wait for selectionUpdate (fires with the NEW caret) or focus/viewport resize.
     const onSel = () => scheduleSettle()
-    const onFocus = () => scheduleSettle({ type: 'resize' } as Event)
+    const onFocus = () => scheduleSettle({ type: 'resize' } as Event, 80)
     const dom = editor.view.dom
-    // Keep caret above dock on keyboard resize, focus, typing, and genuine taps — never snap back during user scrolls.
     viewport.addEventListener('resize', update)
     editor.on('selectionUpdate', onSel); editor.on('focus', onFocus)
     dom.addEventListener('touchstart', onTouchStart, { passive: true })
     dom.addEventListener('touchmove', onTouchMove, { passive: true })
-    dom.addEventListener('touchend', onTouchEnd, { passive: true })
     update()
     return () => {
       clearTimers()
@@ -317,7 +307,6 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       editor.off('selectionUpdate', onSel); editor.off('focus', onFocus)
       dom.removeEventListener('touchstart', onTouchStart)
       dom.removeEventListener('touchmove', onTouchMove)
-      dom.removeEventListener('touchend', onTouchEnd)
       root.removeAttribute('data-mobile-editing')
     }
   }, [editor])
