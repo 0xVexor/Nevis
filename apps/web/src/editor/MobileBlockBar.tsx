@@ -159,14 +159,15 @@ function activeDir(ed: Editor): 'rtl' | 'ltr' | 'auto' {
 }
 
 type InsertTab = 'text' | 'lists' | 'blocks'
-const TEXT_KINDS: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Quote']
+const TEXT_KINDS: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Quote', 'Code block']
 const LIST_KINDS: Kind[] = ['Bulleted list', 'Numbered list', 'Checklist']
-const BLOCK_IDS = ['toggle', 'callout', 'code', 'table', 'math', 'mathInline', 'mermaid', 'drawing', 'image', 'imageUrl', 'file', 'voice', 'pageLink'] as const
+const BLOCK_IDS = ['code', 'table', 'callout', 'toggle', 'divider', 'mermaid', 'math', 'mathInline', 'drawing', 'image', 'imageUrl', 'file', 'voice', 'pageLink'] as const
 const BLOCK_ICONS: Record<(typeof BLOCK_IDS)[number], string> = {
   toggle: 'toggle',
   callout: 'callout',
   code: 'code-block',
   table: 'table',
+  divider: 'divider',
   math: 'sparkles',
   mathInline: 'sparkles',
   mermaid: 'diagram',
@@ -189,7 +190,9 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   const selection = useRef({ from: 1, to: 1 })
   const sheetOnTitle = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLElement>(null)
   const [tablePillPos, setTablePillPos] = useState<{ top: number; left: number; host: HTMLElement } | null>(null)
+  const [dockVisible, setDockVisible] = useState(() => editor.isFocused || !!titleTarget?.active)
   const onTitle = !!titleTarget?.active
   const onTitleRef = useRef(onTitle)
   onTitleRef.current = onTitle
@@ -375,10 +378,73 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     }
   }, [editor, menu])
   useEffect(() => {
+    const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
+    const scroller = root?.querySelector<HTMLElement>('.scroller')
+    if (!root || !scroller) return
+    const menuEl = sheetRef.current
+    if (!menu || !menuEl) {
+      scroller.style.paddingBottom = ''
+      return
+    }
+    // Match apps/ios/Engine/toolbar.ts:106-134 (ensureTargetAbove)
+    const adjust = () => {
+      if (!menuEl.isConnected || editor.isDestroyed) return
+      const mr = menuEl.getBoundingClientRect()
+      const needed = Math.max(48, window.innerHeight - mr.top + 48)
+      scroller.style.paddingBottom = needed + 'px'
+      requestAnimationFrame(() => {
+        if (!menuEl.isConnected || editor.isDestroyed) return
+        let targetRect: { top: number; bottom: number } | null = null
+        try {
+          const { from, head } = selection.current.from ? { from: selection.current.from, head: selection.current.to } : editor.state.selection
+          const domAt = editor.view.domAtPos(from).node
+          const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
+          const block = elNode?.closest('.tableWrapper, .code-wrap, pre')
+          if (block) targetRect = block.getBoundingClientRect()
+          else targetRect = editor.view.coordsAtPos(head)
+        } catch { /* ignore */ }
+        if (!targetRect) return
+        const limit = menuEl.getBoundingClientRect().top - 28
+        if (targetRect.bottom > limit) scroller.scrollBy({ top: targetRect.bottom - limit, behavior: 'smooth' })
+        else if (targetRect.top < 16) scroller.scrollBy({ top: targetRect.top - 16, behavior: 'smooth' })
+      })
+    }
+    const raf = requestAnimationFrame(adjust)
+    const tmr = window.setTimeout(adjust, 220)
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(tmr); scroller.style.paddingBottom = '' }
+  }, [editor, menu])
+  useEffect(() => {
+    let blurTimer = 0
+    const showDock = () => { window.clearTimeout(blurTimer); setDockVisible(true) }
+    const scheduleBlur = () => {
+      window.clearTimeout(blurTimer)
+      blurTimer = window.setTimeout(() => {
+        const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
+        const activeEl = document.activeElement
+        if (editor.isFocused || activeEl === titleEl || bar.current?.contains(activeEl) || menuRef.current) return
+        setDockVisible(false)
+      }, 110)
+    }
+    const dom = editor.view.dom
+    const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
+    dom.addEventListener('focusin', showDock)
+    dom.addEventListener('focusout', scheduleBlur)
+    titleEl?.addEventListener('focusin', showDock)
+    titleEl?.addEventListener('focusout', scheduleBlur)
+    if (editor.isFocused || document.activeElement === titleEl) showDock()
+    return () => {
+      window.clearTimeout(blurTimer)
+      dom.removeEventListener('focusin', showDock)
+      dom.removeEventListener('focusout', scheduleBlur)
+      titleEl?.removeEventListener('focusin', showDock)
+      titleEl?.removeEventListener('focusout', scheduleBlur)
+    }
+  }, [editor])
+  useEffect(() => {
     if (!menu) return
     const close = (event: PointerEvent) => {
       if (!(event.target instanceof Element)) return
-      if (bar.current?.contains(event.target) || event.target.closest('.table-action-pill')) return
+      if (bar.current?.contains(event.target) || sheetRef.current?.contains(event.target) || event.target.closest('.table-action-pill')) return
       setMenu(null)
     }
     document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close)
@@ -387,6 +453,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     sheetOnTitle.current = onTitleRef.current || lastFocusZone.current === 'title' || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
     selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     if (which === 'insert') setInsertTab('text')
+    if (which === 'convert') setInsertTab(LIST_KINDS.includes(active(editor)) ? 'lists' : 'text')
     if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
     if (menu === which) {
       setMenu(null)
@@ -480,23 +547,11 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
   const inTable = editor.isActive('table')
   const inCode = editor.isActive('codeBlock')
   const curLang = inCode ? String(editor.getAttributes('codeBlock')?.language ?? '') : ''
-  const curLangLabel = curLang ? (LANGS.find(l => l.id === curLang)?.name ?? curLang) : t('Auto')
-  const exitCodeBlock = () => {
-    const { $from } = editor.state.selection
-    for (let d = $from.depth; d >= 1; d--) {
-      if ($from.node(d).type.name === 'codeBlock') {
-        const after = $from.after(d)
-        if (after >= editor.state.doc.content.size) {
-          editor.chain().focus().insertContentAt(after, { type: 'paragraph' }).setTextSelection(after + 1).run()
-        } else {
-          const nextNode = editor.state.doc.nodeAt(after)
-          const target = nextNode?.isTextblock ? after + 1 : after
-          editor.chain().focus().setTextSelection(Math.min(editor.state.doc.content.size, target)).run()
-        }
-        return
-      }
-    }
-  }
+  const fa = document.documentElement.lang === 'fa'
+  const aligns = ['left', 'center', 'right', 'justify'] as const
+  const hasExplicitAlign = aligns.some(a => editor.isActive({ textAlign: a }))
+  const fallbackAlign = curDir === 'rtl' || (curDir === 'auto' && fa) ? 'right' : 'left'
+  const alignPressed = (a: (typeof aligns)[number]) => editor.isActive({ textAlign: a }) || (!hasExplicitAlign && a === fallbackAlign)
   const pickerTitle =
     menu === 'convert' ? t('Block type')
     : menu === 'insert' ? t('Insert block')
@@ -523,7 +578,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     )}
     {createPortal(<div className="mobile-block-wrap" ref={bar}>
     {menu && (
-      <section className="mobile-block-menu ios-picker" data-sheet={menu} role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
+      <section ref={sheetRef} className="mobile-block-menu ios-picker" data-sheet={menu} role={menu === 'more' ? 'dialog' : 'menu'} aria-label={pickerTitle} onTouchMove={e => { if (!(e.target instanceof Element && e.target.closest('.ios-picker-scroll'))) e.preventDefault() }} onWheel={e => e.stopPropagation()}>
         <div className="ios-picker-grabber" aria-hidden="true" />
         <header className="ios-picker-head">
           <span className="ios-picker-title">{pickerTitle}</span>
@@ -531,7 +586,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
             <Icon name="x" size={16} />
           </button>
         </header>
-        {menu === 'insert' && (
+        {(menu === 'insert' || menu === 'convert') && (
           <div className="ios-picker-tabs" role="tablist">
             {(['text', 'lists', 'blocks'] as const).map(tab => (
               <button
@@ -549,26 +604,29 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
           </div>
         )}
         <div className="ios-picker-scroll" onTouchMove={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
-          {menu === 'convert' && kinds.map(item => (
-            <button key={item} type="button" role="menuitemradio" aria-checked={kind === item} aria-label={t(item)} className={'ios-command-row' + (kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, false)}>
+          {(menu === 'insert' || menu === 'convert') && insertTab === 'text' && TEXT_KINDS.map(item => (
+            <button key={item} type="button" role="menuitemradio" aria-checked={menu === 'convert' && kind === item} aria-label={t(item)} className={'ios-command-row' + (menu === 'convert' && kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, menu === 'insert')}>
               <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
               <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
-              {kind === item && <span className="ios-command-tick">{Svg.tick}</span>}
+              {menu === 'convert' && kind === item && <span className="ios-command-tick">{Svg.tick}</span>}
             </button>
           ))}
-          {menu === 'insert' && insertTab === 'text' && TEXT_KINDS.map(item => (
-            <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
+          {(menu === 'insert' || menu === 'convert') && insertTab === 'lists' && LIST_KINDS.map(item => (
+            <button key={item} type="button" role="menuitemradio" aria-checked={menu === 'convert' && kind === item} aria-label={t(item)} className={'ios-command-row' + (menu === 'convert' && kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, menu === 'insert')}>
               <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
               <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
+              {menu === 'convert' && kind === item && <span className="ios-command-tick">{Svg.tick}</span>}
             </button>
           ))}
-          {menu === 'insert' && insertTab === 'lists' && LIST_KINDS.map(item => (
-            <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
-              <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
-              <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
-            </button>
-          ))}
-          {menu === 'insert' && insertTab === 'blocks' && BLOCK_IDS.map(id => {
+          {(menu === 'insert' || menu === 'convert') && insertTab === 'blocks' && BLOCK_IDS.map(id => {
+            if (id === 'divider') {
+              return (
+                <button key="divider" type="button" role="menuitemradio" aria-checked={false} aria-label={t('Divider')} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setHorizontalRule().run(); setMenu(null) }}>
+                  <span className="ios-command-ic" aria-hidden="true"><Icon name="divider" size={19} /></span>
+                  <span className="ios-command-copy"><strong>{t('Divider')}</strong><small>{t('Horizontal line')}</small></span>
+                </button>
+              )
+            }
             const item = SLASH_ITEMS.find(x => x.id === id)
             if (!item) return null
             return (
@@ -665,10 +723,10 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
                 <>
                   <h3 className="ios-picker-sub">{t('Alignment')}</h3>
                   <div className="ios-align-grid">
-                    <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={editor.isActive({ textAlign: 'left' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('left').run(); setMenu(null) }}>{Svg.alignLeft}</button>
-                    <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={editor.isActive({ textAlign: 'center' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('center').run(); setMenu(null) }}>{Svg.alignCenter}</button>
-                    <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={editor.isActive({ textAlign: 'right' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('right').run(); setMenu(null) }}>{Svg.alignRight}</button>
-                    <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={editor.isActive({ textAlign: 'justify' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('justify').run(); setMenu(null) }}>{Svg.alignJustify}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={alignPressed('left')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('left').run(); setMenu(null) }}>{Svg.alignLeft}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={alignPressed('center')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('center').run(); setMenu(null) }}>{Svg.alignCenter}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={alignPressed('right')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('right').run(); setMenu(null) }}>{Svg.alignRight}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={alignPressed('justify')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('justify').run(); setMenu(null) }}>{Svg.alignJustify}</button>
                   </div>
                   <h3 className="ios-picker-sub">{t('Text')}</h3>
                   {[
@@ -693,7 +751,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         </div>
       </section>
     )}
-    <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')} hidden={!!menu && menu !== 'link'}>
+    <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')} hidden={!dockVisible || (!!menu && menu !== 'link')}>
       <div className="mobile-tools-scroll">
         <button type="button" className="mobile-tool-add" disabled={onTitle} aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={e => e.preventDefault()} onClick={() => open('insert')}>{Svg.plus}</button>
         <button type="button" className="mobile-tool-kind" disabled={onTitle} aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={e => e.preventDefault()} onClick={() => open('convert')}>
@@ -701,22 +759,6 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
           <span className="mobile-kind-label">{t(kind)}</span>
           <span className="mobile-kind-chev">{Svg.chev}</span>
         </button>
-        {!onTitle && inCode && (
-          <>
-            <button type="button" className="table-op" aria-label={t('Programming language')} aria-haspopup="menu" aria-expanded={menu === 'lang'} onPointerDown={e => e.preventDefault()} onClick={() => open('lang')}>
-              {curLangLabel}
-            </button>
-            <button type="button" className="exit-code" aria-label={t('Exit code block')} onPointerDown={e => e.preventDefault()} onClick={exitCodeBlock}>
-              {t('Exit')}
-            </button>
-          </>
-        )}
-        {!onTitle && inTable && (
-          <button type="button" className="table-op" aria-label={t('Table actions')} aria-haspopup="menu" aria-expanded={menu === 'table'} onPointerDown={e => e.preventDefault()} onClick={() => open('table')}>
-            <Icon name="table" size={15} />
-            <span>{t('Table')}</span>
-          </button>
-        )}
         <button type="button" disabled={onTitle} aria-label={t('Line up')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, -1)}>{Svg.up}</button>
         <button type="button" disabled={onTitle} aria-label={t('Line down')} onPointerDown={e => e.preventDefault()} onClick={() => moveLine(editor, 1)}>{Svg.down}</button>
         <button type="button" disabled={onTitle} aria-label={t('Bold')} aria-pressed={!onTitle && editor.isActive('bold')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>{Svg.bold}</button>
@@ -726,11 +768,9 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         <button type="button" disabled={onTitle} aria-label={t('Record voice note')} onPointerDown={e => e.preventDefault()} onClick={() => SLASH_ITEMS.find(x => x.id === 'voice')?.run(editor)}>{Svg.mic}</button>
         <button type="button" aria-label={t('Line direction: right-to-left')} aria-pressed={curDir === 'rtl'} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'rtl' ? 'auto' : 'rtl')}>{Svg.rtl}</button>
         <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => setDir(curDir === 'ltr' ? 'auto' : 'ltr')}>{Svg.ltr}</button>
-        <button type="button" aria-label={t('Undo')} disabled={onTitle || !editor.can().undo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().undo().run()}>{Svg.undo}</button>
-        <button type="button" aria-label={t('Redo')} disabled={onTitle || !editor.can().redo()} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().redo().run()}>{Svg.redo}</button>
         <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={e => e.preventDefault()} onClick={() => open('more')}>{Svg.more}</button>
       </div>
-      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}>{Svg.kb}</button>
+      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onPointerDown={e => e.preventDefault()} onClick={() => { setMenu(null); setDockVisible(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); editor.commands.blur() }}>{Svg.kb}</button>
     </div>
   </div>, root)}
   </>
