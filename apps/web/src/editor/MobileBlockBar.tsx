@@ -268,27 +268,55 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
       } catch { /* ignore unmounted caret coordinates */ }
     })
     const timers: number[] = []
+    const clearTimers = () => { while (timers.length) window.clearTimeout(timers.pop()) }
     const scheduleSettle = (e?: Event) => {
       update(e)
-      while (timers.length) window.clearTimeout(timers.pop())
+      clearTimers()
       timers.push(window.setTimeout(() => update(e), 120))
       timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 320))
       timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 580))
       timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 850))
     }
+    let touchStart: { x: number; y: number; scrollTop: number; moved: boolean } | null = null
+    const onTouchStart = (e: TouchEvent) => {
+      const pt = e.touches[0]
+      const scroller = root.querySelector<HTMLElement>('.scroller')
+      if (!pt) return
+      touchStart = { x: pt.clientX, y: pt.clientY, scrollTop: scroller?.scrollTop ?? 0, moved: false }
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      const pt = e.touches[0]
+      if (!pt || !touchStart) return
+      if (Math.hypot(pt.clientX - touchStart.x, pt.clientY - touchStart.y) >= 10) {
+        touchStart.moved = true
+        clearTimers()
+      }
+    }
+    const onTouchEnd = () => {
+      const start = touchStart
+      touchStart = null
+      if (!start || start.moved) return
+      const scroller = root.querySelector<HTMLElement>('.scroller')
+      if (scroller && Math.abs(scroller.scrollTop - start.scrollTop) >= 4) return
+      // Genuine tap (not a scroll/swipe): keep the tapped caret cleanly above the keyboard and dock.
+      scheduleSettle({ type: 'resize' } as Event)
+    }
     const onSel = () => scheduleSettle()
     const onFocus = () => scheduleSettle({ type: 'resize' } as Event)
-    const onTouchEnd = () => scheduleSettle({ type: 'resize' } as Event)
     const dom = editor.view.dom
-    // also while typing or tapping: the caret must always stay at least one line above the toolbar/keyboard
-    viewport.addEventListener('resize', update); viewport.addEventListener('scroll', update)
+    // Keep caret above dock on keyboard resize, focus, typing, and genuine taps — never snap back during user scrolls.
+    viewport.addEventListener('resize', update)
     editor.on('selectionUpdate', onSel); editor.on('focus', onFocus)
+    dom.addEventListener('touchstart', onTouchStart, { passive: true })
+    dom.addEventListener('touchmove', onTouchMove, { passive: true })
     dom.addEventListener('touchend', onTouchEnd, { passive: true })
     update()
     return () => {
-      while (timers.length) window.clearTimeout(timers.pop())
-      viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update)
+      clearTimers()
+      viewport.removeEventListener('resize', update)
       editor.off('selectionUpdate', onSel); editor.off('focus', onFocus)
+      dom.removeEventListener('touchstart', onTouchStart)
+      dom.removeEventListener('touchmove', onTouchMove)
       dom.removeEventListener('touchend', onTouchEnd)
       root.removeAttribute('data-mobile-editing')
     }
