@@ -623,7 +623,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
               return (
                 <button key="divider" type="button" role="menuitemradio" aria-checked={false} aria-label={t('Divider')} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setHorizontalRule().run(); setMenu(null) }}>
                   <span className="ios-command-ic" aria-hidden="true"><Icon name="divider" size={19} /></span>
-                  <span className="ios-command-copy"><strong>{t('Divider')}</strong><small>{t('Horizontal line')}</small></span>
+                  <span className="ios-command-copy"><strong>{t('Divider')}</strong><small>{fa ? 'خط افقی جداکننده' : t('Horizontal line')}</small></span>
                 </button>
               )
             }

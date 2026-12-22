@@ -1088,11 +1088,26 @@
     flex-shrink: 0;
   }
   .app[data-mobile-page] .pg-props {
-    margin-bottom: 14px;
-    padding: 8px 12px;
+    margin-bottom: 12px;
+    padding: 6px 10px;
     border-radius: var(--ios-tile-r);
     border: 1px solid var(--ds-line);
     background: var(--ds-raised);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .app[data-mobile-page] .pg-props > * {
+    border: 0 !important;
+    padding: 2px 0;
+    min-height: 30px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .app[data-mobile-page] .pg-props > *:last-child {
+    display: none;
   }
   .app[data-mobile-page] .pg-links {
     margin-top: 24px;
@@ -2377,16 +2392,25 @@
     accent-color: var(--ds-accent);
     margin: 2px 0;
   }
+  .ios-set-stack .ds-seg {
+    width: 100%;
+    display: flex;
+  }
+  .ios-set-stack .ds-seg button {
+    flex: 1 1 0;
+    justify-content: center;
+  }
   .ios-set-select {
-    padding: 6px 10px;
+    padding: 6px 12px;
     border: 0;
     border-radius: var(--ios-sm-r);
     background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
     color: var(--ds-accent);
     font: inherit;
-    font-size: 14px;
+    font-size: 13.5px !important;
     font-weight: 500;
-    max-width: 170px;
+    max-width: 196px;
+    text-overflow: ellipsis;
   }
   .ios-set-sample {
     margin: 2px 0 0;
@@ -2847,7 +2871,7 @@
   .app[data-mobile-page] .code-wrap .hljs-deletion { color: #ffa198; }
   .app[data-mobile-page] .code-wrap .code-lang-btn,
   .app[data-mobile-page] .code-wrap .code-copy,
-  .app[data-mobile-page] .code-wrap .code-diagram {
+  .app[data-mobile-page] .code-wrap .code-diagram:not([hidden]) {
     opacity: 0.92;
     background: color-mix(in oklab, #161b22 92%, transparent);
     color: #c9d1d9;
@@ -2861,6 +2885,9 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
+  }
+  .app[data-mobile-page] .code-wrap .code-diagram[hidden] {
+    display: none !important;
   }
   .app[data-mobile-page] .code-wrap .code-lang-btn:active,
   .app[data-mobile-page] .code-wrap .code-copy:active,

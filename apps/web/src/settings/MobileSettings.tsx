@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { formatSize } from '@nevis/editor'
 import { FONTS, updateSettings, useSettings, type Settings } from '../deviceSettings'
 import { Icon, SegmentedChoice, Switch } from '../ds'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import { AccentSwatches } from './AccentSwatches'
 import { AIConnectionsSettings } from './AIConnectionsSettings'
 import { AccountEmail } from './AccountEmail'
@@ -72,10 +72,6 @@ export function MobileSettings({
 
   return (
     <div className="ios-set-screen" data-testid="settings">
-      <header className="ios-set-head">
-        <h1>{t('Settings')}</h1>
-      </header>
-
       <SettingSection title={t('Appearance')}>
         <div className="ios-set-stack" data-testid="settings-device">
           <SettingLabel icon="sun" title={t('Theme')} />
@@ -121,6 +117,7 @@ export function MobileSettings({
           <SettingLabel icon="type" title={t('Persian & Arabic font')} />
           <select
             className="ios-set-select"
+            dir="ltr"
             aria-label={t('Persian & Arabic font')}
             value={s.font}
             onChange={e => updateSettings({ font: e.target.value as Settings['font'] })}
@@ -133,6 +130,7 @@ export function MobileSettings({
           <SettingLabel icon="type" title={t('English font')} />
           <select
             className="ios-set-select"
+            dir="ltr"
             aria-label={t('English font')}
             value={s.fontEn ?? 'default'}
             onChange={e => updateSettings({ fontEn: e.target.value === 'default' ? null : e.target.value as Settings['font'] })}
@@ -143,7 +141,7 @@ export function MobileSettings({
         <div className="ios-set-divider" />
         <div className="ios-set-stack">
           <div className="ios-set-row-head">
-            <SettingLabel icon="sliders" title={t('Text size')} />
+            <SettingLabel icon="type" title={t('Text size')} />
             <span className="ios-set-pill" dir="ltr">{s.fontSize} px</span>
           </div>
           <input
@@ -157,7 +155,7 @@ export function MobileSettings({
             onChange={e => updateSettings({ fontSize: Number(e.target.value) })}
           />
           <p className="ios-set-sample" style={{ fontSize: s.fontSize }} dir="auto">
-            {t('Sample text in your chosen size')}
+            {locale() === 'fa' ? 'متن نمونه با اندازه انتخاب‌شده شما' : t('Sample text in your chosen size')}
           </p>
         </div>
         <div className="ios-set-divider" />

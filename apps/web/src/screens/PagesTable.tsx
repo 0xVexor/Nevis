@@ -123,8 +123,8 @@ export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pag
             value={q}
             dir="auto"
             enterKeyHint="search"
-            placeholder={t('Search pages')}
-            aria-label={t('Search pages')}
+            placeholder={t('Search…')}
+            aria-label={t('Search…')}
             onChange={(e) => setQ(e.target.value)}
           />
           {q && (
