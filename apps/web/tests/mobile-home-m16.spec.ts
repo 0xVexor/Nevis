@@ -74,11 +74,15 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
   const emptyBlockIcons = await page.locator('.ios-picker-scroll .ios-command-ic svg').evaluateAll(svgs => svgs.filter(s => !s.innerHTML.trim()).length)
   expect(emptyBlockIcons).toBe(0)
   await page.locator('.ios-picker-close').click()
-  // More tools opens and applies Underline cleanly without losing editor focus.
+  // More tools opens with keyboard dismissed (matching iOS), shows real icons, and applies Underline while closing sheet.
   await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
-  await expect(page.locator('.mobile-more-menu')).toBeVisible()
+  await expect(page.locator('.ios-picker[data-sheet="more"]')).toBeVisible()
+  await expect(page.locator('.ProseMirror')).not.toBeFocused()
+  await expect(page.locator('.ios-picker-close')).toHaveCSS('width', '36px')
+  await expect(page.locator('.ios-picker-close')).toHaveCSS('height', '36px')
   await page.getByRole('button', { name: 'زیرخط' }).click()
-  await page.locator('.ios-picker-close').click()
+  await expect(page.locator('.ios-picker')).toBeHidden()
+  await expect(page.locator('.ProseMirror')).toBeFocused()
   // Checklist button creates a taskItem that can be toggled in View mode without entering Edit mode.
   await page.getByRole('button', { name: 'چک‌لیست', exact: true }).click()
   await page.keyboard.insertText('check item')

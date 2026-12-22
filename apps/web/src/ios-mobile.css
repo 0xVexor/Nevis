@@ -35,9 +35,8 @@
   .ios-folder-tile-main:active {
     background: color-mix(in srgb, var(--ds-text) 5%, transparent);
   }
-  /* Touch devices have no :hover — keep Mermaid and Drawing controls accessible while editing. */
-  .app[data-mobile-page] [data-mobile-editing] .mermaid-block:not(.editing) .mermaid-bar,
-  .app[data-mobile-page] [data-mobile-editing] .drawing-block .drawing-actions {
+  /* Touch devices have no :hover — keep Drawing controls accessible while editing. */
+  .app[data-mobile-page][data-mobile-editing] .drawing-block .drawing-actions {
     opacity: 0.92;
     pointer-events: auto;
   }
@@ -1061,8 +1060,8 @@
     padding: 6px 11px;
     border-radius: var(--ios-sm-r);
   }
-  .app[data-mobile-page] [data-mobile-page]:not([data-mobile-editing]) .pg-add { display: none; }
-  .app[data-mobile-page] [data-mobile-editing] .cover-acts {
+  .app[data-mobile-page]:not([data-mobile-editing]) .pg-add { display: none; }
+  .app[data-mobile-page][data-mobile-editing] .cover-acts {
     opacity: 1;
     pointer-events: auto;
   }
@@ -2120,16 +2119,43 @@
     justify-content: space-between;
   }
   .ios-picker-title { font-size: 15px; font-weight: 700; color: var(--ds-text); }
+  /* Match iOS mobile table scroll & readable column widths (apps/ios/Engine/editor.css:71-73) */
+  .app[data-mobile-page] .tiptap .tableWrapper {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .app[data-mobile-page] .tiptap .tableWrapper > table {
+    table-layout: auto;
+    min-width: 100%;
+    width: max-content;
+  }
+  .app[data-mobile-page] .tiptap td,
+  .app[data-mobile-page] .tiptap th {
+    min-width: 96px;
+    max-width: 260px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Match DSCloseButton in apps/ios/Sources/DesignSystem.swift:25-51 */
   .ios-picker-close {
     display: inline-grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 99px;
-    background: var(--ds-sunk);
+    width: 36px;
+    height: 36px;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-raised) 92%, transparent);
     color: var(--ds-text-2);
-    border: 0;
+    border: 1px solid var(--ds-line);
     cursor: pointer;
+    transition: transform var(--ds-fast) var(--ds-ease), background var(--ds-fast);
+  }
+  .ios-picker-close:active { transform: scale(0.95); background: var(--ds-sunk); }
+  .ios-picker-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ds-text-2);
+    margin: 10px 8px 6px;
   }
   .ios-picker-tabs {
     flex: none;
@@ -3006,9 +3032,9 @@
     font-weight: 700;
   }
   .drawing-modal .drawing-bar .ds-btn {
-    min-height: 34px;
+    min-height: 36px;
     padding: 0 14px;
-    border-radius: 99px;
+    border-radius: var(--ios-sm-r);
     font-weight: 600;
   }
 
@@ -3147,7 +3173,7 @@
     font-size: 14px !important;
     min-height: 32px;
     padding: 0 10px;
-    border-radius: 99px;
+    border-radius: var(--ios-sm-r);
     background: var(--ds-sunk);
     border: 0;
   }

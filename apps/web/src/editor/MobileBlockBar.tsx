@@ -20,6 +20,13 @@ const BADGES: Record<Kind, string> = {
   Quote: '❝',
   'Code block': '</>',
 }
+const KIND_ICONS: Partial<Record<Kind, string>> = {
+  'Bulleted list': 'list',
+  'Numbered list': 'list-ordered',
+  Checklist: 'checklist',
+  Quote: 'quote',
+  'Code block': 'code-block',
+}
 const KIND_DESC: Record<Kind, string> = {
   Text: 'Plain paragraph text',
   'Heading 1': 'Large section heading',
@@ -54,6 +61,19 @@ const Svg = {
   alignCenter: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 10h10M5 14h14M8 18h8" /></svg>,
   alignRight: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M10 10h10M6 14h14M12 18h8" /></svg>,
   alignJustify: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>,
+  rowAbove: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="9" rx="2" /><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5" /></svg>,
+  rowBelow: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="9" rx="2" /><path d="M12 21v-5M9.5 18.5 12 21l2.5-2.5" /></svg>,
+  colBefore: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="11" y="3" width="9" height="18" rx="2" /><path d="M3 12h5M5.5 9.5 3 12l2.5 2.5" /></svg>,
+  colAfter: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3" width="9" height="18" rx="2" /><path d="M21 12h-5M18.5 9.5 21 12l-2.5 2.5" /></svg>,
+  headRow: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M7 7h10" /></svg>,
+  trash: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>,
+  code: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6" /></svg>,
+  underline: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4v6a6 6 0 0 0 12 0V4" /><path d="M4 20h16" /></svg>,
+  strike: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4" /><path d="M14 12a4 4 0 0 1 0 8H6" /><path d="M4 12h16" /></svg>,
+  indent: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M11 12h10M11 18h10M3 9l4 3-4 3" /></svg>,
+  outdent: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M11 12h10M11 18h10M7 9l-4 3 4 3" /></svg>,
+  layout: <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14" /></svg>,
+  tick: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>,
 }
 
 function active(editor: Editor): Kind {
@@ -143,19 +163,19 @@ const TEXT_KINDS: Kind[] = ['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Quot
 const LIST_KINDS: Kind[] = ['Bulleted list', 'Numbered list', 'Checklist']
 const BLOCK_IDS = ['toggle', 'callout', 'code', 'table', 'math', 'mathInline', 'mermaid', 'drawing', 'image', 'imageUrl', 'file', 'voice', 'pageLink'] as const
 const BLOCK_ICONS: Record<(typeof BLOCK_IDS)[number], string> = {
-  toggle: 'chevron-right',
-  callout: 'info',
-  code: 'code',
+  toggle: 'toggle',
+  callout: 'callout',
+  code: 'code-block',
   table: 'table',
   math: 'sparkles',
   mathInline: 'sparkles',
-  mermaid: 'graph',
+  mermaid: 'diagram',
   drawing: 'pencil',
   image: 'image',
   imageUrl: 'link',
   file: 'file',
   voice: 'mic',
-  pageLink: 'file-text',
+  pageLink: 'link',
 }
 
 export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
@@ -507,8 +527,8 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         <div className="ios-picker-grabber" aria-hidden="true" />
         <header className="ios-picker-head">
           <span className="ios-picker-title">{pickerTitle}</span>
-          <button type="button" className="ios-picker-close" aria-label={t('Close')} onPointerDown={e => e.preventDefault()} onClick={() => closeSheet(true)}>
-            {Svg.close}
+          <button type="button" className="ios-picker-close ios-ds-icon-btn" aria-label={t('Close')} onPointerDown={e => e.preventDefault()} onClick={() => closeSheet(true)}>
+            <Icon name="x" size={16} />
           </button>
         </header>
         {menu === 'insert' && (
@@ -531,20 +551,20 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
         <div className="ios-picker-scroll" onTouchMove={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
           {menu === 'convert' && kinds.map(item => (
             <button key={item} type="button" role="menuitemradio" aria-checked={kind === item} aria-label={t(item)} className={'ios-command-row' + (kind === item ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, false)}>
-              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
               <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
-              {kind === item && <span className="ios-command-tick"><Icon name="check" size={16} /></span>}
+              {kind === item && <span className="ios-command-tick">{Svg.tick}</span>}
             </button>
           ))}
           {menu === 'insert' && insertTab === 'text' && TEXT_KINDS.map(item => (
             <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
-              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
               <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
             </button>
           ))}
           {menu === 'insert' && insertTab === 'lists' && LIST_KINDS.map(item => (
             <button key={item} type="button" role="menuitemradio" aria-checked={false} aria-label={t(item)} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => chooseKind(item, true)}>
-              <span className="ios-command-ic" aria-hidden="true">{BADGES[item]}</span>
+              <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
               <span className="ios-command-copy"><strong>{t(item)}</strong><small>{t(KIND_DESC[item])}</small></span>
             </button>
           ))}
@@ -553,7 +573,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
             if (!item) return null
             return (
               <button key={id} type="button" role="menuitemradio" aria-checked={false} aria-label={item.title} className="ios-command-row" onPointerDown={e => e.preventDefault()} onClick={() => insertSlash(id)}>
-                <span className="ios-command-ic" aria-hidden="true"><Icon name={BLOCK_ICONS[id]} size={16} /></span>
+                <span className="ios-command-ic" aria-hidden="true"><Icon name={BLOCK_ICONS[id]} size={19} /></span>
                 <span className="ios-command-copy"><strong>{item.title}</strong><small>{item.hint}</small></span>
               </button>
             )
@@ -582,14 +602,14 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
           {menu === 'table' && (
             <>
               {[
-                { label: 'Add row above', desc: 'Insert a row above', icon: 'plus', run: () => editor.chain().focus().addRowBefore().run() },
-                { label: 'Add row below', desc: 'Insert a row below', icon: 'plus', run: () => editor.chain().focus().addRowAfter().run() },
-                { label: 'Add column before', desc: 'Insert column before', icon: 'plus', run: () => editor.chain().focus().addColumnBefore().run() },
-                { label: 'Add column after', desc: 'Insert column after', icon: 'plus', run: () => editor.chain().focus().addColumnAfter().run() },
-                { label: 'Toggle header row', desc: 'Toggle table header row', icon: 'table', run: () => editor.chain().focus().toggleHeaderRow().run() },
-                { label: 'Delete row', desc: 'Remove current row', icon: 'trash', run: () => editor.chain().focus().deleteRow().run() },
-                { label: 'Delete column', desc: 'Remove current column', icon: 'trash', run: () => editor.chain().focus().deleteColumn().run() },
-                { label: 'Delete table', desc: 'Remove entire table', icon: 'trash', danger: true, run: () => editor.chain().focus().deleteTable().run() },
+                { label: 'Add row above', desc: 'Insert a row above', svg: Svg.rowAbove, run: () => editor.chain().focus().addRowBefore().run() },
+                { label: 'Add row below', desc: 'Insert a row below', svg: Svg.rowBelow, run: () => editor.chain().focus().addRowAfter().run() },
+                { label: 'Add column before', desc: 'Insert column before', svg: Svg.colBefore, run: () => editor.chain().focus().addColumnBefore().run() },
+                { label: 'Add column after', desc: 'Insert column after', svg: Svg.colAfter, run: () => editor.chain().focus().addColumnAfter().run() },
+                { label: 'Toggle header row', desc: 'Toggle table header row', svg: Svg.headRow, run: () => editor.chain().focus().toggleHeaderRow().run() },
+                { label: 'Delete row', desc: 'Remove current row', svg: Svg.trash, run: () => editor.chain().focus().deleteRow().run() },
+                { label: 'Delete column', desc: 'Remove current column', svg: Svg.trash, run: () => editor.chain().focus().deleteColumn().run() },
+                { label: 'Delete table', desc: 'Remove entire table', svg: Svg.trash, danger: true, run: () => editor.chain().focus().deleteTable().run() },
               ].map(act => (
                 <button
                   key={act.label}
@@ -599,7 +619,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
                   onPointerDown={e => e.preventDefault()}
                   onClick={() => { act.run(); setMenu(null) }}
                 >
-                  <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={16} /></span>
+                  <span className="ios-command-ic" aria-hidden="true">{act.svg}</span>
                   <span className="ios-command-copy"><strong>{t(act.label)}</strong><small>{t(act.desc)}</small></span>
                 </button>
               ))}
@@ -619,61 +639,56 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
                     onPointerDown={e => e.preventDefault()}
                     onClick={() => { editor.chain().focus().updateAttributes('codeBlock', { language: lang.id }).run(); setMenu(null) }}
                   >
-                    <span className="ios-command-ic" aria-hidden="true"><Icon name="code" size={16} /></span>
+                    <span className="ios-command-ic" aria-hidden="true">{Svg.code}</span>
                     <span className="ios-command-copy"><strong>{lang.name}</strong><small>{lang.id || lang.alias}</small></span>
-                    {activeLang && <span className="ios-command-tick"><Icon name="check" size={16} /></span>}
+                    {activeLang && <span className="ios-command-tick">{Svg.tick}</span>}
                   </button>
                 )
               })}
             </>
           )}
           {menu === 'more' && (
-            <div className="mobile-more-menu">
-              <div className="mobile-more-section">
-                <small>{t('Text direction')}</small>
-                <div className="mobile-more-grid">
-                  <button type="button" aria-pressed={curDir === 'rtl'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('rtl', true)}>RTL</button>
-                  <button type="button" aria-pressed={curDir === 'ltr'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('ltr', true)}>LTR</button>
-                  <button type="button" aria-pressed={curDir === 'auto'} onPointerDown={e => e.preventDefault()} onClick={() => setDir('auto', true)}>{t('Auto')}</button>
-                </div>
-              </div>
+            <>
+              <h3 className="ios-picker-sub">{t('Direction')}</h3>
+              {([
+                { value: 'rtl' as const, title: t('Right-to-left (RTL)'), desc: 'Force right-to-left text direction', svg: Svg.rtl },
+                { value: 'ltr' as const, title: t('Left-to-right (LTR)'), desc: 'Force left-to-right text direction', svg: Svg.ltr },
+                { value: 'auto' as const, title: t('Auto direction'), desc: 'Detect direction from text', svg: Svg.layout },
+              ]).map(act => (
+                <button key={act.value} type="button" className={'ios-command-row' + (curDir === act.value ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => setDir(act.value, true)}>
+                  <span className="ios-command-ic" aria-hidden="true">{act.svg}</span>
+                  <span className="ios-command-copy"><strong>{act.title}</strong><small>{t(act.desc)}</small></span>
+                  {curDir === act.value && <span className="ios-command-tick">{Svg.tick}</span>}
+                </button>
+              ))}
               {!sheetOnTitle.current && (
-              <div className="mobile-more-section">
-                <small>{t('Alignment')}</small>
-                <div className="ios-align-grid">
-                  <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={editor.isActive({ textAlign: 'left' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('left').run()}>{Svg.alignLeft}</button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={editor.isActive({ textAlign: 'center' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('center').run()}>{Svg.alignCenter}</button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={editor.isActive({ textAlign: 'right' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('right').run()}>{Svg.alignRight}</button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={editor.isActive({ textAlign: 'justify' })} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().setTextAlign('justify').run()}>{Svg.alignJustify}</button>
-                </div>
-              </div>
-              )}
-              {!sheetOnTitle.current && (
-              <div className="mobile-more-section">
-                <small>{t('Text')}</small>
-                <div className="mobile-more-grid">
-                  <button type="button" aria-pressed={editor.isActive('underline')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleUnderline().run()}><Icon name="underline" size={16} /><span>{t('Underline')}</span></button>
-                  <button type="button" aria-pressed={editor.isActive('strike')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleStrike().run()}><Icon name="strikethrough" size={16} /><span>{t('Strikethrough')}</span></button>
-                  <button type="button" aria-pressed={editor.isActive('code')} onPointerDown={e => e.preventDefault()} onClick={() => editor.chain().focus().toggleCode().run()}><Icon name="code" size={16} /><span>{t('Inline code')}</span></button>
-                  <button type="button" disabled={!editor.can().sinkListItem('listItem') && !editor.can().sinkListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().sinkListItem('taskItem').run()) editor.chain().focus().sinkListItem('listItem').run() }}><Icon name="arrow-right" size={16} /><span>{t('Indent')}</span></button>
-                  <button type="button" disabled={!editor.can().liftListItem('listItem') && !editor.can().liftListItem('taskItem')} onPointerDown={e => e.preventDefault()} onClick={() => { if (!editor.chain().focus().liftListItem('taskItem').run()) editor.chain().focus().liftListItem('listItem').run() }}><Icon name="arrow-left" size={16} /><span>{t('Outdent')}</span></button>
-                </div>
-              </div>
-              )}
-              {!sheetOnTitle.current && inTable && (
-                <div className="mobile-more-section">
-                  <small>{t('Table')}</small>
-                  <div className="mobile-more-grid">
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowBefore().run(); setMenu(null) }}>{t('Row above')}</button>
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addRowAfter().run(); setMenu(null) }}>{t('Row below')}</button>
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnBefore().run(); setMenu(null) }}>{t('Column before')}</button>
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().addColumnAfter().run(); setMenu(null) }}>{t('Column after')}</button>
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteRow().run(); setMenu(null) }}>{t('Delete row')}</button>
-                    <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().deleteTable().run(); setMenu(null) }}>{t('Delete table')}</button>
+                <>
+                  <h3 className="ios-picker-sub">{t('Alignment')}</h3>
+                  <div className="ios-align-grid">
+                    <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={editor.isActive({ textAlign: 'left' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('left').run(); setMenu(null) }}>{Svg.alignLeft}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={editor.isActive({ textAlign: 'center' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('center').run(); setMenu(null) }}>{Svg.alignCenter}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={editor.isActive({ textAlign: 'right' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('right').run(); setMenu(null) }}>{Svg.alignRight}</button>
+                    <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={editor.isActive({ textAlign: 'justify' })} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('justify').run(); setMenu(null) }}>{Svg.alignJustify}</button>
                   </div>
-                </div>
+                  <h3 className="ios-picker-sub">{t('Text')}</h3>
+                  {[
+                    { title: 'Underline', desc: 'Underline selected text', svg: Svg.underline, active: editor.isActive('underline'), run: () => editor.chain().focus().toggleUnderline().run() },
+                    { title: 'Strikethrough', desc: 'Cross out selected text', svg: Svg.strike, active: editor.isActive('strike'), run: () => editor.chain().focus().toggleStrike().run() },
+                    { title: 'Inline code', desc: 'Format as inline code', svg: Svg.code, active: editor.isActive('code'), run: () => editor.chain().focus().toggleCode().run() },
+                    { title: 'Indent', desc: 'Indent list item', svg: Svg.indent, disabled: !editor.can().sinkListItem('listItem') && !editor.can().sinkListItem('taskItem'), run: () => { if (!editor.chain().focus().sinkListItem('taskItem').run()) editor.chain().focus().sinkListItem('listItem').run() } },
+                    { title: 'Outdent', desc: 'Outdent list item', svg: Svg.outdent, disabled: !editor.can().liftListItem('listItem') && !editor.can().liftListItem('taskItem'), run: () => { if (!editor.chain().focus().liftListItem('taskItem').run()) editor.chain().focus().liftListItem('listItem').run() } },
+                    { title: 'Undo', desc: 'Undo last change', svg: Svg.undo, disabled: !editor.can().undo(), run: () => editor.chain().focus().undo().run() },
+                    { title: 'Redo', desc: 'Redo last change', svg: Svg.redo, disabled: !editor.can().redo(), run: () => editor.chain().focus().redo().run() },
+                  ].map(act => (
+                    <button key={act.title} type="button" disabled={act.disabled} className={'ios-command-row' + (act.active ? ' is-active' : '')} onPointerDown={e => e.preventDefault()} onClick={() => { act.run(); setMenu(null) }}>
+                      <span className="ios-command-ic" aria-hidden="true">{act.svg}</span>
+                      <span className="ios-command-copy"><strong>{t(act.title)}</strong><small>{t(act.desc)}</small></span>
+                      {act.active && <span className="ios-command-tick">{Svg.tick}</span>}
+                    </button>
+                  ))}
+                </>
               )}
-            </div>
+            </>
           )}
         </div>
       </section>
