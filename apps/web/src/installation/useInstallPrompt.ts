@@ -8,13 +8,24 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
 }
 
-export type InstallGuideKind = 'ios-safari' | 'ios-other' | 'ios-inapp' | 'android-manual' | 'none'
+export type InstallGuideKind =
+  | 'ios-safari'
+  | 'ios-other'
+  | 'ios-inapp'
+  | 'android-chrome'
+  | 'android-firefox'
+  | 'android-samsung'
+  | 'android-inapp'
+  | 'none'
 
-const DISMISS_STORAGE_KEY = 'nevis.install.dismissedAt'
-const DEFAULT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
+export const INSTALL_DISMISS_STORAGE_KEY = 'nevis.install.dismissedAt'
+export const DEFAULT_INSTALL_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 
 let capturedPrompt: BeforeInstallPromptEvent | null = null
+let promptInFlight = false
+let promptAcceptedInSession = false
 let installedInSession = false
+let dismissedInMemoryAt: number | null = null
 let captureInitialized = false
 const subscribers = new Set<() => void>()
 
@@ -23,8 +34,8 @@ function notifySubscribers() {
 }
 
 /**
- * Must be called as early as possible during app startup (before React renders)
- * so Chromium's `beforeinstallprompt` event is never missed.
+ * Must be called at earliest startup (before React renders) so Chromium's
+ * `beforeinstallprompt` event is never missed. Safe to call multiple times (idempotent).
  */
 export function initInstallCapture(): void {
   if (captureInitialized || typeof window === 'undefined') return
@@ -34,11 +45,16 @@ export function initInstallCapture(): void {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault()
     capturedPrompt = e as BeforeInstallPromptEvent
+    // If the browser re-offers installation later (e.g. user uninstalled), allow prompting again.
+    promptAcceptedInSession = false
+    installedInSession = false
     notifySubscribers()
   })
 
   window.addEventListener('appinstalled', () => {
     capturedPrompt = null
+    promptInFlight = false
+    promptAcceptedInSession = true
     installedInSession = true
     notifySubscribers()
   })
@@ -49,61 +65,79 @@ export function resolveInstallGuideKind(platform: PlatformCapabilities): Install
   if (platform.os === 'ios') {
     if (platform.browser === 'in-app') return 'ios-inapp'
     if (platform.browser === 'safari') return 'ios-safari'
-    // iOS 16.4+ Chrome/Edge/Firefox support Share -> Add to Home Screen, though Safari is primary.
     return 'ios-other'
   }
   if (platform.os === 'android') {
-    return 'android-manual'
+    if (platform.browser === 'in-app') return 'android-inapp'
+    if (platform.browser === 'chrome' || platform.browser === 'edge') return 'android-chrome'
+    if (platform.browser === 'firefox') return 'android-firefox'
+    if (platform.browser === 'samsung') return 'android-samsung'
+    return 'none'
   }
   return 'none'
 }
 
-export function isDismissedWithinCooldown(cooldownMs = DEFAULT_COOLDOWN_MS): boolean {
+export function readDismissedAt(): number | null {
   try {
-    const raw = localStorage.getItem(DISMISS_STORAGE_KEY)
-    if (!raw) return false
-    const at = Number(raw)
-    if (!Number.isFinite(at)) return false
-    return Date.now() - at < cooldownMs
+    const raw = localStorage.getItem(INSTALL_DISMISS_STORAGE_KEY)
+    if (raw) {
+      const at = Number(raw)
+      if (Number.isFinite(at)) return at
+    }
   } catch {
-    return false
+    /* storage unavailable — fall back to in-memory dismissal */
   }
+  return dismissedInMemoryAt
+}
+
+export function isDismissedWithinCooldown(cooldownMs = DEFAULT_INSTALL_COOLDOWN_MS): boolean {
+  const at = readDismissedAt()
+  if (at === null) return false
+  return Date.now() - at < cooldownMs
 }
 
 export function persistInstallDismissal(): void {
+  const now = Date.now()
+  dismissedInMemoryAt = now
   try {
-    localStorage.setItem(DISMISS_STORAGE_KEY, String(Date.now()))
-  } catch { /* private window */ }
+    localStorage.setItem(INSTALL_DISMISS_STORAGE_KEY, String(now))
+  } catch {
+    /* private mode / disabled storage: in-memory fallback already set */
+  }
+  notifySubscribers()
 }
 
 export function clearInstallDismissal(): void {
+  dismissedInMemoryAt = null
   try {
-    localStorage.removeItem(DISMISS_STORAGE_KEY)
-  } catch { /* private window */ }
+    localStorage.removeItem(INSTALL_DISMISS_STORAGE_KEY)
+  } catch { /* ignore */ }
+  notifySubscribers()
 }
 
 export interface InstallPromptState {
-  /** Native browser prompt is ready to invoke on user tap. */
+  /** Native browser prompt is captured and ready to invoke on user tap. */
   canPromptNative: boolean
-  /** Platform-specific manual guide to show when native prompt is unavailable. */
+  /** True while the native browser prompt dialog is open/awaiting userChoice. */
+  prompting: boolean
+  /** Platform-specific manual guide when native prompt is unavailable. */
   guideKind: InstallGuideKind
-  /** True if either native prompt or a reliable manual guide is available on this browser. */
+  /** True if either native prompt or a reliable manual guide is supported in this browser. */
   canOfferInstall: boolean
   /** True if the user is on a mobile or tablet Web browser and eligible for the floating invitation. */
   shouldShowInvitation: boolean
-  /** True if `appinstalled` fired during this session. */
+  /** True only after `appinstalled` actually fired during this session. */
   installed: boolean
-  /** Whether the user dismissed the invitation within the cooldown window. */
+  /** Whether the user dismissed the invitation or native prompt within the cooldown window. */
   dismissed: boolean
-  /** Trigger the real browser install prompt (returns outcome, or 'unavailable'). */
-  promptNativeInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>
+  /** Trigger the real browser install prompt (returns outcome, 'busy', or 'unavailable'). */
+  promptNativeInstall: () => Promise<'accepted' | 'dismissed' | 'busy' | 'unavailable'>
   /** Dismiss the floating invitation and persist the cooldown. */
   dismissInvitation: () => void
 }
 
-export function useInstallPrompt(cooldownMs = DEFAULT_COOLDOWN_MS): InstallPromptState {
+export function useInstallPrompt(cooldownMs = DEFAULT_INSTALL_COOLDOWN_MS): InstallPromptState {
   const [, setTick] = useState(0)
-  const [dismissed, setDismissed] = useState(() => isDismissedWithinCooldown(cooldownMs))
 
   useEffect(() => {
     initInstallCapture()
@@ -115,7 +149,8 @@ export function useInstallPrompt(cooldownMs = DEFAULT_COOLDOWN_MS): InstallPromp
   const runtime = detectAppRuntime()
   const platform = detectPlatformCapabilities()
   const viewport = detectViewportLayout()
-  const canPromptNative = runtime === 'web' && !installedInSession && capturedPrompt !== null
+  const dismissed = isDismissedWithinCooldown(cooldownMs)
+  const canPromptNative = runtime === 'web' && !installedInSession && !promptAcceptedInSession && capturedPrompt !== null
   const guideKind: InstallGuideKind = runtime === 'web' && !installedInSession ? resolveInstallGuideKind(platform) : 'none'
   const canOfferInstall = runtime === 'web' && !installedInSession && (canPromptNative || guideKind !== 'none')
 
@@ -127,34 +162,42 @@ export function useInstallPrompt(cooldownMs = DEFAULT_COOLDOWN_MS): InstallPromp
     isMobileOrTabletBrowser &&
     canOfferInstall &&
     !dismissed &&
+    !promptAcceptedInSession &&
     !installedInSession
 
-  const promptNativeInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+  const promptNativeInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'busy' | 'unavailable'> => {
+    if (promptInFlight) return 'busy'
     const evt = capturedPrompt
     if (!evt) return 'unavailable'
-    // Clear the stored event before awaiting so it cannot be re-invoked if consumed.
+    // Consume the event immediately so it can never be reused or double-invoked.
     capturedPrompt = null
+    promptInFlight = true
     notifySubscribers()
     try {
       await evt.prompt()
       const choice = await evt.userChoice
       if (choice.outcome === 'accepted') {
-        notifySubscribers()
+        promptAcceptedInSession = true
         return 'accepted'
       }
+      // Respect user dismissal of the native browser prompt with the same cooldown.
+      persistInstallDismissal()
       return 'dismissed'
     } catch {
       return 'unavailable'
+    } finally {
+      promptInFlight = false
+      notifySubscribers()
     }
   }, [])
 
   const dismissInvitation = useCallback(() => {
     persistInstallDismissal()
-    setDismissed(true)
   }, [])
 
   return {
     canPromptNative,
+    prompting: promptInFlight,
     guideKind,
     canOfferInstall,
     shouldShowInvitation,

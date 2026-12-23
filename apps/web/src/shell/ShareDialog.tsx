@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { desktopFetch, isDesktop } from '../desktop'
 import { Button, Dialog, Icon, MobileSheet } from '../ds'
 import { t } from '../i18n'
-import { useMobileLayout } from '../useMobileLayout'
 
 interface ShareState {
   shared: boolean
@@ -25,14 +24,14 @@ async function readErrorMessage(res: Response): Promise<string> {
   return ''
 }
 
-export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose }: {
+export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose, presentation = 'dialog' }: {
   wsId: string
   pageId: string
   pageTitle: string
   onNotify: (msg: string) => void
   onClose: () => void
+  presentation?: 'dialog' | 'sheet'
 }) {
-  const mobile = useMobileLayout()
   const [state, setState] = useState<ShareState | null>(null)
   const [password, setPassword] = useState('')
   const [expiresInHours, setExpiresInHours] = useState(0)
@@ -127,7 +126,7 @@ export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose }: {
         </div>
       </div>
   )
-  if (mobile) {
+  if (presentation === 'sheet') {
     return (
       <MobileSheet open title={t('Share publicly')} subtitle={pageTitle || t('Untitled')} onClose={onClose}>
         {body}

@@ -6,7 +6,7 @@ import { projectWorkspacePages } from '../shell/adapt'
 import { GraphView } from '../shell/graph/GraphView'
 import type { Workspace } from '../workspace'
 
-export function Graph({ ws, currentId }: { ws: Workspace; currentId?: string }) {
+export function Graph({ ws, currentId, mode = 'web' }: { ws: Workspace; currentId?: string; mode?: 'web' | 'pwa' }) {
   const pages = useMemo(() => projectWorkspacePages(ws).filter(p => !p.deletedAt), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const edges = useMemo(() => ws.search.edges().map(e => [e.from, e.to] as [string, string]), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const relations = useMemo(() => {
@@ -36,7 +36,7 @@ export function Graph({ ws, currentId }: { ws: Workspace; currentId?: string }) 
   }, [ws.data])
   return (
     <div data-testid="graph" style={{ display: 'contents' }}>
-      <GraphView currentId={currentId} pages={pages} edges={edges} relationPages={[...relations.rows.values()].map(r => r.page)} relationEdges={relations.edges} onOpen={id => { const row = relations.rows.get(id); go(row ? { name: 'row', db: row.db, id } : { name: 'page', id }) }} onClose={() => go({ name: 'home' })} />
+      <GraphView mode={mode} currentId={currentId} pages={pages} edges={edges} relationPages={[...relations.rows.values()].map(r => r.page)} relationEdges={relations.edges} onOpen={id => { const row = relations.rows.get(id); go(row ? { name: 'row', db: row.db, id } : { name: 'page', id }) }} onClose={() => go({ name: 'home' })} />
     </div>
   )
 }

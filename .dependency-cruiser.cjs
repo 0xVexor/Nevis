@@ -1,8 +1,9 @@
-// The architecture rules of M8b (docs/ROADMAP.md): the app talks to the core through its API, never through the old app's storage or sync code,
-// and device settings can never reach the outbox. `pnpm check` runs this and then proves the rules are not vacuous (tools/depcheck/test.mjs).
-//
-// SCOPE: only `apps/web/src` (and the fixtures of the proof) are held to the first two rules. `packages/core/src/store.ts` is the NEW store
-// interface and is not touched by them.
+// Architecture rules (docs/ROADMAP.md & docs/pwa.md):
+// 1. The app talks to the core through @nevis/core, never old storage/sync code.
+// 2. Device settings never reach the synced outbox.
+// 3. Browser Web (web/) and Installed PWA (pwa/) presentation shells are strictly isolated from each other
+//    and cannot be imported back by shared/installation/legacy shared directories.
+// `pnpm check` runs this and proves none of the rules are vacuous (tools/depcheck/test.mjs).
 const APP = '^(apps/web/src|tools/depcheck/fixtures)/'
 module.exports = {
   forbidden: [
@@ -31,22 +32,29 @@ module.exports = {
       name: 'web-must-not-import-pwa',
       comment: 'Browser Web presentation must never depend on Installed PWA presentation components.',
       severity: 'error',
-      from: { path: '^apps/web/src/web/' },
-      to: { path: '^apps/web/src/pwa/' },
+      from: { path: APP + 'web/' },
+      to: { path: APP + 'pwa/' },
     },
     {
       name: 'pwa-must-not-import-web',
       comment: 'Installed PWA presentation must never depend on Browser Web presentation components.',
       severity: 'error',
-      from: { path: '^apps/web/src/pwa/' },
-      to: { path: '^apps/web/src/web/' },
+      from: { path: APP + 'pwa/' },
+      to: { path: APP + 'web/' },
     },
     {
       name: 'shared-must-not-import-app-shells',
-      comment: 'Shared core/hooks and installation layer must not depend on Web or PWA presentation shells.',
+      comment: 'Shared modules, installation UI, and shared UI directories must not import Web or PWA presentation shells.',
       severity: 'error',
-      from: { path: '^apps/web/src/(shared|installation)/' },
-      to: { path: '^apps/web/src/(web|pwa)/' },
+      from: { path: APP + '(shared|installation|ds|i18n|screens|views|shell|settings|editor)/' },
+      to: { path: APP + '(web|pwa)/' },
+    },
+    {
+      name: 'only-bootstrap-selects-app-shells',
+      comment: 'Only main.tsx and bootstrap/ may import AppBootstrap.',
+      severity: 'error',
+      from: { path: APP, pathNot: APP + '(main\\.tsx|bootstrap/)' },
+      to: { path: APP + 'bootstrap/AppBootstrap' },
     },
     {
       name: 'no-circular',

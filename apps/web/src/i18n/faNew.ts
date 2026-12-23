@@ -406,4 +406,10 @@ export const FA_NEW: Record<string, string> = {
   "Nevis was installed": "نِویس نصب شد",
   "Web app": "اپلیکیشن وب",
   "Installed app": "اپلیکیشن نصب‌شده",
+  "Open in Chrome to install": "برای نصب، این صفحه را در Chrome باز کنید",
+  "This in-app browser cannot install web apps directly. Open Nevis in Chrome or another supported browser to install it on your home screen.": "این مرورگر درون‌برنامه‌ای امکان نصب مستقیم اپلیکیشن وب را ندارد. نِویس را در Chrome یا مرورگر پشتیبانی‌شده باز کنید تا به صفحهٔ اصلی اضافه شود.",
+  "Open the Samsung Internet menu (☰).": "۱. منوی Samsung Internet (☰) را باز کنید.",
+  "Open the Firefox menu (⋮).": "۱. منوی Firefox (⋮) را باز کنید.",
+  "Tap “Add page to” and choose “Home screen”.": "۲. گزینهٔ Add page to و سپس Home screen را بزنید.",
+  "Tap “Install” or “Add app to Home screen”.": "۲. گزینهٔ Install یا Add app to Home screen را بزنید.",
 }

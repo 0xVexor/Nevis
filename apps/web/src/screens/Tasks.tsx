@@ -4,7 +4,6 @@ import { useContext, useMemo, useRef, useState, type CSSProperties, type ReactNo
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { Button, Checkbox, Icon, IconButton, MobileSheet, MobileSheetList, Screen, SwipeDeleteRow, contextMenuAnchor, useMenu, useUIMotion } from '../ds'
-import { useMobileLayout } from '../useMobileLayout'
 import { locale, t } from '../i18n'
 import { go } from '../router'
 import { projectWorkspacePages } from '../shell/adapt'
@@ -19,8 +18,8 @@ type Status = 'active' | 'done' | 'all'
 const ALL: Source = { kind: 'all' }
 const SETTLE_MS = 700
 
-export function Tasks({ ws }: { ws: Workspace }) {
-  const mobile = useMobileLayout()
+export function Tasks({ ws, mode = 'web' }: { ws: Workspace; mode?: 'web' | 'pwa' }) {
+  const mobile = mode === 'pwa'
   const host = useContext(PanelHost)
   const pageMenu = useContext(PageContextMenu)
   const { open: openMenu, menu } = useMenu()

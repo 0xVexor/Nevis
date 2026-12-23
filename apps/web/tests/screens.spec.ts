@@ -354,8 +354,11 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
   await page.getByTestId('title').blur()
   await page.getByTestId('nav-home').click()
   await page.setViewportSize({ width: 320, height: 700 })
-  await expect(page.locator('.mhs-card strong')).toHaveText(title)
-  expect(await page.locator('.mhs-card strong').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(3.1)
+  // Narrow browser stays Browser Web (WebHome -> .home-return-page b) and keeps long titles clamped with zero page overflow.
+  await expect(page.locator('html')).toHaveAttribute('data-app', 'web')
+  await expect(page.locator('.home-return-page b')).toHaveText(title)
+  expect(await page.locator('.home-return-page b').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(3.1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2)
 
   for (const lang of ['fa', 'en']) {
     await page.setViewportSize({ width: 1100, height: 760 })

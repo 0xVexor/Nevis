@@ -8,7 +8,6 @@ import { deckTagIds, deckTree, flatRows, reviewQueue, type DeckInput, type DeckS
 import { commandHint, commandMatches } from '../shortcutCommands'
 import { locale, t } from '../i18n'
 import { go } from '../router'
-import { useMobileLayout } from '../useMobileLayout'
 import type { Workspace } from '../workspace'
 
 const GRADES: { grade: Grade; name: string; tone: string }[] = [
@@ -25,8 +24,8 @@ const localizedInterval = (rec: Rec | undefined, grade: Grade, now: number) => {
   return new Intl.NumberFormat(locale(), { style: 'unit', unit: units[match[2] as keyof typeof units], unitDisplay: 'short' }).format(Number(match[1]))
 }
 
-export function Flashcards({ ws }: { ws: Workspace }) {
-  const mobile = useMobileLayout()
+export function Flashcards({ ws, mode = 'web' }: { ws: Workspace; mode?: 'web' | 'pwa' }) {
+  const mobile = mode === 'pwa'
   const [data, setData] = useState<{ recs: Map<string, Rec>; times: number[] } | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [deck, setDeck] = useState<string | null>(null)

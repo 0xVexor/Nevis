@@ -1,7 +1,6 @@
 import { commandMatches } from '../../shortcutCommands'
 import { PageIcon } from '../PageIcon'
 import { dirOf, Button, ChipButton, Icon, IconButton, SearchField, Stats, Tag, useMenu } from '../../ds'
-import { useMobileLayout } from '../../useMobileLayout'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { Page } from '../model'
 import { layoutAsync } from './graphLayout'
@@ -30,8 +29,8 @@ const NO_SET = new Set<number>()
  * Drawn on one canvas: panning, zooming and hovering repaint the picture without going through React, so the map
  * stays smooth with thousands of pages. The layout is computed in a worker.
  */
-export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPages, relationEdges }: { currentId?: string; onOpen: (id: string) => void; onClose: () => void; pages: Page[]; edges: [string, string][]; relationPages: Page[]; relationEdges: [string, string][] }) {
-  const mobile = useMobileLayout()
+export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPages, relationEdges, mode = 'web' }: { currentId?: string; onOpen: (id: string) => void; onClose: () => void; pages: Page[]; edges: [string, string][]; relationPages: Page[]; relationEdges: [string, string][]; mode?: 'web' | 'pwa' }) {
+  const mobile = mode === 'pwa'
   const { open: openMenu, menu } = useMenu()
   const [showRelations, setShowRelations] = useState(false)
   const allPages = useMemo(() => showRelations ? [...pages, ...relationPages] : pages, [pages, relationPages, showRelations])

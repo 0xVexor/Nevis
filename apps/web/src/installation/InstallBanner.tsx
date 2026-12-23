@@ -7,32 +7,36 @@ import { useInstall } from './InstallProvider'
 
 function isEditableElement(el: Element | null): boolean {
   if (!(el instanceof HTMLElement)) return false
-  // Do not treat the passive Home scratchpad auto-focus as active typing;
-  // hide during real input/textarea/select focus or document editor typing.
   if (el.closest('.home-note-editor')) return false
   return Boolean(el.closest('input, textarea, select, [contenteditable="true"], .ProseMirror'))
 }
 
 function hasBlockingOverlay(): boolean {
-  return Boolean(document.querySelector('[role="dialog"][aria-modal="true"], .ds-modal-backdrop, .ios-sheet-backdrop, .lightbox, .drawing-modal'))
+  return Boolean(
+    document.querySelector(
+      '[role="dialog"][aria-modal="true"]:not([data-testid="install-sheet"]), .ds-modal-backdrop, .ios-sheet-backdrop, .lightbox, .drawing-modal, .palette-overlay',
+    ),
+  )
 }
 
 /**
- * Non-blocking installation invitation for mobile and tablet Web browsers.
- * Never mounts inside installed PWA, Tauri, or native iOS.
- * Auto-hides during typing, authentication, public shares, and modal dialogs.
+ * Single root-level, non-blocking installation invitation for mobile and tablet Web browsers.
+ * Mounted once at the Web root so it is available before login, on workspace selection,
+ * and inside the authenticated Web app, while auto-hiding during sensitive auth flows,
+ * public share links, typing, and modal overlays.
+ * Never mounts inside installed PWA or Tauri.
  */
 export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) {
   const runtime = useAppRuntime()
   const platform = usePlatformCapabilities()
-  const { shouldShowInvitation, sheetOpen, triggerInstall, dismissInvitation } = useInstall()
+  const { shouldShowInvitation, prompting, sheetOpen, triggerInstall, dismissInvitation } = useInstall()
   const [settled, setSettled] = useState(false)
   const [typing, setTyping] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
 
   useEffect(() => {
     if (runtime !== 'web') return
-    const timer = window.setTimeout(() => setSettled(true), 1200)
+    const timer = window.setTimeout(() => setSettled(true), 900)
     return () => window.clearTimeout(timer)
   }, [runtime])
 
@@ -40,18 +44,25 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
     if (runtime !== 'web') return
     const syncFocus = () => setTyping(isEditableElement(document.activeElement))
     const syncModal = () => setModalOpen(hasBlockingOverlay())
-    syncFocus()
-    syncModal()
-    document.addEventListener('focusin', syncFocus, true)
-    document.addEventListener('focusout', syncFocus, true)
-    const obs = new MutationObserver(syncModal)
+    const syncAll = () => { syncFocus(); syncModal() }
+    syncAll()
+    document.addEventListener('focusin', syncAll, true)
+    document.addEventListener('focusout', syncAll, true)
+    document.addEventListener('pointerup', syncAll, true)
+    window.addEventListener('keydown', syncAll, true)
+    window.addEventListener('hashchange', syncAll)
+    // Observe direct portal additions/removals on document.body (lightweight: subtree = false).
+    const obs = new MutationObserver(syncAll)
     obs.observe(document.body, { childList: true, subtree: false })
     return () => {
-      document.removeEventListener('focusin', syncFocus, true)
-      document.removeEventListener('focusout', syncFocus, true)
+      document.removeEventListener('focusin', syncAll, true)
+      document.removeEventListener('focusout', syncAll, true)
+      document.removeEventListener('pointerup', syncAll, true)
+      window.removeEventListener('keydown', syncAll, true)
+      window.removeEventListener('hashchange', syncAll)
       obs.disconnect()
     }
-  }, [runtime])
+  }, [runtime, suppressed])
 
   if (runtime !== 'web' || !shouldShowInvitation || !settled || suppressed || sheetOpen || typing || modalOpen) {
     return null
@@ -81,6 +92,7 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
           type="button"
           className="nevis-install-primary"
           data-testid="install-banner-cta"
+          disabled={prompting}
           onClick={() => void triggerInstall()}
         >
           <Icon name="download" size={16} />

@@ -16,6 +16,7 @@ import { PageStatusChip } from '../../shell/PageStatusChip'
 import { Backlinks } from '../../views/Backlinks'
 import type { Workspace } from '../../workspace'
 import { PwaBottomSheet } from '../design-system'
+import { usePwaViewportHandle } from '../platform/PwaViewportProvider'
 
 /**
  * Independent Installed PWA Editor presentation (iOS-parity).
@@ -24,6 +25,7 @@ import { PwaBottomSheet } from '../design-system'
  */
 export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title: string }) {
   const doc = useWorkspaceDocument(ws, id, title)
+  const viewportHandle = usePwaViewportHandle()
   const { save } = useContext(PageChrome)
   const [editing, setEditing] = useState(false)
   useEffect(() => { setEditing(false) }, [id])
@@ -315,13 +317,8 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
                   doc.editor.setEditable(true)
                   setEditing(true)
                   requestAnimationFrame(() => {
-                    window.scrollTo(0, 0)
                     if (scroller) scroller.scrollTop = savedScroll
                   })
-                  window.setTimeout(() => {
-                    window.scrollTo(0, 0)
-                    if (scroller && !doc.editor?.isFocused) scroller.scrollTop = savedScroll
-                  }, 320)
                 }
               }}
             >
@@ -439,10 +436,10 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
             </div>
           )}
           <div className="ec editor" data-testid="editor" ref={doc.hostRef} onClick={handleReadClick} onDoubleClick={handleReadDoubleClick} />
-          {doc.editor && !doc.diverged && <ImageBubble editor={doc.editor} />}
+          {doc.editor && !doc.diverged && <ImageBubble editor={doc.editor} presentation="pwa" />}
           <Backlinks ws={ws} id={id} />
         </div>
-        {editing && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} />}
+        {editing && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} viewport={viewportHandle} />}
       </div>
     </>
   )

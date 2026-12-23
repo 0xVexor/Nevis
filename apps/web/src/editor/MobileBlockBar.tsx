@@ -8,10 +8,10 @@ import type { TitleDirectionTarget } from '../shell/Toolbar'
 import { MobileEditorDock } from './mobile/MobileEditorDock'
 import { MobilePickerSheet } from './mobile/MobilePickerSheet'
 import { activeDir, activeKind, applyKind, LIST_KINDS, type InsertTab, type Kind, type MenuKind } from './mobile/types'
-import { useMobileCaretReveal } from './mobile/useMobileCaretReveal'
+import { useMobileCaretReveal, type CaretViewportSource } from './mobile/useMobileCaretReveal'
 import { useTableActionPill } from './mobile/useTableActionPill'
 
-export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleTarget?: TitleDirectionTarget }) {
+export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Editor; titleTarget?: TitleDirectionTarget; viewport?: CaretViewportSource | null }) {
   const [menu, setMenu] = useState<MenuKind | null>(null)
   const menuRef = useRef(menu)
   menuRef.current = menu
@@ -51,7 +51,7 @@ export function MobileBlockBar({ editor, titleTarget }: { editor: Editor; titleT
     return () => { editor.off('selectionUpdate', update); editor.off('transaction', update) }
   }, [editor])
 
-  useMobileCaretReveal(editor, bar, menuRef, onTitleRef)
+  useMobileCaretReveal(editor, bar, menuRef, onTitleRef, viewport)
   const { tablePillPos, setTablePillPos } = useTableActionPill(editor, menu, menuRef, selection, setMenu)
 
   useEffect(() => {

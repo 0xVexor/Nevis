@@ -7,7 +7,6 @@ import { pageExcerpt } from '../shell/docNode'
 import { iconNode } from '../ds/iconSet'
 import { Button, ChipButton, Dropdown, Icon, Screen, SearchField, SwipeDeleteRow, Tag, contextMenuAnchor, useMenu, type MenuItem } from '../ds'
 import { go } from '../router'
-import { useMobileLayout } from '../useMobileLayout'
 import { PageContextMenu } from '../shell/pageContextMenu'
 import { PageStatusChip } from '../shell/PageStatusChip'
 import { PageIcon } from '../shell/PageIcon'
@@ -19,7 +18,7 @@ type StatusFilter = '' | PageStatus | 'none'
 const ORDER: Record<string, number> = { todo: 1, doing: 2, done: 3 }
 
 /** Every page as a table: filter by text, tag and status; sort by any column; change the status in place. */
-export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pages: Page[]; onOpen: (id: string) => void; onStatus: (id: string, s: PageStatus | undefined) => void; onClose: () => void; onDelete?: (id: string) => void }) {
+export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete, mode = 'web' }: { pages: Page[]; onOpen: (id: string) => void; onStatus: (id: string, s: PageStatus | undefined) => void; onClose: () => void; onDelete?: (id: string) => void; mode?: 'web' | 'pwa' }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!e.defaultPrevented && e.key === 'Escape' && !document.querySelector('[role="dialog"], .ds-pop, .ds-menu')) onClose()
@@ -27,7 +26,7 @@ export function PagesTable({ pages, onOpen, onStatus, onClose, onDelete }: { pag
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [onClose])
-  const mobile = useMobileLayout()
+  const mobile = mode === 'pwa'
   const pageMenu = useContext(PageContextMenu)
   const [q, setQ] = useState('')
   const [tags, setTags] = useState<string[]>([])

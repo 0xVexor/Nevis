@@ -3,17 +3,17 @@ import { useViewportLayout } from '../bootstrap/detectRuntime'
 import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
-import { HomeRoute } from '../screens/HomeRoute'
 import { PagesTable } from '../screens/PagesTable'
 import { Tasks } from '../screens/Tasks'
-import { Trash } from '../screens/Trash'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
 import { projectWorkspacePages } from '../shell/adapt'
-import { Files } from '../views/Files'
 import type { Workspace } from '../workspace'
 import { PwaConfirmSheet } from './design-system'
 import { PwaEditor } from './editor/PwaEditor'
 import { PwaViewportProvider } from './platform/PwaViewportProvider'
+import { PwaFiles } from './screens/PwaFiles'
+import { PwaHome } from './screens/PwaHome'
+import { PwaTrash } from './screens/PwaTrash'
 import { PwaShell } from './shell/PwaShell'
 import './styles/pwa.css'
 
@@ -21,7 +21,7 @@ const DatabaseView = lazy(() => import('../DatabaseView').then(m => ({ default: 
 const DatabaseRowPeek = lazy(() => import('../DatabaseRowPeek').then(m => ({ default: m.DatabaseRowPeek })))
 const Flashcards = lazy(() => import('../screens/Flashcards').then(m => ({ default: m.Flashcards })))
 const History = lazy(() => import('../screens/History').then(m => ({ default: m.History })))
-const Settings = lazy(() => import('../views/Settings').then(m => ({ default: m.Settings })))
+const PwaSettings = lazy(() => import('./screens/PwaSettings').then(m => ({ default: m.PwaSettings })))
 const Graph = lazy(() => import('../views/Graph').then(m => ({ default: m.Graph })))
 const Templates = lazy(() => import('../views/Templates').then(m => ({ default: m.Templates })))
 const RowPage = lazy(() => import('../RowPage').then(m => ({ default: m.RowPage })))
@@ -39,13 +39,13 @@ export interface PwaAppProps {
 
 /**
  * Independent Installed PWA application root.
- * Wrapped in PwaViewportProvider; never mounts browser Web navigation chrome
- * or PWA installation invitations.
+ * Wrapped in PwaViewportProvider; owns PwaShell, PwaEditor, and all PWA screen compositions.
+ * Never mounts browser Web chrome or PWA installation invitations.
  */
 export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: PwaAppProps) {
   const viewport = useViewportLayout()
   const ctrl = useWorkspaceController(ws, onWorkspaceDeleted)
-  const { route, selected, page, status, lastPageId, palette, setPalette, history, setHistory, peek, setPeek, toast, setToast, select, createPage, createDatabase, createFromTemplate } = ctrl
+  const { route, selected, page, status, lastPageId, palette, setPalette, history, setHistory, peek, setPeek, toast, setToast, select, createPage, createDatabase } = ctrl
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
   const allowLargeScreenDb = viewport === 'expanded'
   const onPage = route.name === 'page' && !!page && !ws.isFolder(page.id)
@@ -64,7 +64,7 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         if (!trashed && (!status || (status.online && !status.lastSyncAt))) return routeLoading
         return <p className="small screen">{trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
       }
-      if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
+      if (ws.isFolder(page.id)) return <PwaFiles ws={ws} initialFolder={page.id} />
       return (
         <Suspense fallback={routeLoading}>
           {ws.isBoard(page.id)
@@ -81,6 +81,7 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       return (
         <div data-testid="all-pages">
           <PagesTable
+            mode="pwa"
             pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)}
             onOpen={select}
             onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })}
@@ -90,8 +91,8 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         </div>
       )
     }
-    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates ws={ws} /></Suspense>
-    if (route.name === 'settings') return <Suspense fallback={routeLoading}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
+    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates mode="pwa" ws={ws} /></Suspense>
+    if (route.name === 'settings') return <Suspense fallback={routeLoading}><PwaSettings ws={ws} onWorkspaces={onWorkspaces} /></Suspense>
     if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
     if (route.name === 'databases') {
       return allowLargeScreenDb
@@ -99,14 +100,14 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         : <p className="small screen">{t('Databases are available on desktop and web.')}</p>
     }
     if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
-    if (route.name === 'files') return <Files ws={ws} />
-    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph ws={ws} currentId={lastPageId} /></Suspense>
-    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards ws={ws} /></Suspense>
-    if (route.name === 'tasks') return <Tasks ws={ws} />
+    if (route.name === 'files') return <PwaFiles ws={ws} />
+    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph mode="pwa" ws={ws} currentId={lastPageId} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards mode="pwa" ws={ws} /></Suspense>
+    if (route.name === 'tasks') return <Tasks mode="pwa" ws={ws} />
     if (route.name === 'trash') {
       return (
         <div data-testid="trash">
-          <Trash
+          <PwaTrash
             items={projectWorkspacePages(ws).filter(p => p.deletedAt)}
             onRestore={id => void ws.restore(id)}
             onPurge={item => {
@@ -122,13 +123,12 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       )
     }
     return (
-      <HomeRoute
+      <PwaHome
         ws={ws}
         workspaceName={workspaceName}
         online={status?.online ?? navigator.onLine}
         onOpen={select}
         onNewPage={() => void createPage('')}
-        onTemplate={createFromTemplate}
         onWorkspaces={onWorkspaces}
       />
     )
@@ -172,9 +172,10 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         )}
         {history && page && (
           <Suspense fallback={null}>
-            <History ws={ws} id={page.id} title={page.title} onClose={() => setHistory(false)} />
+            <History ws={ws} id={page.id} title={page.title} presentation="sheet" onClose={() => setHistory(false)} />
           </Suspense>
         )}
+        {ws.notice && <Toast msg={ws.notice} onClose={() => ws.notify('')} />}
         {toast && (
           <Toast
             key={toast.msg}

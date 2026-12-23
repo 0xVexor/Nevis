@@ -59,7 +59,6 @@ export function useWorkspaceController(
         import('../../DatabaseRowPeek').catch(() => undefined),
         import('../../screens/Flashcards').catch(() => undefined),
         import('../../screens/History').catch(() => undefined),
-        import('../../views/Settings').catch(() => undefined),
         import('../../views/Graph').catch(() => undefined),
         import('../../views/Templates').catch(() => undefined),
         import('../../RowPage').catch(() => undefined),

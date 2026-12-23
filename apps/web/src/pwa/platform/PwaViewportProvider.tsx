@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePlatformCapabilities, useViewportLayout, type PlatformCapabilities, type ViewportLayout } from '../../bootstrap/detectRuntime'
 
 export interface PwaViewportState {
@@ -13,6 +13,16 @@ export interface PwaViewportState {
   orientation: 'portrait' | 'landscape'
   viewport: ViewportLayout
   platform: PlatformCapabilities
+}
+
+/**
+ * Imperative subscription handle so high-frequency geometry consumers (e.g., caret reveal)
+ * receive authoritative visualViewport measurements on the exact animation frame
+ * without triggering React tree rerenders.
+ */
+export interface PwaViewportHandle {
+  getSnapshot: () => PwaViewportState
+  subscribe: (listener: (state: PwaViewportState) => void) => () => void
 }
 
 const initialState = (viewport: ViewportLayout, platform: PlatformCapabilities): PwaViewportState => {
@@ -37,22 +47,35 @@ const initialState = (viewport: ViewportLayout, platform: PlatformCapabilities):
 }
 
 const PwaViewportContext = createContext<PwaViewportState | null>(null)
+const PwaViewportHandleContext = createContext<PwaViewportHandle | null>(null)
 
 /**
  * Single authoritative viewport & keyboard manager for the installed PWA.
- * Consolidates visualViewport tracking, keyboard detection, offsetTop pinning,
- * and window scroll stabilization so individual screens never attach conflicting listeners.
+ * Owns ALL `window.visualViewport` subscriptions, keyboard detection, `offsetTop` pinning,
+ * application-level CSS geometry variables (`--mobile-visible-height`, `--mobile-visible-top`),
+ * and window scroll stabilization.
  */
 export function PwaViewportProvider({ children, onPage = false }: { children: ReactNode; onPage?: boolean }) {
   const viewport = useViewportLayout()
   const platform = usePlatformCapabilities()
   const [state, setState] = useState<PwaViewportState>(() => initialState(viewport, platform))
+  const snapshotRef = useRef<PwaViewportState>(state)
+  const listenersRef = useRef(new Set<(s: PwaViewportState) => void>())
   const fullRef = useRef({
     width: typeof window !== 'undefined' ? window.innerWidth : 390,
     height: typeof window !== 'undefined' ? Math.max(window.visualViewport?.height ?? window.innerHeight, window.innerHeight) : 844,
   })
 
+  const handle = useMemo<PwaViewportHandle>(() => ({
+    getSnapshot: () => snapshotRef.current,
+    subscribe: listener => {
+      listenersRef.current.add(listener)
+      return () => { listenersRef.current.delete(listener) }
+    },
+  }), [])
+
   useEffect(() => {
+    snapshotRef.current = { ...snapshotRef.current, viewport }
     setState(prev => (prev.viewport === viewport ? prev : { ...prev, viewport }))
   }, [viewport])
 
@@ -79,8 +102,8 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       const keyboardOpen = scale === 1 && (fullRef.current.height - vh > 100 || lh - vh > 40)
       const keyboardHeight = keyboardOpen ? Math.max(0, Math.round(rawDrop)) : 0
 
-      // Keep page shell pinned to the visual viewport so opening the keyboard on iOS standalone
-      // never shifts the page or header off screen.
+      // Keep the PWA page shell pinned to the visual viewport so opening the iOS keyboard
+      // never pushes the editor header or viewport off-screen.
       const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
       if (pageRoot) {
         pageRoot.toggleAttribute('data-keyboard', keyboardOpen)
@@ -97,42 +120,55 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       }
 
       const orientation: 'portrait' | 'landscape' = lw > lh ? 'landscape' : 'portrait'
-      setState(prev => {
-        if (
-          prev.layoutWidth === lw &&
-          prev.layoutHeight === lh &&
-          Math.abs(prev.visibleHeight - vh) < 1 &&
-          Math.abs(prev.visibleWidth - vw) < 1 &&
-          prev.offsetTop === offsetTop &&
-          prev.scale === scale &&
-          prev.keyboardOpen === keyboardOpen &&
-          prev.keyboardHeight === keyboardHeight &&
-          prev.orientation === orientation
-        ) {
-          return prev
-        }
-        return {
-          layoutWidth: lw,
-          layoutHeight: lh,
-          visibleWidth: vw,
-          visibleHeight: vh,
-          offsetTop,
-          scale,
-          keyboardOpen,
-          keyboardHeight,
-          orientation,
-          viewport,
-          platform,
-        }
-      })
+      const prev = snapshotRef.current
+      const changed =
+        prev.layoutWidth !== lw ||
+        prev.layoutHeight !== lh ||
+        Math.abs(prev.visibleHeight - vh) >= 1 ||
+        Math.abs(prev.visibleWidth - vw) >= 1 ||
+        prev.offsetTop !== offsetTop ||
+        prev.scale !== scale ||
+        prev.keyboardOpen !== keyboardOpen ||
+        prev.keyboardHeight !== keyboardHeight ||
+        prev.orientation !== orientation
+
+      if (!changed) return
+
+      const next: PwaViewportState = {
+        layoutWidth: lw,
+        layoutHeight: lh,
+        visibleWidth: vw,
+        visibleHeight: vh,
+        offsetTop,
+        scale,
+        keyboardOpen,
+        keyboardHeight,
+        orientation,
+        viewport,
+        platform,
+      }
+      snapshotRef.current = next
+
+      // Notify imperative geometry listeners immediately (zero React rerender overhead).
+      for (const listener of listenersRef.current) listener(next)
+
+      // Update React context only on discrete structural changes (avoid frame-by-frame tree rerenders).
+      const discreteChange =
+        prev.keyboardOpen !== keyboardOpen ||
+        prev.orientation !== orientation ||
+        prev.viewport !== viewport ||
+        Math.abs(prev.keyboardHeight - keyboardHeight) >= 12 ||
+        prev.layoutWidth !== lw
+      if (discreteChange) setState(next)
     }
 
     const schedule = () => {
       sync()
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(sync)
+      // Single cancellable iOS WebKit spring-keyboard settle check (~320ms).
       window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(sync, 350)
+      settleTimer = window.setTimeout(sync, 320)
     }
 
     vv?.addEventListener('resize', schedule)
@@ -163,7 +199,11 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
     }
   }, [onPage, viewport, platform])
 
-  return <PwaViewportContext.Provider value={state}>{children}</PwaViewportContext.Provider>
+  return (
+    <PwaViewportHandleContext.Provider value={handle}>
+      <PwaViewportContext.Provider value={state}>{children}</PwaViewportContext.Provider>
+    </PwaViewportHandleContext.Provider>
+  )
 }
 
 export function usePwaViewport(): PwaViewportState {
@@ -171,6 +211,10 @@ export function usePwaViewport(): PwaViewportState {
   const viewport = useViewportLayout()
   const platform = usePlatformCapabilities()
   return ctx ?? initialState(viewport, platform)
+}
+
+export function usePwaViewportHandle(): PwaViewportHandle | null {
+  return useContext(PwaViewportHandleContext)
 }
 
 export function useKeyboard(): { open: boolean; height: number } {

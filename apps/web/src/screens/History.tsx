@@ -8,7 +8,6 @@ import { writeBody, type PMJson } from '@nevis/schema'
 import { Button, Dialog, MobileSheet } from '../ds'
 import { t } from '../i18n'
 import { ago } from '../shell/ago'
-import { useMobileLayout } from '../useMobileLayout'
 import type { Workspace } from '../workspace'
 
 const words = (json: string): number => {
@@ -16,8 +15,7 @@ const words = (json: string): number => {
   try { const s = text(JSON.parse(json)).trim(); return s ? s.split(/\s+/).length : 0 } catch { return 0 }
 }
 
-export function History({ ws, id, title, onClose }: { ws: Workspace; id: string; title: string; onClose: () => void }) {
-  const mobile = useMobileLayout()
+export function History({ ws, id, title, onClose, presentation = 'dialog' }: { ws: Workspace; id: string; title: string; onClose: () => void; presentation?: 'dialog' | 'sheet' }) {
   const [versions, setVersions] = useState<Version[] | null>(null)
   const [sel, setSel] = useState(0)
   const preview = useRef<HTMLDivElement>(null)
@@ -54,7 +52,7 @@ export function History({ ws, id, title, onClose }: { ws: Workspace; id: string;
       </div>
     </div>
   </>
-  if (mobile) {
+  if (presentation === 'sheet') {
     return (
       <MobileSheet open title={t('Version history')} subtitle={title || t('Untitled')} onClose={onClose}>
         {content}

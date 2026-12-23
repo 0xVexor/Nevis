@@ -230,7 +230,7 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           </div>
         )}
         <div className="ec editor" data-testid="editor" ref={doc.hostRef} />
-        {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><ImageBubble editor={doc.editor} /></>}
+        {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><ImageBubble editor={doc.editor} presentation="web" /></>}
         <Backlinks ws={ws} id={id} />
       </div>
     </div>

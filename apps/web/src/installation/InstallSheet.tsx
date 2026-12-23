@@ -24,7 +24,7 @@ export function InstallSheet() {
     return () => window.removeEventListener('keydown', onKey)
   }, [sheetOpen, closeGuide])
 
-  if (runtime !== 'web' || !sheetOpen) return null
+  if (runtime !== 'web' || !sheetOpen || guideKind === 'none') return null
 
   return createPortal(
     <div className="nevis-install-backdrop" role="presentation" onClick={closeGuide}>
@@ -47,7 +47,7 @@ export function InstallSheet() {
           {guideKind === 'ios-safari' || guideKind === 'ios-other' || guideKind === 'ios-inapp' ? (
             <IOSInstallGuide kind={guideKind} onDone={closeGuide} />
           ) : (
-            <AndroidInstallGuide onDone={closeGuide} />
+            <AndroidInstallGuide kind={guideKind} onDone={closeGuide} />
           )}
         </div>
       </div>

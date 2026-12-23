@@ -5,7 +5,6 @@ import { dailyNoteTemplate } from '@nevis/editor'
 import { formatDateFa } from '@nevis/core'
 import { motion } from 'motion/react'
 import { Button, Icon, MobileSheet, Screen, useMenu, useUIMotion } from '../ds'
-import { useMobileLayout } from '../useMobileLayout'
 import { iconNode } from '../ds/iconSet'
 import { go } from '../router'
 import { t } from '../i18n'
@@ -115,8 +114,8 @@ function PaperBlock({ block: b }: { block: Block }) {
   }
 }
 
-export function Templates({ ws }: { ws: Workspace }) {
-  const mobile = useMobileLayout()
+export function Templates({ ws, mode = 'web' }: { ws: Workspace; mode?: 'web' | 'pwa' }) {
+  const mobile = mode === 'pwa'
   const [sheetOpen, setSheetOpen] = useState(false)
   const motionOf = useUIMotion()
   const { open: openMenu, menu } = useMenu()

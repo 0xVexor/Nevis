@@ -5,6 +5,7 @@ import './install.css'
 
 export interface InstallContextValue {
   canPromptNative: boolean
+  prompting: boolean
   guideKind: InstallGuideKind
   canOfferInstall: boolean
   shouldShowInvitation: boolean
@@ -18,6 +19,7 @@ export interface InstallContextValue {
 
 const NOOP_CONTEXT: InstallContextValue = {
   canPromptNative: false,
+  prompting: false,
   guideKind: 'none',
   canOfferInstall: false,
   shouldShowInvitation: false,
@@ -46,10 +48,10 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const triggerInstall = useCallback(async () => {
-    if (runtime !== 'web') return
+    if (runtime !== 'web' || state.prompting) return
     if (state.canPromptNative) {
       const outcome = await state.promptNativeInstall()
-      if (outcome === 'accepted') {
+      if (outcome === 'accepted' || outcome === 'dismissed' || outcome === 'busy') {
         setSheetOpen(false)
         return
       }
@@ -67,6 +69,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     ? NOOP_CONTEXT
     : {
         canPromptNative: state.canPromptNative,
+        prompting: state.prompting,
         guideKind: state.guideKind,
         canOfferInstall: state.canOfferInstall,
         shouldShowInvitation: state.shouldShowInvitation,

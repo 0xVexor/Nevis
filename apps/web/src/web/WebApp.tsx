@@ -1,18 +1,16 @@
 import { lazy, Suspense } from 'react'
 import { Toast } from '../ds'
 import { t } from '../i18n'
-import { InstallBanner } from '../installation/InstallBanner'
-import { InstallSheet } from '../installation/InstallSheet'
 import { go } from '../router'
-import { HomeRoute } from '../screens/HomeRoute'
 import { PagesTable } from '../screens/PagesTable'
 import { Tasks } from '../screens/Tasks'
-import { Trash } from '../screens/Trash'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
 import { projectWorkspacePages } from '../shell/adapt'
-import { Files } from '../views/Files'
 import type { Workspace } from '../workspace'
 import { WebEditor } from './editor/WebEditor'
+import { WebFiles } from './screens/WebFiles'
+import { WebHome } from './screens/WebHome'
+import { WebTrash } from './screens/WebTrash'
 import { WebShell } from './shell/WebShell'
 import './styles/web-responsive.css'
 
@@ -20,7 +18,7 @@ const DatabaseView = lazy(() => import('../DatabaseView').then(m => ({ default: 
 const DatabaseRowPeek = lazy(() => import('../DatabaseRowPeek').then(m => ({ default: m.DatabaseRowPeek })))
 const Flashcards = lazy(() => import('../screens/Flashcards').then(m => ({ default: m.Flashcards })))
 const History = lazy(() => import('../screens/History').then(m => ({ default: m.History })))
-const Settings = lazy(() => import('../views/Settings').then(m => ({ default: m.Settings })))
+const WebSettings = lazy(() => import('./screens/WebSettings').then(m => ({ default: m.WebSettings })))
 const Graph = lazy(() => import('../views/Graph').then(m => ({ default: m.Graph })))
 const Templates = lazy(() => import('../views/Templates').then(m => ({ default: m.Templates })))
 const RowPage = lazy(() => import('../RowPage').then(m => ({ default: m.RowPage })))
@@ -38,8 +36,8 @@ export interface WorkspaceAppProps {
 
 /**
  * Independent Browser Web & Tauri Desktop application root.
- * Renders the full responsive Web interface and (in mobile/tablet browsers)
- * offers the non-blocking PWA installation invitation.
+ * Owns WebShell, WebEditor, and all Web-specific screen compositions.
+ * Root installation UI is coordinated at the Web root in main.tsx.
  */
 export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: WorkspaceAppProps) {
   const ctrl = useWorkspaceController(ws, onWorkspaceDeleted)
@@ -58,7 +56,7 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         if (!trashed && (!status || (status.online && !status.lastSyncAt))) return routeLoading
         return <p className="small screen">{trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
       }
-      if (ws.isFolder(page.id)) return <Files ws={ws} initialFolder={page.id} />
+      if (ws.isFolder(page.id)) return <WebFiles ws={ws} initialFolder={page.id} />
       return (
         <Suspense fallback={routeLoading}>
           {ws.isBoard(page.id)
@@ -73,6 +71,7 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       return (
         <div data-testid="all-pages">
           <PagesTable
+            mode="web"
             pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)}
             onOpen={select}
             onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })}
@@ -82,19 +81,19 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         </div>
       )
     }
-    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates ws={ws} /></Suspense>
-    if (route.name === 'settings') return <Suspense fallback={routeLoading}><Settings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
+    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates mode="web" ws={ws} /></Suspense>
+    if (route.name === 'settings') return <Suspense fallback={routeLoading}><WebSettings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
     if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
     if (route.name === 'databases') return <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDatabase} /></Suspense>
     if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
-    if (route.name === 'files') return <Files ws={ws} />
-    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph ws={ws} currentId={lastPageId} /></Suspense>
-    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards ws={ws} /></Suspense>
-    if (route.name === 'tasks') return <Tasks ws={ws} />
+    if (route.name === 'files') return <WebFiles ws={ws} />
+    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph mode="web" ws={ws} currentId={lastPageId} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards mode="web" ws={ws} /></Suspense>
+    if (route.name === 'tasks') return <Tasks mode="web" ws={ws} />
     if (route.name === 'trash') {
       return (
         <div data-testid="trash">
-          <Trash
+          <WebTrash
             items={projectWorkspacePages(ws).filter(p => p.deletedAt)}
             onRestore={id => void ws.restore(id)}
             onPurge={item => {
@@ -110,10 +109,8 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       )
     }
     return (
-      <HomeRoute
+      <WebHome
         ws={ws}
-        workspaceName={workspaceName}
-        online={status?.online ?? navigator.onLine}
         onOpen={select}
         onNewPage={() => void createPage('')}
         onTemplate={createFromTemplate}
@@ -160,20 +157,20 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       )}
       {history && page && (
         <Suspense fallback={null}>
-          <History ws={ws} id={page.id} title={page.title} onClose={() => setHistory(false)} />
+          <History ws={ws} id={page.id} title={page.title} presentation="dialog" onClose={() => setHistory(false)} />
         </Suspense>
       )}
+      {ws.notice && <Toast msg={ws.notice} onClose={() => ws.notify('')} />}
       {toast && (
         <Toast
           key={toast.msg}
           msg={toast.msg}
           action={toast.undo ? t('Undo') : undefined}
+          actionHint="Ctrl+Z"
           onAction={toast.undo}
           onClose={() => setToast(null)}
         />
       )}
-      <InstallBanner />
-      <InstallSheet />
     </WebShell>
   )
 }

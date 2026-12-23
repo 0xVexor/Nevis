@@ -2,36 +2,82 @@ import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { MenuKind } from './types'
 
+export interface CaretViewportSnapshot {
+  visibleHeight: number
+  offsetTop: number
+  scale: number
+  keyboardOpen: boolean
+}
+
+export interface CaretViewportSource {
+  getSnapshot: () => CaretViewportSnapshot
+  subscribe: (listener: (state: CaretViewportSnapshot) => void) => () => void
+}
+
+type RevealReason = 'selection' | 'focus' | 'viewport'
+
 /**
- * Keeps the active editor caret comfortably above the mobile editing dock and software keyboard.
- * Cancels pending settle timers on touch drag so the user can scroll freely while the keyboard is open,
- * and never scrolls on touchend before iOS updates DOM selection.
+ * Keeps the active editor caret comfortably above the PWA editing dock and software keyboard.
+ *
+ * Ownership & invariants:
+ * - Consumes authoritative viewport geometry exclusively from PwaViewportProvider (`viewportSource`)
+ *   instead of registering competing `window.visualViewport` listeners.
+ * - Uses ONE coordinated RAF + at most ONE cancellable WebKit keyboard-animation settle timer (320ms)
+ *   for `'focus'` / `'viewport'` transitions.
+ * - Immediately cancels any pending settle timer on manual touch drag (>= 10px) or wheel scroll so
+ *   user scrolling with the keyboard open is never snapped back to the caret.
+ * - Never scrolls on `touchend` before iOS updates DOM selection, so tapping a distant paragraph
+ *   always reveals the NEW caret instead of jumping back to the old one.
  */
 export function useMobileCaretReveal(
   editor: Editor,
   barRef: RefObject<HTMLDivElement | null>,
   menuRef: RefObject<MenuKind | null>,
   onTitleRef: RefObject<boolean>,
+  viewportSource?: CaretViewportSource | null,
 ) {
   useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
     const root = document.querySelector<HTMLElement>('.app[data-mobile-page]')
     if (!root) return
     root.setAttribute('data-mobile-editing', '')
 
-    const update = (e?: Event) => requestAnimationFrame(() => {
-      const isViewportOrTap = e?.type === 'resize' || e?.type === 'focus' || e?.type === 'touchend'
-      if (menuRef.current || onTitleRef.current || !editor.isFocused || editor.isDestroyed) return
-      if (editor.view.composing && !isViewportOrTap) return
+    let rafId = 0
+    let settleTimer = 0
+    let userScrolling = false
+
+    const cancelScheduled = () => {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+      window.clearTimeout(settleTimer)
+      settleTimer = 0
+    }
+
+    const getViewportMetrics = (): CaretViewportSnapshot => {
+      if (viewportSource) return viewportSource.getSnapshot()
+      return {
+        visibleHeight: window.innerHeight,
+        offsetTop: 0,
+        scale: 1,
+        keyboardOpen: false,
+      }
+    }
+
+    const revealNow = (reason: RevealReason) => {
+      if (userScrolling || menuRef.current || onTitleRef.current || !editor.isFocused || editor.isDestroyed) return
+      // Protect Persian/IME composition during typing; still allow reveal when keyboard/viewport opens.
+      if (editor.view.composing && reason === 'selection') return
       const activeEl = document.activeElement
       if (activeEl instanceof HTMLElement && activeEl.classList.contains('pg-title')) return
       const scroller = root.querySelector<HTMLElement>('.scroller')
       const toolbar = barRef.current
       if (!scroller || !toolbar) return
+
+      const vp = getViewportMetrics()
+      if (vp.scale !== 1) return
+
       try {
         let caret = editor.view.coordsAtPos(editor.state.selection.head)
-        // Fallback 1: DOM selection client rects (handles RTL/Persian wrapped lines where coordsAtPos returns 0).
+        // Fallback 1: DOM selection client rects (RTL/Persian wrapped lines where coordsAtPos can return 0).
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) {
           const domSel = window.getSelection()
           if (domSel && domSel.rangeCount > 0) {
@@ -42,7 +88,7 @@ export function useMobileCaretReveal(
             }
           }
         }
-        // Fallback 2: Block element rect (handles empty <p><br></p> bullet/checklist items in iOS WebKit).
+        // Fallback 2: Block element rect (empty <p><br></p> bullet/checklist items in iOS WebKit).
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) {
           const domAt = editor.view.domAtPos(editor.state.selection.head).node
           const elNode = domAt instanceof Element ? domAt : domAt?.parentElement
@@ -53,65 +99,92 @@ export function useMobileCaretReveal(
           }
         }
         if (!caret || (caret.top === 0 && caret.bottom === 0) || caret.bottom <= caret.top) return
+
         const scrollerRect = scroller.getBoundingClientRect()
         const toolbarRect = toolbar.getBoundingClientRect()
-        const vpBottom = viewport.offsetTop + viewport.height
+        const vpBottom = vp.offsetTop + vp.visibleHeight
         const toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
         const lineHeight = Math.max(26, Math.min(48, caret.bottom - caret.top))
         const clearance = Math.max(48, Math.round(lineHeight * 1.8))
         const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
         const headerHidden = !header || header.hasAttribute('data-hidden')
-        const isViewportEvent = e?.type === 'resize'
-        const top = scrollerRect.top + (headerHidden ? 12 : (isViewportEvent ? 60 : 12))
-        if (caret.bottom > bottom) scroller.scrollTop += caret.bottom - bottom
-        else if (caret.top < scrollerRect.top + 8 && isViewportEvent && scroller.scrollTop > 0) scroller.scrollTop = Math.max(0, scroller.scrollTop - (top - caret.top))
-      } catch { /* ignore unmounted caret coordinates */ }
-    })
+        const top = scrollerRect.top + (headerHidden ? 12 : (reason === 'viewport' ? 60 : 12))
 
-    const timers: number[] = []
-    const clearTimers = () => { while (timers.length) window.clearTimeout(timers.pop()) }
-    const scheduleSettle = (e?: Event, delayFirst = 0) => {
-      clearTimers()
-      if (delayFirst > 0) timers.push(window.setTimeout(() => update(e), delayFirst))
-      else update(e)
-      timers.push(window.setTimeout(() => update(e), Math.max(140, delayFirst + 100)))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 360))
-      timers.push(window.setTimeout(() => update({ type: 'resize' } as Event), 620))
+        if (caret.bottom > bottom) {
+          scroller.scrollTop += caret.bottom - bottom
+        } else if (caret.top < scrollerRect.top + 8 && reason === 'viewport' && scroller.scrollTop > 0) {
+          scroller.scrollTop = Math.max(0, scroller.scrollTop - (top - caret.top))
+        }
+      } catch { /* ignore unmounted caret coordinates */ }
+    }
+
+    const scheduleReveal = (reason: RevealReason) => {
+      cancelScheduled()
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        revealNow(reason)
+      })
+      // Single documented, cancellable WebKit keyboard spring-animation settle fallback:
+      // iOS Safari dispatches focus/resize before the software keyboard finishes sliding up (~300ms).
+      if (reason === 'focus' || reason === 'viewport') {
+        settleTimer = window.setTimeout(() => {
+          settleTimer = 0
+          revealNow('viewport')
+        }, 320)
+      }
     }
 
     let touchStart: { x: number; y: number } | null = null
     const onTouchStart = (e: TouchEvent) => {
       const pt = e.touches[0]
       if (!pt) return
+      userScrolling = false
       touchStart = { x: pt.clientX, y: pt.clientY }
     }
     const onTouchMove = (e: TouchEvent) => {
       const pt = e.touches[0]
       if (!pt || !touchStart) return
       if (Math.hypot(pt.clientX - touchStart.x, pt.clientY - touchStart.y) >= 10) {
-        clearTimers()
+        userScrolling = true
+        cancelScheduled()
       }
     }
+    const onWheel = () => {
+      cancelScheduled()
+    }
 
-    const onSel = () => scheduleSettle()
-    const onFocus = () => scheduleSettle({ type: 'resize' } as Event, 80)
+    const onSel = () => {
+      userScrolling = false
+      scheduleReveal('selection')
+    }
+    const onFocus = () => {
+      userScrolling = false
+      scheduleReveal('focus')
+    }
+
     const dom = editor.view.dom
-    viewport.addEventListener('resize', update)
+    const scroller = root.querySelector<HTMLElement>('.scroller')
+    const offViewport = viewportSource?.subscribe(() => {
+      if (!userScrolling) scheduleReveal('viewport')
+    })
+
     editor.on('selectionUpdate', onSel)
     editor.on('focus', onFocus)
     dom.addEventListener('touchstart', onTouchStart, { passive: true })
     dom.addEventListener('touchmove', onTouchMove, { passive: true })
-    update()
+    scroller?.addEventListener('wheel', onWheel, { passive: true })
+    scheduleReveal('viewport')
 
     return () => {
-      clearTimers()
-      viewport.removeEventListener('resize', update)
+      cancelScheduled()
+      offViewport?.()
       editor.off('selectionUpdate', onSel)
       editor.off('focus', onFocus)
       dom.removeEventListener('touchstart', onTouchStart)
       dom.removeEventListener('touchmove', onTouchMove)
+      scroller?.removeEventListener('wheel', onWheel)
       root.removeAttribute('data-mobile-editing')
     }
-  }, [editor, barRef, menuRef, onTitleRef])
+  }, [editor, barRef, menuRef, onTitleRef, viewportSource])
 }

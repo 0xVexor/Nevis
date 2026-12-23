@@ -588,8 +588,8 @@ html[data-app="pwa"] {
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) and (orientation: portrait) {
     /* Status bar uses black-translucent so the app background runs edge-to-edge with no white strip or extra gap. */
-    :root { --edge-ramp: 0px; }
-    .app[data-mobile-page]::before {
+    html[data-app="pwa"] { --edge-ramp: 0px; }
+    html[data-app="pwa"] .app[data-mobile-page]::before {
       content: '';
       position: fixed;
       inset-inline: 0;

@@ -8,7 +8,6 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { useAnchor } from './editor/useAnchor'
 import { openLightbox } from './editor/lightbox'
 import { t } from './i18n'
-import { useMobileLayout } from './useMobileLayout'
 
 const WIDTHS = [25, 50, 75, 100]
 
@@ -22,8 +21,7 @@ function B({ icon, title, on, danger, text, onClick }: { icon: ReactNode; title:
 const Group = ToolbarGroup
 
 /** Floating toolbar over the selected image: size, position, enlarge, remove (same look as the table toolbar). */
-export function ImageBubble({ editor }: { editor: Editor }) {
-  const mobile = useMobileLayout()
+export function ImageBubble({ editor, presentation = 'web' }: { editor: Editor; presentation?: 'web' | 'pwa' }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -43,7 +41,7 @@ export function ImageBubble({ editor }: { editor: Editor }) {
     const img = (editor.view.nodeDOM(s.pos) as HTMLElement | null)?.querySelector('img')
     if (img?.src) openLightbox({ src: img.src, alt: img.alt })
   }
-  if (mobile) {
+  if (presentation === 'pwa') {
     return createPortal(
       <div className="ios-image-bar" role="toolbar" aria-label={t('Image')} onPointerDown={(e) => e.preventDefault()}>
         <div className="ios-image-bar-scroll">

@@ -103,7 +103,7 @@ export function PwaShell({
   }, [])
 
   const open = (id: string) => { onOpen(id) }
-  const pageActions = usePageActions(ws, pages, open, () => { go({ name: 'all' }) })
+  const pageActions = usePageActions(ws, pages, open, () => { go({ name: 'all' }) }, 'sheet')
   const onMenu = (id: string, rect: DOMRect) => setRowMenu({ id, rect })
 
   const rowItems = (id: string): MenuItem[] => {

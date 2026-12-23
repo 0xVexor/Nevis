@@ -1,5 +1,5 @@
 /* Mobile iOS Design System tokens, touch ergonomics, and base layout rules. */
-:root {
+html[data-app="pwa"] {
   --ios-danger: #dc2626;
   --ios-danger-alt: #d93838;
   --ios-danger-soft: #d4493b;
@@ -26,7 +26,6 @@
 }
 
 html[data-app="pwa"] {
-  .desktop-home-study { display: none; }
   .mobile-home-study { display: block; }
 
   /* Native iOS touch feel: suppress grey tap-highlight flashes, stop double-tap zoom, and add crisp pressed feedback. */

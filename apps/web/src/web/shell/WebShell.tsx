@@ -22,7 +22,7 @@ import { loadReaderCfg, ReaderBar, type ReaderCfg } from '../../shell/ReaderBar'
 import { Topbar } from '../../shell/Topbar'
 import { useNavHistory } from '../../shell/useNavHistory'
 import { usePageActions } from '../../shell/usePageActions'
-import { useNarrowViewport } from '../../useMobileLayout'
+import { useViewportLayout } from '../../bootstrap/detectRuntime'
 import { Palette, type SearchCommand } from '../../views/Palette'
 import type { Workspace, WsStatus } from '../../workspace'
 import type { Editor } from '@tiptap/core'
@@ -93,7 +93,7 @@ export function WebShell({
   save = 'saved',
 }: WebShellProps) {
   const settings = useSettings()
-  const narrow = useNarrowViewport()
+  const narrow = useViewportLayout() !== 'expanded'
   const [rowMenu, setRowMenu] = useState<{ id: string; rect: DOMRect } | null>(null)
   const [searchInit, setSearchInit] = useState('')
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
@@ -182,7 +182,7 @@ export function WebShell({
       return next
     })
     if (narrow) setDrawer(true); else setWide(true)
-  })
+  }, 'dialog')
 
   const goTo = (name: Route['name']) => { go({ name } as Route); setDrawer(false) }
   const toggle = (id: string) => setCollapsed(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n })

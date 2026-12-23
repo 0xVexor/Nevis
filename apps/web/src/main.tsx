@@ -15,6 +15,8 @@ import { Workspace } from './workspace'
 import { AppBootstrap } from './bootstrap/AppBootstrap'
 import { RuntimeProvider } from './bootstrap/detectRuntime'
 import { InstallProvider } from './installation/InstallProvider'
+import { InstallBanner } from './installation/InstallBanner'
+import { InstallSheet } from './installation/InstallSheet'
 import { initInstallCapture } from './installation/useInstallPrompt'
 import { go, useRoute } from './router'
 import { PublicShareView } from './views/PublicShareView'
@@ -106,8 +108,9 @@ const errText = (e: unknown): string => {
 
 type AuthMode = 'in' | 'up' | 'recover' | 'waitlist' | 'joined' | 'forgot' | 'sent'
 
-function SignInForm({ onDone, onServer, invite }: { onDone: (recoveryKey?: string) => Promise<void>; onServer?: () => void; invite?: string }) {
+function SignInForm({ onDone, onServer, invite, onModeChange }: { onDone: (recoveryKey?: string) => Promise<void>; onServer?: () => void; invite?: string; onModeChange?: (mode: AuthMode) => void }) {
   const [mode, setMode] = useState<AuthMode>(invite ? 'up' : 'in')
+  useEffect(() => { onModeChange?.(mode) }, [mode, onModeChange])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [info, setInfo] = useState<ServerInfo | null>(null)
@@ -240,10 +243,14 @@ function Frame({ children, wide, surface }: { children: ReactNode; wide?: boolea
 }
 
 /** Signed in: pick (or create) a workspace, then open it. */
-function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string; onSignedOut: () => void }) {
+function Home({ who, recoveryKey, onSignedOut, onWorkspaceOpenChange }: { who: Me; recoveryKey?: string; onSignedOut: () => void; onWorkspaceOpenChange?: (isOpen: boolean) => void }) {
   useEffect(() => syncAccountAppearance(who.account.id), [who.account.id])
   const [list, setList] = useState<WorkspaceInfo[] | null>(null)
   const [open, setOpen] = useState<{ ws: Workspace } | null>(null)
+  useEffect(() => {
+    onWorkspaceOpenChange?.(open !== null)
+    return () => onWorkspaceOpenChange?.(false)
+  }, [open, onWorkspaceOpenChange])
   const [copyState, setCopyState] = useState<'idle' | 'done' | 'error'>('idle')
   const copyRecovery = async () => {
     if (!recoveryKey) return
@@ -518,6 +525,8 @@ const startDeepLink = (() => {
 function Root() {
   useSettings()
   const route = useRoute()
+  const [authMode, setAuthMode] = useState<AuthMode>('in')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [link, setLink] = useState<EmailLink | undefined>(startLink)
   useEffect(() => { // a link pasted into a tab that is already open
     const take = () => { const next = takeEmailLink(); if (next) setLink(next) }
@@ -574,13 +583,31 @@ function Root() {
   }, [state, refresh])
   // the start animation (index.html) fades away once the app has something to show
   useEffect(() => { if (state !== 'loading') (window as unknown as { __splashDone?: () => void }).__splashDone?.() }, [state])
-  if (route.name === 'share') return <PublicShareView token={route.token} />
-  if (link && link.kind !== 'invite') return <EmailLinkScreen link={link} onDone={() => { setLink(undefined); void refresh() }} />
-  if (state === 'loading') return <Frame><Pending /></Frame>
-  if (state === 'server') return <ServerForm onDone={() => void refresh()} onBack={() => void refresh()} />
-  if (state === 'out') return <SignInForm key={link?.token ?? 'plain'} onDone={async key => { setLink(undefined); await refresh(key) }} onServer={isDesktop ? () => setState('server') : undefined} invite={link?.kind === 'invite' ? link.token : undefined} />
-  if (state === 'unreachable') return <Frame surface="auth"><h1>{t('The server is not reachable')}</h1><div className="onb-actions">{isDesktop && <Button variant="ghost" onClick={() => setState('server')}>{t('Server address')}</Button>}<Button variant="primary" onClick={() => void refresh()}>{t('Try again')}</Button></div></Frame>
-  return <Home who={state.me} recoveryKey={state.recoveryKey} onSignedOut={() => setState('out')} />
+  const isSensitiveAuth = state === 'out' && (authMode === 'recover' || authMode === 'forgot' || authMode === 'sent')
+  const isShowingRecovery = typeof state === 'object' && !!state.recoveryKey && !workspaceOpen
+  const suppressInstall =
+    route.name === 'share' ||
+    Boolean(link && link.kind !== 'invite') ||
+    state === 'loading' ||
+    state === 'server' ||
+    state === 'unreachable' ||
+    isSensitiveAuth ||
+    isShowingRecovery
+  const content =
+    route.name === 'share' ? <PublicShareView token={route.token} />
+    : link && link.kind !== 'invite' ? <EmailLinkScreen link={link} onDone={() => { setLink(undefined); void refresh() }} />
+    : state === 'loading' ? <Frame><Pending /></Frame>
+    : state === 'server' ? <ServerForm onDone={() => void refresh()} onBack={() => void refresh()} />
+    : state === 'out' ? <SignInForm key={link?.token ?? 'plain'} onDone={async key => { setLink(undefined); await refresh(key) }} onServer={isDesktop ? () => setState('server') : undefined} invite={link?.kind === 'invite' ? link.token : undefined} onModeChange={setAuthMode} />
+    : state === 'unreachable' ? <Frame surface="auth"><h1>{t('The server is not reachable')}</h1><div className="onb-actions">{isDesktop && <Button variant="ghost" onClick={() => setState('server')}>{t('Server address')}</Button>}<Button variant="primary" onClick={() => void refresh()}>{t('Try again')}</Button></div></Frame>
+    : <Home who={state.me} recoveryKey={state.recoveryKey} onSignedOut={() => setState('out')} onWorkspaceOpenChange={setWorkspaceOpen} />
+  return (
+    <>
+      {content}
+      <InstallBanner suppressed={suppressInstall} />
+      <InstallSheet />
+    </>
+  )
 }
 
 // Tests and the dev storage lab: `/?ws=<id>` (without `&page=`) opens that workspace at once in dev with the development token.
