@@ -6,7 +6,7 @@ import { EditorMenus } from '../../editor/EditorMenus'
 import { MobileBlockBar } from '../../editor/MobileBlockBar'
 import { VoiceRecorder } from '../../editor/VoiceRecorder'
 import { t } from '../../i18n'
-import { ImageBubble } from '../../ImageBubble'
+import { PwaImageBubble } from './PwaImageBubble'
 import { useWorkspaceDocument } from '../../shared/editor/useWorkspaceDocument'
 import { ago } from '../../shell/ago'
 import { CoverBanner, CoverPicker } from '../../shell/Cover'
@@ -436,7 +436,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
             </div>
           )}
           <div className="ec editor" data-testid="editor" ref={doc.hostRef} onClick={handleReadClick} onDoubleClick={handleReadDoubleClick} />
-          {doc.editor && !doc.diverged && <ImageBubble editor={doc.editor} presentation="pwa" />}
+          {doc.editor && !doc.diverged && <PwaImageBubble editor={doc.editor} />}
           <Backlinks ws={ws} id={id} />
         </div>
         {editing && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} viewport={viewportHandle} />}

@@ -8,10 +8,12 @@ const required = [
   'web-must-not-import-pwa',
   'pwa-must-not-import-web',
   'shared-must-not-import-app-shells',
+  'only-bootstrap-selects-app-shells',
 ]
 const missing = required.filter(rule => !out.includes(rule))
-if (bad.status === 0 || missing.length > 0) {
-  console.error('dependency rules did NOT catch all fixture violations. Missing:', missing, '\n' + out)
+const rootLeakCaught = out.includes('badRoot.ts') && out.includes('shared-must-not-import-app-shells')
+if (bad.status === 0 || missing.length > 0 || !rootLeakCaught) {
+  console.error('dependency rules did NOT catch all fixture violations. Missing:', missing, 'rootLeakCaught:', rootLeakCaught, '\n' + out)
   process.exit(1)
 }
 
@@ -21,4 +23,4 @@ if (good.status !== 0) {
   process.exit(1)
 }
 
-console.log('dependency rules are not vacuous: refused (' + required.join(', ') + ') and accepted valid shared imports')
+console.log('dependency rules are not vacuous: refused (' + required.join(', ') + ', root intermediary leak) and accepted valid shared imports')

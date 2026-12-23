@@ -44,9 +44,9 @@ module.exports = {
     },
     {
       name: 'shared-must-not-import-app-shells',
-      comment: 'Shared modules, installation UI, and shared UI directories must not import Web or PWA presentation shells.',
+      comment: 'No module outside bootstrap/, web/, or pwa/ (including shared/, installation/, legacy directories, and root-level modules) may import Web or PWA presentation shells.',
       severity: 'error',
-      from: { path: APP + '(shared|installation|ds|i18n|screens|views|shell|settings|editor)/' },
+      from: { path: APP, pathNot: APP + '(bootstrap|web|pwa)/' },
       to: { path: APP + '(web|pwa)/' },
     },
     {

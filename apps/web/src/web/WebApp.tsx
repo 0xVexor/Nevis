@@ -2,29 +2,37 @@ import { lazy, Suspense } from 'react'
 import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
-import { PagesTable } from '../screens/PagesTable'
-import { Tasks } from '../screens/Tasks'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
 import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 import { WebEditor } from './editor/WebEditor'
 import { WebFiles } from './screens/WebFiles'
 import { WebHome } from './screens/WebHome'
+import { WebPages } from './screens/WebPages'
+import { WebTasks } from './screens/WebTasks'
 import { WebTrash } from './screens/WebTrash'
 import { WebShell } from './shell/WebShell'
 import './styles/web-responsive.css'
 
 const DatabaseView = lazy(() => import('../DatabaseView').then(m => ({ default: m.DatabaseView })))
 const DatabaseRowPeek = lazy(() => import('../DatabaseRowPeek').then(m => ({ default: m.DatabaseRowPeek })))
-const Flashcards = lazy(() => import('../screens/Flashcards').then(m => ({ default: m.Flashcards })))
+const WebFlashcards = lazy(() => import('./screens/WebFlashcards').then(m => ({ default: m.WebFlashcards })))
 const History = lazy(() => import('../screens/History').then(m => ({ default: m.History })))
 const WebSettings = lazy(() => import('./screens/WebSettings').then(m => ({ default: m.WebSettings })))
-const Graph = lazy(() => import('../views/Graph').then(m => ({ default: m.Graph })))
-const Templates = lazy(() => import('../views/Templates').then(m => ({ default: m.Templates })))
-const RowPage = lazy(() => import('../RowPage').then(m => ({ default: m.RowPage })))
+const WebGraph = lazy(() => import('./screens/WebGraph').then(m => ({ default: m.WebGraph })))
+const WebTemplates = lazy(() => import('./screens/WebTemplates').then(m => ({ default: m.WebTemplates })))
+const WebRowPage = lazy(() => import('./screens/WebRowPage').then(m => ({ default: m.WebRowPage })))
 const BoardPage = lazy(() => import('../BoardPage').then(m => ({ default: m.BoardPage })))
 const Databases = lazy(() => import('../views/Databases').then(m => ({ default: m.Databases })))
 const Drawings = lazy(() => import('../views/Databases').then(m => ({ default: m.Drawings })))
+
+const prewarmWebChunks = () => [
+  import('./screens/WebFlashcards').catch(() => undefined),
+  import('./screens/WebSettings').catch(() => undefined),
+  import('./screens/WebGraph').catch(() => undefined),
+  import('./screens/WebTemplates').catch(() => undefined),
+  import('./screens/WebRowPage').catch(() => undefined),
+]
 
 export interface WorkspaceAppProps {
   ws: Workspace
@@ -40,7 +48,7 @@ export interface WorkspaceAppProps {
  * Root installation UI is coordinated at the Web root in main.tsx.
  */
 export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: WorkspaceAppProps) {
-  const ctrl = useWorkspaceController(ws, onWorkspaceDeleted)
+  const ctrl = useWorkspaceController(ws, onWorkspaceDeleted, prewarmWebChunks)
   const { route, selected, page, status, due, lastPageId, palette, setPalette, history, setHistory, peek, setPeek, toast, setToast, select, createPage, createDatabase, createFromTemplate } = ctrl
 
   const routeLoading = (
@@ -70,26 +78,24 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
     if (route.name === 'all') {
       return (
         <div data-testid="all-pages">
-          <PagesTable
-            mode="web"
+          <WebPages
             pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)}
             onOpen={select}
             onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })}
             onClose={() => undefined}
-            onDelete={id => void ws.trash(id)}
           />
         </div>
       )
     }
-    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates mode="web" ws={ws} /></Suspense>
+    if (route.name === 'templates') return <Suspense fallback={routeLoading}><WebTemplates ws={ws} /></Suspense>
     if (route.name === 'settings') return <Suspense fallback={routeLoading}><WebSettings ws={ws} initialTab={route.tab} onTabChange={tab => go({ name: 'settings', tab })} onWorkspaces={onWorkspaces} /></Suspense>
-    if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
+    if (route.name === 'row') return <Suspense fallback={routeLoading}><WebRowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
     if (route.name === 'databases') return <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDatabase} /></Suspense>
     if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
     if (route.name === 'files') return <WebFiles ws={ws} />
-    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph mode="web" ws={ws} currentId={lastPageId} /></Suspense>
-    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards mode="web" ws={ws} /></Suspense>
-    if (route.name === 'tasks') return <Tasks mode="web" ws={ws} />
+    if (route.name === 'graph') return <Suspense fallback={routeLoading}><WebGraph ws={ws} currentId={lastPageId} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={routeLoading}><WebFlashcards ws={ws} /></Suspense>
+    if (route.name === 'tasks') return <WebTasks ws={ws} />
     if (route.name === 'trash') {
       return (
         <div data-testid="trash">
@@ -147,12 +153,11 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       {peek && (
         <Suspense fallback={null}>
           <DatabaseRowPeek
-            ws={ws}
-            dbId={peek.db}
-            rowId={peek.row}
             onClose={() => setPeek(null)}
             onFullPage={() => { const p = peek; setPeek(null); go({ name: 'row', db: p.db, id: p.row }) }}
-          />
+          >
+            <WebRowPage ws={ws} dbId={peek.db} id={peek.row} peek />
+          </DatabaseRowPeek>
         </Suspense>
       )}
       {history && page && (

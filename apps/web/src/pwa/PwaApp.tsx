@@ -3,8 +3,6 @@ import { useViewportLayout } from '../bootstrap/detectRuntime'
 import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
-import { PagesTable } from '../screens/PagesTable'
-import { Tasks } from '../screens/Tasks'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
 import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
@@ -13,21 +11,31 @@ import { PwaEditor } from './editor/PwaEditor'
 import { PwaViewportProvider } from './platform/PwaViewportProvider'
 import { PwaFiles } from './screens/PwaFiles'
 import { PwaHome } from './screens/PwaHome'
+import { PwaPages } from './screens/PwaPages'
+import { PwaTasks } from './screens/PwaTasks'
 import { PwaTrash } from './screens/PwaTrash'
 import { PwaShell } from './shell/PwaShell'
 import './styles/pwa.css'
 
 const DatabaseView = lazy(() => import('../DatabaseView').then(m => ({ default: m.DatabaseView })))
 const DatabaseRowPeek = lazy(() => import('../DatabaseRowPeek').then(m => ({ default: m.DatabaseRowPeek })))
-const Flashcards = lazy(() => import('../screens/Flashcards').then(m => ({ default: m.Flashcards })))
+const PwaFlashcards = lazy(() => import('./screens/PwaFlashcards').then(m => ({ default: m.PwaFlashcards })))
 const History = lazy(() => import('../screens/History').then(m => ({ default: m.History })))
 const PwaSettings = lazy(() => import('./screens/PwaSettings').then(m => ({ default: m.PwaSettings })))
-const Graph = lazy(() => import('../views/Graph').then(m => ({ default: m.Graph })))
-const Templates = lazy(() => import('../views/Templates').then(m => ({ default: m.Templates })))
-const RowPage = lazy(() => import('../RowPage').then(m => ({ default: m.RowPage })))
+const PwaGraph = lazy(() => import('./screens/PwaGraph').then(m => ({ default: m.PwaGraph })))
+const PwaTemplates = lazy(() => import('./screens/PwaTemplates').then(m => ({ default: m.PwaTemplates })))
+const PwaRowPage = lazy(() => import('./screens/PwaRowPage').then(m => ({ default: m.PwaRowPage })))
 const BoardPage = lazy(() => import('../BoardPage').then(m => ({ default: m.BoardPage })))
 const Databases = lazy(() => import('../views/Databases').then(m => ({ default: m.Databases })))
 const Drawings = lazy(() => import('../views/Databases').then(m => ({ default: m.Drawings })))
+
+const prewarmPwaChunks = () => [
+  import('./screens/PwaFlashcards').catch(() => undefined),
+  import('./screens/PwaSettings').catch(() => undefined),
+  import('./screens/PwaGraph').catch(() => undefined),
+  import('./screens/PwaTemplates').catch(() => undefined),
+  import('./screens/PwaRowPage').catch(() => undefined),
+]
 
 export interface PwaAppProps {
   ws: Workspace
@@ -44,11 +52,11 @@ export interface PwaAppProps {
  */
 export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, workspaceName }: PwaAppProps) {
   const viewport = useViewportLayout()
-  const ctrl = useWorkspaceController(ws, onWorkspaceDeleted)
+  const ctrl = useWorkspaceController(ws, onWorkspaceDeleted, prewarmPwaChunks)
   const { route, selected, page, status, lastPageId, palette, setPalette, history, setHistory, peek, setPeek, toast, setToast, select, createPage, createDatabase } = ctrl
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
   const allowLargeScreenDb = viewport === 'expanded'
-  const onPage = route.name === 'page' && !!page && !ws.isFolder(page.id)
+  const onPage = (route.name === 'page' && !!page && !ws.isFolder(page.id)) || route.name === 'row'
 
   const routeLoading = (
     <div className="ios-route-loading" role="status" aria-live="polite">
@@ -80,20 +88,18 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
     if (route.name === 'all') {
       return (
         <div data-testid="all-pages">
-          <PagesTable
-            mode="pwa"
+          <PwaPages
             pages={projectWorkspacePages(ws).filter(p => !p.deletedAt)}
+            allowDatabases={allowLargeScreenDb}
             onOpen={select}
-            onStatus={(id, st) => void ws.setMeta(id, { status: st ?? '' })}
-            onClose={() => undefined}
             onDelete={id => void ws.trash(id)}
           />
         </div>
       )
     }
-    if (route.name === 'templates') return <Suspense fallback={routeLoading}><Templates mode="pwa" ws={ws} /></Suspense>
+    if (route.name === 'templates') return <Suspense fallback={routeLoading}><PwaTemplates ws={ws} allowDatabase={allowLargeScreenDb} /></Suspense>
     if (route.name === 'settings') return <Suspense fallback={routeLoading}><PwaSettings ws={ws} onWorkspaces={onWorkspaces} /></Suspense>
-    if (route.name === 'row') return <Suspense fallback={routeLoading}><RowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
+    if (route.name === 'row') return <Suspense fallback={routeLoading}><PwaRowPage key={route.id} ws={ws} dbId={route.db} id={route.id} /></Suspense>
     if (route.name === 'databases') {
       return allowLargeScreenDb
         ? <Suspense fallback={routeLoading}><Databases ws={ws} onNew={createDatabase} /></Suspense>
@@ -101,9 +107,9 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
     }
     if (route.name === 'drawings') return <Suspense fallback={routeLoading}><Drawings ws={ws} /></Suspense>
     if (route.name === 'files') return <PwaFiles ws={ws} />
-    if (route.name === 'graph') return <Suspense fallback={routeLoading}><Graph mode="pwa" ws={ws} currentId={lastPageId} /></Suspense>
-    if (route.name === 'cards') return <Suspense fallback={routeLoading}><Flashcards mode="pwa" ws={ws} /></Suspense>
-    if (route.name === 'tasks') return <Tasks mode="pwa" ws={ws} />
+    if (route.name === 'graph') return <Suspense fallback={routeLoading}><PwaGraph ws={ws} currentId={lastPageId} /></Suspense>
+    if (route.name === 'cards') return <Suspense fallback={routeLoading}><PwaFlashcards ws={ws} /></Suspense>
+    if (route.name === 'tasks') return <PwaTasks ws={ws} />
     if (route.name === 'trash') {
       return (
         <div data-testid="trash">
@@ -162,12 +168,11 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         {peek && (
           <Suspense fallback={null}>
             <DatabaseRowPeek
-              ws={ws}
-              dbId={peek.db}
-              rowId={peek.row}
               onClose={() => setPeek(null)}
               onFullPage={() => { const p = peek; setPeek(null); go({ name: 'row', db: p.db, id: p.row }) }}
-            />
+            >
+              <PwaRowPage ws={ws} dbId={peek.db} id={peek.row} peek />
+            </DatabaseRowPeek>
           </Suspense>
         )}
         {history && page && (

@@ -40,7 +40,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
   const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
-  const [mode, setMode] = useState<'list' | 'grid'>(() => (localStorage.getItem('nevis.explorer.mode') === 'grid' ? 'grid' : 'list'))
+  const [mode, setMode] = useState<'list' | 'grid'>(() => { try { return localStorage.getItem('nevis.explorer.mode') === 'grid' ? 'grid' : 'list' } catch { return 'list' } })
   const [menu, setMenu] = useState<{ rect: DOMRect; id: string | null } | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
   const [hist, setHist] = useState<{ back: (string | null)[]; fwd: (string | null)[] }>({ back: [], fwd: [] })

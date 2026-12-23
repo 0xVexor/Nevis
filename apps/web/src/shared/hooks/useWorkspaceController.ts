@@ -36,6 +36,7 @@ export interface WorkspaceController {
 export function useWorkspaceController(
   ws: Workspace,
   onWorkspaceDeleted?: () => void,
+  prewarmChunks?: () => Promise<unknown>[],
 ): WorkspaceController {
   useReminders(ws)
   const route = useRoute()
@@ -47,6 +48,8 @@ export function useWorkspaceController(
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null)
   const toastRef = useRef(toast)
   toastRef.current = toast
+  const prewarmRef = useRef(prewarmChunks)
+  prewarmRef.current = prewarmChunks
 
   // Idle prewarming of lazy route chunks so offline navigation works reliably.
   useEffect(() => {
@@ -54,16 +57,14 @@ export function useWorkspaceController(
       if (!navigator.onLine) return
       const active = document.activeElement
       if (active instanceof HTMLElement && active.closest('input, textarea, [contenteditable="true"]')) return
+      const extra = prewarmRef.current ? prewarmRef.current() : []
       void Promise.allSettled([
         import('../../DatabaseView').catch(() => undefined),
         import('../../DatabaseRowPeek').catch(() => undefined),
-        import('../../screens/Flashcards').catch(() => undefined),
         import('../../screens/History').catch(() => undefined),
-        import('../../views/Graph').catch(() => undefined),
-        import('../../views/Templates').catch(() => undefined),
-        import('../../RowPage').catch(() => undefined),
         import('../../BoardPage').catch(() => undefined),
         import('../../views/Databases').catch(() => undefined),
+        ...extra,
       ])
     }
     const timer = window.setTimeout(() => {

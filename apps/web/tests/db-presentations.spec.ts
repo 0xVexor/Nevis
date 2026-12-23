@@ -110,7 +110,7 @@ test('list aligns values with their property and gallery keeps mixed titles and 
   await expect(page.getByTestId('row-peek')).toBeVisible()
   await page.getByTestId('row-peek-close').click()
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.locator('.app')).toHaveAttribute('data-mobile-page', '')
+  await expect(page.locator('html')).toHaveAttribute('data-viewport', 'compact')
   await expect(list.locator('.db-list-head')).toBeHidden()
   await expect(rows.last().locator('.db-list-property').last()).toBeVisible()
   await expect.poll(() => rows.last().evaluate(row => {

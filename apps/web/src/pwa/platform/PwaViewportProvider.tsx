@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { usePlatformCapabilities, useViewportLayout, type PlatformCapabilities, type ViewportLayout } from '../../bootstrap/detectRuntime'
+import { useInputCapabilities, usePlatformCapabilities, useViewportLayout, type PlatformCapabilities, type ViewportLayout } from '../../bootstrap/detectRuntime'
 
 export interface PwaViewportState {
   layoutWidth: number
@@ -23,6 +23,19 @@ export interface PwaViewportState {
 export interface PwaViewportHandle {
   getSnapshot: () => PwaViewportState
   subscribe: (listener: (state: PwaViewportState) => void) => () => void
+}
+
+const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'range', 'color', 'hidden'])
+
+function isEditableElement(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  if (el.isContentEditable) return true
+  if (el.tagName === 'TEXTAREA') return !(el as HTMLTextAreaElement).readOnly && !(el as HTMLTextAreaElement).disabled
+  if (el.tagName === 'INPUT') {
+    const input = el as HTMLInputElement
+    return !input.readOnly && !input.disabled && !NON_TEXT_INPUT_TYPES.has(input.type.toLowerCase())
+  }
+  return false
 }
 
 const initialState = (viewport: ViewportLayout, platform: PlatformCapabilities): PwaViewportState => {
@@ -51,12 +64,13 @@ const PwaViewportHandleContext = createContext<PwaViewportHandle | null>(null)
 
 /**
  * Single authoritative viewport & keyboard manager for the installed PWA.
- * Owns ALL `window.visualViewport` subscriptions, keyboard detection, `offsetTop` pinning,
- * application-level CSS geometry variables (`--mobile-visible-height`, `--mobile-visible-top`),
- * and window scroll stabilization.
+ * Owns ALL `window.visualViewport` subscriptions, editable-aware keyboard detection,
+ * `offsetTop` pinning, application-level CSS geometry variables (`--mobile-visible-height`,
+ * `--mobile-visible-top`), and window scroll stabilization.
  */
 export function PwaViewportProvider({ children, onPage = false }: { children: ReactNode; onPage?: boolean }) {
   const viewport = useViewportLayout()
+  const input = useInputCapabilities()
   const platform = usePlatformCapabilities()
   const [state, setState] = useState<PwaViewportState>(() => initialState(viewport, platform))
   const snapshotRef = useRef<PwaViewportState>(state)
@@ -83,24 +97,33 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
     const vv = window.visualViewport
     let frame = 0
     let settleTimer = 0
+    const canResizeLayoutForKeyboard = platform.os === 'ios' || platform.os === 'android' || input.coarsePointer || input.touch
 
-    const sync = () => {
+    const sync = (forceResetBaseline = false) => {
       const lw = window.innerWidth
       const lh = window.innerHeight
       const vw = vv ? vv.width : lw
       const vh = vv ? vv.height : lh
       const scale = vv ? vv.scale : 1
       const offsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0
+      const editableFocused = isEditableElement(document.activeElement)
 
-      if (lw !== fullRef.current.width) {
+      // Reset full-height baseline on width/orientation change, visibility resume,
+      // or any height change while no editable field is focused (prevents false positives
+      // during desktop PWA window resizing and tablet split-screen adjustments).
+      if (forceResetBaseline || lw !== fullRef.current.width || !editableFocused) {
         fullRef.current = { width: lw, height: Math.max(vh, lh) }
       } else {
         fullRef.current.height = Math.max(fullRef.current.height, vh)
       }
 
-      const rawDrop = Math.max(fullRef.current.height - vh, lh - vh)
-      const keyboardOpen = scale === 1 && (fullRef.current.height - vh > 100 || lh - vh > 40)
-      const keyboardHeight = keyboardOpen ? Math.max(0, Math.round(rawDrop)) : 0
+      const visualDrop = Math.max(0, lh - vh)
+      const layoutDrop = Math.max(0, fullRef.current.height - vh)
+      const keyboardOpen =
+        scale === 1 &&
+        editableFocused &&
+        (visualDrop > 40 || (canResizeLayoutForKeyboard && layoutDrop > 120))
+      const keyboardHeight = keyboardOpen ? Math.max(0, Math.round(Math.max(visualDrop, layoutDrop))) : 0
 
       // Keep the PWA page shell pinned to the visual viewport so opening the iOS keyboard
       // never pushes the editor header or viewport off-screen.
@@ -162,34 +185,55 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       if (discreteChange) setState(next)
     }
 
-    const schedule = () => {
-      sync()
+    const scheduleImmediate = () => {
+      sync(false)
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(sync)
-      // Single cancellable iOS WebKit spring-keyboard settle check (~320ms).
-      window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(sync, 320)
+      frame = requestAnimationFrame(() => sync(false))
     }
 
-    vv?.addEventListener('resize', schedule)
-    vv?.addEventListener('scroll', schedule)
-    window.addEventListener('resize', schedule, { passive: true })
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('orientationchange', schedule, { passive: true })
-    document.addEventListener('focusin', schedule)
-    document.addEventListener('focusout', schedule)
-    sync()
+    // Single cancellable iOS WebKit spring-keyboard settle check (~320ms),
+    // triggered ONLY on focus transitions, orientation changes, and visualViewport resize.
+    const scheduleWithSettle = () => {
+      scheduleImmediate()
+      window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => {
+        settleTimer = 0
+        sync(false)
+      }, 320)
+    }
+
+    const onOrientation = () => {
+      sync(true)
+      scheduleWithSettle()
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        sync(!isEditableElement(document.activeElement))
+      }
+    }
+
+    vv?.addEventListener('resize', scheduleWithSettle)
+    vv?.addEventListener('scroll', scheduleImmediate)
+    window.addEventListener('resize', scheduleImmediate, { passive: true })
+    window.addEventListener('scroll', scheduleImmediate, { passive: true })
+    window.addEventListener('orientationchange', onOrientation, { passive: true })
+    document.addEventListener('focusin', scheduleWithSettle)
+    document.addEventListener('focusout', scheduleWithSettle)
+    document.addEventListener('visibilitychange', onVisibility)
+    sync(true)
 
     return () => {
       cancelAnimationFrame(frame)
       window.clearTimeout(settleTimer)
-      vv?.removeEventListener('resize', schedule)
-      vv?.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('orientationchange', schedule)
-      document.removeEventListener('focusin', schedule)
-      document.removeEventListener('focusout', schedule)
+      vv?.removeEventListener('resize', scheduleWithSettle)
+      vv?.removeEventListener('scroll', scheduleImmediate)
+      window.removeEventListener('resize', scheduleImmediate)
+      window.removeEventListener('scroll', scheduleImmediate)
+      window.removeEventListener('orientationchange', onOrientation)
+      document.removeEventListener('focusin', scheduleWithSettle)
+      document.removeEventListener('focusout', scheduleWithSettle)
+      document.removeEventListener('visibilitychange', onVisibility)
       const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
       if (pageRoot) {
         pageRoot.removeAttribute('data-keyboard')
@@ -197,7 +241,7 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
         pageRoot.style.removeProperty('--mobile-visible-top')
       }
     }
-  }, [onPage, viewport, platform])
+  }, [onPage, viewport, platform, input.coarsePointer, input.touch])
 
   return (
     <PwaViewportHandleContext.Provider value={handle}>

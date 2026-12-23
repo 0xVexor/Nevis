@@ -74,7 +74,7 @@ export function PwaShell({
   const pages = useMemo(() => projectWorkspacePages(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const current = byId.get(currentId) ?? null
-  const onPage = route.name === 'page' && !!current && current.kind !== 'folder'
+  const onPage = (route.name === 'page' && !!current && current.kind !== 'folder') || route.name === 'row'
 
   const nav = useNavHistory(href(route), useCallback((h: string) => { location.hash = h }, []))
   const mobileBack = useCallback(() => {
@@ -149,7 +149,7 @@ export function PwaShell({
 
   const dockTab = isDockTabRoute(route) ? route.name : null
   const isCustomPage = !!current && (ws.isBoard(current.id) || !!current.database || ws.data.databases.has(current.id) || current.kind === 'folder')
-  const hasEditorHeader = onPage && !!current && !isCustomPage
+  const hasEditorHeader = (route.name === 'page' && !!current && !isCustomPage) || route.name === 'row'
   const isSubScreen = !dockTab && !onPage
   const showMobileSubHeader = !dockTab && !hasEditorHeader
 

@@ -5,7 +5,7 @@ import { Glyph, iconNode, isGlyph, parseIcon } from '../../ds/iconSet'
 import { EditorMenus } from '../../editor/EditorMenus'
 import { VoiceRecorder } from '../../editor/VoiceRecorder'
 import { t } from '../../i18n'
-import { ImageBubble } from '../../ImageBubble'
+import { WebImageBubble } from './WebImageBubble'
 import { LayoutControls } from '../../LayoutControls'
 import { useWorkspaceDocument } from '../../shared/editor/useWorkspaceDocument'
 import { ago } from '../../shell/ago'
@@ -230,7 +230,7 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           </div>
         )}
         <div className="ec editor" data-testid="editor" ref={doc.hostRef} />
-        {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><ImageBubble editor={doc.editor} presentation="web" /></>}
+        {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><WebImageBubble editor={doc.editor} /></>}
         <Backlinks ws={ws} id={id} />
       </div>
     </div>
