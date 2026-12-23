@@ -1,5 +1,5 @@
 /* ImageBubble, DrawingModal, ShareDialog, History, Backlinks, PagePanel, Palette, BoardPage. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* Mobile touch-friendly image action dock (replaces desktop ImageBubble on phones/tablets) */
   .ios-image-bar {
     position: fixed;

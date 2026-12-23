@@ -9,6 +9,7 @@ import { mirrorFolder, setMirrorFolder } from '../mirror'
 import { me, type Me } from '../auth'
 import { loadCachedMe } from '../offlineSession'
 import { MobileConfirmSheet, PreferenceGroup, PreferenceRow, SegmentedChoice } from '../ds'
+import { useInstall } from '../installation/InstallProvider'
 import { useMobileLayout } from '../useMobileLayout'
 import { DEFAULTS, getSettings, updateSettings } from '../deviceSettings'
 import { t } from '../i18n'
@@ -27,6 +28,7 @@ import type { Workspace } from '../workspace'
 
 export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }: { ws: Workspace; initialTab?: string; onTabChange?: (tab: SettingsTab) => void; onLeave?: () => void; onWorkspaces?: () => void }) {
   const mobile = useMobileLayout()
+  const install = useInstall()
   const [confirmReset, setConfirmReset] = useState(false)
   const synced = readSynced(ws)
   const [, setTick] = useState(0)
@@ -65,7 +67,25 @@ export function Settings({ ws, initialTab, onTabChange, onLeave, onWorkspaces }:
     appearance: <div data-testid="settings-device"><Appearance /></div>,
     editor: <><EditorSettings /><EditorExtras /></>,
     language: <LanguageSettings />,
-    general: <GeneralSettings />,
+    general: (
+      <>
+        <GeneralSettings />
+        {!mobile && !isDesktop && install.canOfferInstall && (
+          <PreferenceGroup title={t('App installation')}>
+            <PreferenceRow label={t('Install Nevis as an app on this device for offline access and a dedicated app experience.')}>
+              <button
+                type="button"
+                className="ds-btn ds-btn--sm ds-btn--primary"
+                data-testid="settings-install-app"
+                onClick={() => void install.triggerInstall()}
+              >
+                {install.canPromptNative ? t('Install Nevis') : t('Show install instructions')}
+              </button>
+            </PreferenceRow>
+          </PreferenceGroup>
+        )}
+      </>
+    ),
     database: (
       <div data-testid="settings-synced">
         <PreferenceGroup title={t('Synced settings')}>

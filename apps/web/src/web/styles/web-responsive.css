@@ -1,0 +1,86 @@
+/* Responsive Browser Web rules — scoped strictly to Browser Web & Tauri (`html[data-app="web"]`, `html[data-app="tauri"]`).
+ * Keeps mobile & tablet browsers clean, readable, and overflow-free without applying PWA standalone overrides. */
+
+html[data-app="web"] .web-route-loading,
+html[data-app="tauri"] .web-route-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+  color: var(--ds-text-2);
+  font-size: 14px;
+}
+
+@media (max-width: 760px) {
+  html[data-app="web"] .app,
+  html[data-app="tauri"] .app {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  html[data-app="web"] .main,
+  html[data-app="tauri"] .main {
+    min-width: 0;
+  }
+
+  html[data-app="web"] .home,
+  html[data-app="tauri"] .home {
+    padding: 18px 14px 96px;
+  }
+
+  html[data-app="web"] .home-layout,
+  html[data-app="web"] .home-first-layout,
+  html[data-app="tauri"] .home-layout,
+  html[data-app="tauri"] .home-first-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  html[data-app="web"] .home-pages,
+  html[data-app="tauri"] .home-pages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-app="web"] .page,
+  html[data-app="tauri"] .page {
+    padding-inline: 14px;
+    padding-block-end: 112px;
+  }
+
+  html[data-app="web"] .toolbar,
+  html[data-app="tauri"] .toolbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+  html[data-app="web"] .toolbar::-webkit-scrollbar,
+  html[data-app="tauri"] .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-app="web"] .topbar,
+  html[data-app="tauri"] .topbar {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  html[data-app="web"] .crumbs,
+  html[data-app="tauri"] .crumbs {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  html[data-app="web"] .tableWrapper,
+  html[data-app="tauri"] .tableWrapper {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  /* Keep Web inputs >= 16px on touch phones to avoid awkward iOS Safari auto-zoom. */
+  html[data-app="web"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  html[data-app="web"] textarea,
+  html[data-app="web"] select {
+    font-size: max(16px, 1em);
+  }
+}

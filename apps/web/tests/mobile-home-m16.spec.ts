@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+test.beforeEach(async ({ page }) => {
+  // Emulate installed iOS PWA standalone launch (runtime is independent of viewport width).
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  })
+})
 test('phone home uses workspace pages and working navigation', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'حساب ندارم' }).click()

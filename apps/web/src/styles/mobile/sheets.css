@@ -1,5 +1,5 @@
 /* Sub-screen Header, Bottom Sheets, Loading/Empty/Confirm/Swipe, Segmented Control. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* iOS Sub-screen Header (solid Paper backdrop — zero blur haze) */
   .ios-sub-header {
     position: sticky;
@@ -86,7 +86,6 @@
       padding-bottom: 20px;
     }
   }
-  @keyframes ios-sheet-up { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   .ios-sheet-handle {
     width: 36px;
     height: 4px;
@@ -164,7 +163,6 @@
     border-top-color: var(--ds-accent);
     animation: ios-spin 0.75s linear infinite;
   }
-  @keyframes ios-spin { to { transform: rotate(360deg); } }
 
   .ios-empty-card {
     display: flex;
@@ -304,3 +302,6 @@
   }
 
 }
+
+@keyframes ios-sheet-up { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes ios-spin { to { transform: rotate(360deg); } }

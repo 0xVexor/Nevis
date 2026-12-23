@@ -1,0 +1,274 @@
+/* Dedicated Nevis PWA Installation Invitation & Instructional Sheet (Browser Web only). */
+
+.nevis-install-banner {
+  position: fixed;
+  inset-inline: 12px;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 85;
+  max-width: 440px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--ds-line);
+  background: color-mix(in srgb, var(--ds-raised) 96%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  color: var(--ds-text);
+  animation: nevisInstallSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nevisInstallSlideUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.nevis-install-banner-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nevis-install-icon {
+  flex: none;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.nevis-install-icon--lg {
+  border-radius: 14px;
+}
+
+.nevis-install-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nevis-install-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--ds-text);
+}
+
+.nevis-install-desc {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.45;
+  color: var(--ds-text-2);
+}
+
+.nevis-install-x {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-sunk);
+  color: var(--ds-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nevis-install-x:hover {
+  color: var(--ds-text);
+}
+
+.nevis-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nevis-install-primary,
+.nevis-install-secondary {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font: 600 13.5px/1 var(--ds-font-ui, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.nevis-install-primary {
+  flex: 1 1 auto;
+  border: 0;
+  background: var(--ds-accent);
+  color: #ffffff;
+}
+
+.nevis-install-secondary {
+  flex: 0 0 auto;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-sunk);
+  color: var(--ds-text);
+}
+
+/* Instructional Bottom Sheet / Modal */
+.nevis-install-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.44);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.nevis-install-sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0;
+  border: 1px solid var(--ds-line);
+  border-bottom: 0;
+  background: var(--ds-raised);
+  color: var(--ds-text);
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.22);
+}
+
+@media (min-width: 768px) {
+  .nevis-install-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+  .nevis-install-sheet {
+    border-radius: 20px;
+    border-bottom: 1px solid var(--ds-line);
+    padding-bottom: 18px;
+  }
+}
+
+.nevis-install-grabber {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ds-line-strong, var(--ds-line));
+  margin: 2px auto 12px;
+}
+
+.nevis-install-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.nevis-install-sheet-head h2 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 650;
+}
+
+.nevis-install-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.nevis-install-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--ds-sunk);
+  border: 1px solid var(--ds-line);
+}
+
+.nevis-install-hero h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.nevis-install-hero p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ds-text-2);
+}
+
+.nevis-install-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nevis-install-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ds-sunk);
+  border: 1px solid var(--ds-line);
+}
+
+.nevis-install-step-ic {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-accent) 14%, transparent);
+  color: var(--ds-accent);
+  display: grid;
+  place-items: center;
+}
+
+.nevis-install-step-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nevis-install-step-copy strong {
+  font-size: 13.8px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.nevis-install-step-copy small {
+  font-size: 12px;
+  color: var(--ds-text-2);
+}
+
+.nevis-install-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ds-text-2);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+}
+
+.nevis-install-guide-foot {
+  display: flex;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nevis-install-banner {
+    animation: none;
+  }
+}

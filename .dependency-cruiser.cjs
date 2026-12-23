@@ -28,6 +28,27 @@ module.exports = {
       to: { path: '(^|/)(packages/core|node_modules/@nevis/core)(/|$)' },
     },
     {
+      name: 'web-must-not-import-pwa',
+      comment: 'Browser Web presentation must never depend on Installed PWA presentation components.',
+      severity: 'error',
+      from: { path: '^apps/web/src/web/' },
+      to: { path: '^apps/web/src/pwa/' },
+    },
+    {
+      name: 'pwa-must-not-import-web',
+      comment: 'Installed PWA presentation must never depend on Browser Web presentation components.',
+      severity: 'error',
+      from: { path: '^apps/web/src/pwa/' },
+      to: { path: '^apps/web/src/web/' },
+    },
+    {
+      name: 'shared-must-not-import-app-shells',
+      comment: 'Shared core/hooks and installation layer must not depend on Web or PWA presentation shells.',
+      severity: 'error',
+      from: { path: '^apps/web/src/(shared|installation)/' },
+      to: { path: '^apps/web/src/(web|pwa)/' },
+    },
+    {
       name: 'no-circular',
       severity: 'error',
       from: {},

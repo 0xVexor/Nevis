@@ -25,7 +25,7 @@
   --ios-code-err: #ffa198;
 }
 
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   .desktop-home-study { display: none; }
   .mobile-home-study { display: block; }
 
@@ -122,18 +122,18 @@
     );
     background-repeat: no-repeat;
   }
-  :root[data-theme='dark'] .app[data-mobile-dock],
-  :root[data-theme='dark'] .app[data-mobile-sub],
-  :root[data-theme='dark'] .app[data-mobile-page] {
+  &[data-theme='dark'] .app[data-mobile-dock],
+  &[data-theme='dark'] .app[data-mobile-sub],
+  &[data-theme='dark'] .app[data-mobile-page] {
     --ds-bg: #131619;
     --ds-raised: #22262c;
     --ds-line: #363d47;
     --ds-sunk: #1c2026;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) .app[data-mobile-dock],
-    :root:not([data-theme='light']) .app[data-mobile-sub],
-    :root:not([data-theme='light']) .app[data-mobile-page] {
+    &:not([data-theme='light']) .app[data-mobile-dock],
+    &:not([data-theme='light']) .app[data-mobile-sub],
+    &:not([data-theme='light']) .app[data-mobile-page] {
       --ds-bg: #131619;
       --ds-raised: #22262c;
       --ds-line: #363d47;
@@ -144,22 +144,12 @@
     --ds-bg: #fcfcfb;
     background-image: none;
   }
-  :root[data-theme='dark'] .app[data-mobile-page] { --ds-bg: #191c20; }
+  &[data-theme='dark'] .app[data-mobile-page] { --ds-bg: #191c20; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) .app[data-mobile-page] { --ds-bg: #191c20; }
+    &:not([data-theme='light']) .app[data-mobile-page] { --ds-bg: #191c20; }
   }
 
-  .app[data-mobile-dock] > .side,
-  .app[data-mobile-dock] > .context-panel,
-  .app[data-mobile-dock] .main > .topbar,
-  .app[data-mobile-sub] > .side,
-  .app[data-mobile-sub] > .context-panel,
-  .app[data-mobile-sub] .main > .topbar,
-  .app[data-mobile-page] > .side,
-  .app[data-mobile-page] > .context-panel,
-  .app[data-mobile-page] .main > .topbar {
-    display: none;
-  }
+  /* PwaShell never mounts desktop Rail, ContextPanel, or Topbar; .main owns the viewport directly. */
 
   .app[data-mobile-dock] .main,
   .app[data-mobile-sub] .main,

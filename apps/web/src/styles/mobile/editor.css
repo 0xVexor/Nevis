@@ -1,5 +1,5 @@
 /* Document surface, Editor Dock & Picker, Slash Menu Sheet, Keyboard rules, Table Pill, Code & Mermaid. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* Document Surface (Phones & Tablets) — flex column exactly like apps/ios/Engine/editor.css:50-52 */
   .app[data-mobile-page] {
     position: fixed;
@@ -303,7 +303,6 @@
     width: 1px;
     background: var(--ds-line);
   }
-  @keyframes iosPickerIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
   .mobile-block-menu.ios-picker {
     position: fixed;
     inset: auto 0 0;
@@ -481,7 +480,7 @@
 
 /* "/" menu on phones and tablets: the bottom sheet of the iOS app (apps/ios/Engine/editor.css), on top of the editing
    toolbar and the keyboard. menu.ts sets --sheet-top (so the sheet ends at the toolbar) and --sheet-room (the space above it). */
-.slash-menu--sheet.ds-menu--command {
+html[data-app="pwa"] .slash-menu--sheet.ds-menu--command {
   position: fixed !important;
   inset-inline: 0 !important;
   top: var(--sheet-top, auto) !important;
@@ -506,8 +505,7 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
-@keyframes slashSheetIn { from { transform: translateY(16px); opacity: 0; } }
-.slash-menu--sheet.ds-menu--command::before {
+html[data-app="pwa"] .slash-menu--sheet.ds-menu--command::before {
   content: '';
   flex: none;
   inline-size: 36px;
@@ -516,8 +514,8 @@
   background: var(--ds-line-strong, var(--ds-line));
   margin: 8px auto 4px;
 }
-.slash-menu--sheet > .ds-menu-head { flex: none; padding: 2px 16px 8px; font-size: 15px; font-weight: 700; color: var(--ds-text); text-transform: none; letter-spacing: 0; }
-.slash-menu--sheet .ds-menu-list {
+html[data-app="pwa"] .slash-menu--sheet > .ds-menu-head { flex: none; padding: 2px 16px 8px; font-size: 15px; font-weight: 700; color: var(--ds-text); text-transform: none; letter-spacing: 0; }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-list {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;
@@ -529,8 +527,8 @@
   flex-direction: column;
   gap: 2px;
 }
-.slash-menu--sheet .ds-menu-list > .ds-menu-head { font-size: 12px; font-weight: 600; color: var(--ds-text-2); margin: 10px 8px 6px; padding: 0; }
-.slash-menu--sheet .ds-menu-item {
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-list > .ds-menu-head { font-size: 12px; font-weight: 600; color: var(--ds-text-2); margin: 10px 8px 6px; padding: 0; }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-item {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -543,9 +541,9 @@
   background: transparent;
   color: var(--ds-text);
 }
-.slash-menu--sheet .ds-menu-item.hot,
-.slash-menu--sheet .ds-menu-item:active { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); }
-.slash-menu--sheet .ds-menu-ic {
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-item.hot,
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-item:active { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-ic {
   display: grid;
   place-items: center;
   flex: none;
@@ -558,14 +556,14 @@
   font-weight: 650;
   font-size: 14px;
 }
-.slash-menu--sheet .ds-menu-item.hot .ds-menu-ic { background: var(--ds-raised); }
-.slash-menu--sheet .ds-menu-label { display: grid; flex: 1; gap: 1px; min-inline-size: 0; }
-.slash-menu--sheet .ds-menu-label b { font-size: 14.5px; font-weight: 600; color: var(--ds-text); }
-.slash-menu--sheet .ds-menu-label small { font-size: 12px; color: var(--ds-text-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slash-menu--sheet .ds-menu-foot { display: none; }
-.slash-menu--sheet .ds-menu-empty { padding: 16px; text-align: center; font-size: 13.5px; color: var(--ds-text-2); }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-item.hot .ds-menu-ic { background: var(--ds-raised); }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-label { display: grid; flex: 1; gap: 1px; min-inline-size: 0; }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-label b { font-size: 14.5px; font-weight: 600; color: var(--ds-text); }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-label small { font-size: 12px; color: var(--ds-text-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-foot { display: none; }
+html[data-app="pwa"] .slash-menu--sheet .ds-menu-empty { padding: 16px; text-align: center; font-size: 13.5px; color: var(--ds-text-2); }
 
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* With the keyboard open the home indicator is hidden under it: no safe-area gap between the toolbar and the keyboard,
      and mask the bottom edge so page text never bleeds under the floating dock bar. */
   .app[data-mobile-page][data-keyboard] .mobile-block-wrap {
@@ -588,7 +586,7 @@
    by an opaque fixed strip (WebKit also extends a solid strip > 10px into the system area); the top bars and the page
    start below it. Browser tabs, Android and desktop are unchanged. */
 @supports (-webkit-touch-callout: none) {
-  @media (display-mode: standalone) and (max-width: 1024px) and (orientation: portrait) {
+  @media (display-mode: standalone) and (orientation: portrait) {
     /* Status bar uses black-translucent so the app background runs edge-to-edge with no white strip or extra gap. */
     :root { --edge-ramp: 0px; }
     .app[data-mobile-page]::before {
@@ -604,11 +602,11 @@
   }
 }
 
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* the document itself never scrolls on phones (only the page's scroller does), and the page does not bounce: the bounce
      at the top made the hide-on-scroll bar flicker */
-  html:has(.app[data-mobile-page]),
-  html:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  &:has(.app[data-mobile-page]),
+  &:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
   .app[data-mobile-page] .scroller { overscroll-behavior-y: none; position: relative; }
 
   /* Exact iOS floating 3-dot pill above focused table (matches apps/ios/Engine/editor.css:151-153) with generous touch hit-area */
@@ -865,3 +863,6 @@
   }
 
 }
+
+@keyframes iosPickerIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes slashSheetIn { from { transform: translateY(16px); opacity: 0; } }

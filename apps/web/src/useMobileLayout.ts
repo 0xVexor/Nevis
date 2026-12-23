@@ -1,24 +1,27 @@
-import { useEffect, useState } from 'react'
+import { detectAppRuntime, useIsPwa, useViewportLayout } from './bootstrap/detectRuntime'
 
-/** Breakpoint matching phones and tablets (up to 1024px) for the unified iOS-style mobile/tablet experience. */
-export const MOBILE_TABLET_MEDIA = '(max-width: 1024px)'
-
-export function isMobileViewport(): boolean {
-  return typeof matchMedia === 'function' && matchMedia(MOBILE_TABLET_MEDIA).matches
+/**
+ * Presentation hook indicating whether the app is running as the installed PWA.
+ * Strictly driven by application runtime (`display-mode: standalone` / `navigator.standalone`),
+ * NEVER by viewport width, touch capability, or user agent.
+ */
+export function useMobileLayout(): boolean {
+  return useIsPwa()
 }
 
-export function useMobileLayout(): boolean {
-  const [mobile, setMobile] = useState(isMobileViewport)
-  useEffect(() => {
-    const query = matchMedia(MOBILE_TABLET_MEDIA)
-    const change = () => setMobile(query.matches)
-    change()
-    query.addEventListener('change', change)
-    window.addEventListener('resize', change)
-    return () => {
-      query.removeEventListener('change', change)
-      window.removeEventListener('resize', change)
-    }
-  }, [])
-  return mobile
+export function isMobileViewport(): boolean {
+  return detectAppRuntime() === 'pwa'
+}
+
+/**
+ * Pure viewport width hook for responsive browser Web layouts (e.g., collapsing the Web sidebar into a drawer).
+ * Never switches application runtime.
+ */
+export function useCompactViewport(): boolean {
+  return useViewportLayout() === 'compact'
+}
+
+export function useNarrowViewport(): boolean {
+  const v = useViewportLayout()
+  return v === 'compact' || v === 'medium'
 }

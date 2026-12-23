@@ -12,7 +12,10 @@ import { appInfo, getDesktopPreference, isDesktop, onWindowFlush, setDesktopPref
 import { installTranslator } from './i18n'
 import { apply as applyDeviceSettings, restoreDesktopSettings, useSettings } from './deviceSettings'
 import { Workspace } from './workspace'
-import { WorkspaceView } from './WorkspaceView'
+import { AppBootstrap } from './bootstrap/AppBootstrap'
+import { RuntimeProvider } from './bootstrap/detectRuntime'
+import { InstallProvider } from './installation/InstallProvider'
+import { initInstallCapture } from './installation/useInstallPrompt'
 import { go, useRoute } from './router'
 import { PublicShareView } from './views/PublicShareView'
 import { Brand } from './shell/Brand'
@@ -26,10 +29,10 @@ import '@nevis/editor/editor.css'
 import './app.css'
 import './ds/commands.css'
 import './style.css'
-import './ios-mobile.css'
 
 installTranslator()
 applyDeviceSettings()
+initInstallCapture()
 
 declare global { interface Window { __lab?: Lab; __labReady?: Promise<void> } }
 
@@ -424,7 +427,7 @@ function Home({ who, recoveryKey, onSignedOut }: { who: Me; recoveryKey?: string
     setError(t('This workspace was deleted on another device.'))
     void workspaces().then(setList, error => setError(errText(error)))
   }
-  if (open) return <WorkspaceView ws={open.ws} onSignOut={() => void leave()} onWorkspaces={() => void back()} onWorkspaceDeleted={() => void handleWorkspaceDeleted()} workspaceName={list?.find(w => w.id === open.ws.ws)?.name} />
+  if (open) return <AppBootstrap ws={open.ws} onSignOut={() => void leave()} onWorkspaces={() => void back()} onWorkspaceDeleted={() => void handleWorkspaceDeleted()} workspaceName={list?.find(w => w.id === open.ws.ws)?.name} />
   return (
     <Frame wide surface="workspaces">
       <h1>{t('Choose a workspace')}</h1>
@@ -589,7 +592,11 @@ if (devWs) {
 } else {
   const renderApp = () => createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      {isDesktop ? <DesktopUpdates><Root /></DesktopUpdates> : <><Root /><UpdatePrompt /></>}
+      <RuntimeProvider>
+        <InstallProvider>
+          {isDesktop ? <DesktopUpdates><Root /></DesktopUpdates> : <><Root /><UpdatePrompt /></>}
+        </InstallProvider>
+      </RuntimeProvider>
     </StrictMode>
   )
   registerServiceWorker()

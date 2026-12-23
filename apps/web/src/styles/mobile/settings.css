@@ -1,5 +1,5 @@
 /* Settings, Templates, Graph, Tasks/Flashcards iOS polish. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* ── iOS Native-Style Mobile Screens: Settings, Templates, Graph, Tasks, Flashcards ── */
 
   /* Settings (1:1 single-column grouped list matching SettingsScreen.swift) */

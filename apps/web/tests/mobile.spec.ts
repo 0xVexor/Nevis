@@ -6,6 +6,13 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 test.skip(({ browserName }) => browserName !== 'webkit', 'the iPhone profile (touch + mobile viewport) is run in WebKit')
 test.setTimeout(90_000)
 
+test.beforeEach(async ({ page }) => {
+  // Emulate installed iPhone Home Screen PWA launch.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  })
+})
+
 test('at phone width: the creation menu, a new page, writing Persian, Settings, no sideways overflow', async ({ page }) => {
   const name = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
   await page.goto('/')

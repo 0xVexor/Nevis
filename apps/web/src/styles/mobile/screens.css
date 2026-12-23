@@ -1,5 +1,5 @@
 /* Files, Trash, Tasks, Flashcards, Graph, Palette mobile views. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* iOS FilesScreen */
   .ios-files-screen {
     max-width: 780px;

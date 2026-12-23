@@ -1,5 +1,5 @@
 /* Home Feed, Top Bar, Floating Glass Dock, Pages Tab. */
-@media (max-width: 1024px) {
+html[data-app="pwa"] {
   /* iOS HomeTopBar */
   .mhs-header {
     position: absolute;
