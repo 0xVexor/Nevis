@@ -1,0 +1,688 @@
+/* Home Feed, Top Bar, Floating Glass Dock, Pages Tab. */
+@media (max-width: 1024px) {
+  /* iOS HomeTopBar */
+  .mhs-header {
+    position: absolute;
+    inset-block-start: env(safe-area-inset-top);
+    inset-inline: 0;
+    z-index: 12;
+    height: 56px;
+    padding-inline: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: transparent;
+  }
+  .mhs-header button,
+  .mhs-navigation button,
+  .mhs-recent button,
+  .mhs-card,
+  .mhs-tile {
+    font: inherit;
+    cursor: pointer;
+  }
+  .mhs-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    max-width: 46%;
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-raised) 92%, transparent);
+    color: var(--ds-text);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .mhs-brand .brand-mark { color: var(--ds-accent); flex: none; }
+  .mhs-brand b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mhs-sync-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--ds-accent);
+  }
+  .mhs-sync-dot.is-off { background: var(--ds-text-3); }
+  .mhs-sync-dot.is-syncing { opacity: 0.55; }
+  .mhs-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  @media (max-width: 375px) {
+    .mhs-header { padding-inline: 12px; }
+    .mhs-brand { padding: 6px 9px; font-size: 12.5px; }
+    .mhs-top-actions { gap: 4px; }
+    .mhs-top-actions .ios-ds-icon-btn { width: 32px; height: 32px; }
+  }
+
+  /* iOS Home Feed */
+  .mobile-home-study {
+    max-width: 720px;
+    margin-inline: auto;
+    padding: 10px 18px calc(116px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .mhs-greet {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .mhs-greet-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .mhs-date { font-size: 12px; font-weight: 650; color: var(--ds-accent); }
+  .mhs-greet-text h1 {
+    margin: 0;
+    font-size: 29px;
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ds-text);
+  }
+  .mhs-cloud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    max-width: 44%;
+    min-height: 32px;
+    padding: 6px 11px;
+    border: 0;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-accent) 13%, transparent);
+    color: var(--ds-accent);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  .mhs-cloud-pill:active:not(:disabled) { transform: scale(0.96); opacity: 0.85; }
+  .mhs-cloud-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mhs-cloud-pill.is-offline {
+    background: color-mix(in srgb, var(--ds-text-3) 14%, transparent);
+    color: var(--ds-text-2);
+  }
+
+  /* Continue writing Hero Card */
+  .mhs-continue { min-width: 0; }
+  .mhs-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 100%;
+    min-width: 0;
+    padding: 18px;
+    text-align: start;
+    border-radius: var(--ios-card-r);
+    border: 1px solid var(--ds-line);
+    background: linear-gradient(135deg, var(--ds-raised), color-mix(in srgb, var(--ds-accent) 5%, var(--ds-raised)));
+    color: var(--ds-text);
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+  .mhs-card:active { transform: scale(0.985); }
+  .mhs-card-watermark {
+    position: absolute;
+    top: 12px;
+    inset-inline-end: 14px;
+    color: var(--ds-accent);
+    opacity: 0.08;
+    pointer-events: none;
+  }
+  .mhs-card-top {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mhs-card-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .mhs-card-time { font-size: 11.5px; color: var(--ds-text-3); }
+  .mhs-card-title-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mhs-card strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 22px;
+    font-weight: 720;
+    line-height: 1.35;
+    margin: 0;
+    color: var(--ds-text);
+  }
+  .mhs-excerpt {
+    position: relative;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ds-text-2);
+  }
+  .mhs-card-foot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .mhs-week-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ds-text-2);
+  }
+  .mhs-week-dot i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ds-accent);
+  }
+  .mhs-keep-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ds-accent) 26%, transparent);
+    color: var(--ds-accent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* 2x2 (4-col on tablets) Quick Action Tiles */
+  .mhs-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (min-width: 720px) and (max-width: 1024px) {
+    .mhs-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .mhs-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-tile-r);
+    background: var(--ds-raised);
+    color: var(--ds-text);
+    text-align: start;
+    min-width: 0;
+  }
+  .mhs-tile:active { transform: scale(0.985); }
+  .mhs-tile-ic {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: var(--ios-sm-r);
+  }
+  .mhs-tile-ic--accent { background: color-mix(in srgb, var(--ds-accent) 14%, transparent); color: var(--ds-accent); }
+  .mhs-tile-ic--green { background: color-mix(in srgb, var(--ios-success) 14%, transparent); color: var(--ios-success); }
+  .mhs-tile-ic--purple { background: color-mix(in srgb, var(--ios-purple) 14%, transparent); color: var(--ios-purple); }
+  .mhs-tile-ic--orange { background: color-mix(in srgb, var(--ios-amber) 14%, transparent); color: var(--ios-warn); }
+  .mhs-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mhs-tile-text b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mhs-tile-text small { font-size: 11.5px; color: var(--ds-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 14-day Activity Card */
+  .mhs-activity {
+    padding: 14px;
+    border-radius: var(--ios-card-r);
+    border: 1px solid var(--ds-line);
+    background: var(--ds-raised);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mhs-activity header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mhs-activity header span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ds-accent);
+  }
+  .mhs-activity header small {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ds-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .mhs-activity-bars {
+    height: 32px;
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  .mhs-activity-bar {
+    flex: 1;
+    min-height: 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ds-line) 75%, transparent);
+    transition: height 0.25s ease, opacity 0.2s ease;
+  }
+  .mhs-activity-bar.is-active,
+  .mhs-activity-bar.is-today {
+    background: var(--ds-accent);
+  }
+  .mhs-activity-bar.is-today {
+    opacity: 1;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-accent) 30%, transparent);
+  }
+
+  /* Recent Pages Card */
+  .mhs-recent {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mhs-recent header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mhs-recent h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .mhs-see-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  .mhs-see-all:active { transform: scale(0.96); opacity: 0.85; }
+  .mhs-recent-card,
+  .ios-grouped-card {
+    border-radius: var(--ios-card-r);
+    border: 1px solid var(--ds-line);
+    background: var(--ds-raised);
+    overflow: hidden;
+  }
+  .mhs-voice-wrap {
+    max-width: 720px;
+    margin: 6px auto -4px;
+    padding-inline: 18px;
+  }
+  .app[data-mobile-dock] .mhs-voice-wrap .voice-rec-bar {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    width: 100%;
+    max-inline-size: none;
+    margin: 0;
+  }
+  .mhs-row {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: var(--ds-raised);
+  }
+  .mhs-row-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 11px;
+    padding-inline-start: 14px;
+    padding-inline-end: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--ds-text);
+    text-align: start;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .mhs-row-btn:active { background: color-mix(in srgb, var(--ds-text) 4%, transparent); }
+  .mhs-row-swipe { border-top: 1px solid var(--ds-line); }
+  .mhs-row-swipe:first-child { border-top: 0; }
+  .mhs-row-ic,
+  .ios-page-row-ic {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+  }
+  /* Avoid double nested rounded tile inside Home/Pages icon containers */
+  .mhs-row-ic .pg-ic.tile,
+  .ios-page-row-ic .pg-ic.tile,
+  .ios-folder-tile-ic .pg-ic.tile {
+    background: transparent !important;
+    width: auto;
+    height: auto;
+  }
+  .mhs-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mhs-row-main strong {
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mhs-row-main small {
+    font-size: 12px;
+    color: var(--ds-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mhs-row-time {
+    flex: none;
+    padding: 3px 8px;
+    border-radius: max(5px, calc(var(--ios-sm-r) * 0.65));
+    background: var(--ds-bg);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ds-text-2);
+    white-space: nowrap;
+  }
+  .mhs-row-chev { color: var(--ds-text-3); flex: none; }
+
+  /* Floating Glass iOS Dock */
+  .mhs-navigation {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 15;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px calc(10px + env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+  .mhs-dock {
+    position: relative;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: max(20px, calc(var(--ios-card-r) + 6px));
+    border: 1px solid color-mix(in srgb, var(--ds-line) 85%, white 15%);
+    background: color-mix(in srgb, var(--ds-raised) 84%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 55%, transparent), 0 12px 28px rgba(0, 0, 0, 0.14);
+    touch-action: none;
+  }
+  .mhs-dock-tip {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    transform: translateX(-50%);
+    padding: 5px 10px;
+    border-radius: var(--ios-sm-r);
+    border: 1px solid var(--ds-line);
+    background: color-mix(in srgb, var(--ds-raised) 90%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ds-text);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .mhs-dock button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 54px;
+    height: 50px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ios-tile-r);
+    background: transparent;
+    color: var(--ds-text-2);
+  }
+  .mhs-dock button[aria-current="page"] {
+    color: var(--ds-accent);
+    font-weight: 650;
+  }
+  .mhs-dock button span {
+    width: 36px;
+    height: 30px;
+    border-radius: max(10px, var(--ios-sm-r));
+    background: color-mix(in srgb, var(--ds-text) 5%, transparent);
+    display: grid;
+    place-items: center;
+    transition: transform 0.16s var(--ds-ease), background 0.16s var(--ds-ease);
+  }
+  .mhs-dock button[aria-current="page"] span {
+    background: color-mix(in srgb, var(--ds-accent) 15%, transparent);
+    color: var(--ds-accent);
+  }
+  .mhs-dock small {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .mhs-dock-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ds-accent);
+  }
+  .mhs-dock-sep {
+    width: 1px;
+    height: 28px;
+    background: var(--ds-line);
+    margin-inline: 2px;
+  }
+  .mhs-dock .mhs-primary { padding-inline: 4px; color: var(--ds-text-2); }
+  .mhs-dock .mhs-primary span {
+    width: 34px;
+    height: 34px;
+    border-radius: max(10px, var(--ios-sm-r));
+    background: var(--ds-accent);
+    color: #fff;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--ds-accent) 28%, transparent);
+  }
+
+  /* iOS Pages Tab (HomePagesTab) */
+  .ios-pages-tab {
+    max-width: 720px;
+    margin-inline: auto;
+    padding: 10px 16px calc(116px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ios-pages-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ios-pages-head h1 { margin: 0; font-size: 30px; font-weight: 750; letter-spacing: -0.025em; }
+  .ios-pages-title { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .ios-pages-count {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ds-text-2);
+    background: var(--ds-sunk);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ios-pages-head-acts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .ios-pages-empty-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; }
+  .ios-trash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-sm-r);
+    background: var(--ds-raised);
+    color: var(--ds-text-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  .ios-trash-pill:active { transform: scale(0.96); opacity: 0.85; }
+  .ios-search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    min-height: 44px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-tile-r);
+    background: var(--ds-raised);
+    color: var(--ds-text-2);
+    transition: border-color 0.15s ease;
+  }
+  .ios-search-box:focus-within { border-color: var(--ds-accent); }
+  .ios-search-box input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ds-text);
+    font: inherit;
+    font-size: 16px;
+    outline: none;
+  }
+  .ios-search-clear {
+    border: 0;
+    background: transparent;
+    color: var(--ds-text-3);
+    padding: 6px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .ios-pages-empty { color: var(--ds-text-2); padding: 12px 4px; margin: 0; }
+  .ios-pages-list-wrap { width: 100%; overflow-x: hidden; }
+  .ios-page-row {
+    display: flex;
+    align-items: center;
+    background: var(--ds-raised);
+  }
+  .ios-grouped-card .ios-swipe-row + .ios-swipe-row,
+  .ios-page-row + .ios-page-row { border-top: 1px solid var(--ds-line); }
+  .ios-page-row-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 11px;
+    padding-inline-start: 12px;
+    padding-inline-end: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--ds-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .ios-page-row-main:active { background: color-mix(in srgb, var(--ds-text) 4%, transparent); }
+  .ios-page-row-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ios-page-row-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ios-page-row-meta { font-size: 12px; color: var(--ds-text-2); }
+  .ios-page-row-chev { color: var(--ds-text-3); flex: none; }
+  .ios-page-row-more {
+    flex: none;
+    width: 36px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--ds-text-2);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  /* iOS Files Tab spacing above floating dock */
+  .app[data-mobile-dock] .fx {
+    max-width: 780px;
+    margin-inline: auto;
+    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+
+}

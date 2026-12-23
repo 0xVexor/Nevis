@@ -155,7 +155,7 @@ export function MobileSettings({
             onChange={e => updateSettings({ fontSize: Number(e.target.value) })}
           />
           <p className="ios-set-sample" style={{ fontSize: s.fontSize }} dir="auto">
-            {locale() === 'fa' ? 'متن نمونه با اندازه انتخاب‌شده شما' : t('Sample text in your chosen size')}
+            {(document.documentElement.lang.startsWith('fa') || locale().startsWith('fa')) ? 'متن نمونه با اندازه انتخاب‌شده شما' : t('Sample text in your chosen size')}
           </p>
         </div>
         <div className="ios-set-divider" />

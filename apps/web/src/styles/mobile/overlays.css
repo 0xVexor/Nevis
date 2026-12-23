@@ -1,0 +1,257 @@
+/* ImageBubble, DrawingModal, ShareDialog, History, Backlinks, PagePanel, Palette, BoardPage. */
+@media (max-width: 1024px) {
+  /* Mobile touch-friendly image action dock (replaces desktop ImageBubble on phones/tablets) */
+  .ios-image-bar {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: calc(12px + env(safe-area-inset-bottom));
+    z-index: 70;
+    border-radius: var(--ios-card-r, 16px);
+    border: 1px solid var(--ds-line);
+    background: color-mix(in srgb, var(--ds-raised) 94%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+    padding: 6px;
+  }
+  .ios-image-bar-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ios-image-bar-scroll::-webkit-scrollbar { display: none; }
+  .ios-img-chip {
+    flex: none;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ios-tile-r, 10px);
+    background: transparent;
+    color: var(--ds-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 600 13px/1 var(--ds-font-ui, sans-serif);
+  }
+  .ios-img-chip.is-active {
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
+  }
+  .ios-img-chip.is-danger {
+    color: var(--ios-danger);
+  }
+  .ios-img-sep {
+    flex: none;
+    width: 1px;
+    height: 20px;
+    background: var(--ds-line);
+  }
+
+  .app[data-mobile-page] .drawing-block .drawing-actions {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 8px 10px 0;
+    opacity: 1;
+  }
+  .app[data-mobile-page] .drawing-block .drawing-actions button {
+    border: 1px solid var(--ds-line);
+    background: var(--ds-sunk);
+    color: var(--ds-text);
+    border-radius: var(--ds-r-sm, 8px);
+    padding: 6px 12px;
+    min-height: 30px;
+    font: 600 12.5px/1.2 var(--ds-font-ui, sans-serif);
+  }
+  .app[data-mobile-page] .drawing-block .drawing-actions button:active {
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
+  }
+
+  .drawing-modal {
+    inset: 0;
+    border-radius: 0;
+  }
+  .drawing-modal .drawing-bar {
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    gap: 8px;
+    background: color-mix(in oklab, var(--ds-raised) 92%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 0.5px solid var(--ds-line);
+  }
+  .drawing-modal .drawing-bar strong {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .drawing-modal .drawing-bar .ds-btn {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--ios-sm-r);
+    font-weight: 600;
+  }
+
+  /* Dialogs (ShareDialog, History, confirmations): iOS bottom-sheet feel */
+  .ds-modal-layer {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .ds-modal-layer .ds-modal {
+    width: 100%;
+    max-width: 640px;
+    max-height: 88dvh;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    background: var(--ds-raised);
+    border: 0;
+    border-top: 0.5px solid var(--ds-line);
+    box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.22);
+    overflow-y: auto;
+  }
+  .ds-modal-layer .ds-modal :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 16px !important;
+    min-height: 40px;
+    border-radius: var(--ios-sm-r, 10px);
+  }
+  .ds-modal-layer .ds-modal-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ds-modal-layer .ds-modal-actions .ds-btn {
+    min-height: 40px;
+    border-radius: var(--ios-sm-r, 10px);
+    font-weight: 600;
+  }
+
+  /* History: stack version list above preview on phones */
+  .hist-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: none;
+  }
+  .hist-list {
+    max-height: 180px;
+    border: 0;
+    border-radius: var(--ios-card-r, 14px);
+    background: var(--ds-sunk);
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .hist-row {
+    border-radius: var(--ios-sm-r, 10px);
+    padding: 10px 12px;
+    min-height: 48px;
+  }
+  .hist-row[aria-pressed='true'] {
+    background: var(--ds-accent-soft);
+    color: var(--ds-accent);
+  }
+  .hist-preview {
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-card-r, 14px);
+    padding: 14px;
+    background: var(--ds-bg);
+    max-height: 42dvh;
+    overflow-y: auto;
+  }
+  .hist-hint {
+    font-size: 12.5px;
+    color: var(--ds-text-2);
+    margin: 0 0 10px;
+  }
+
+  /* Backlinks: iOS grouped card */
+  .app[data-mobile-page] .pg-links {
+    margin-top: 22px;
+    padding: 12px;
+    border-radius: var(--ios-card-r, 14px);
+    background: var(--ds-raised);
+    border: 0.5px solid var(--ds-line);
+  }
+  .app[data-mobile-page] .pg-links h2 {
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--ds-text-2);
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .app[data-mobile-page] .pg-link-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .app[data-mobile-page] .pg-link {
+    min-height: 44px;
+    padding: 8px 6px;
+    border-radius: 0;
+  }
+  .app[data-mobile-page] .pg-link + .pg-link {
+    border-top: 0.5px solid var(--ds-line);
+  }
+
+  /* PagePanel drawer: iOS frosted sheet */
+  .page-drawer {
+    width: min(92vw, 360px);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: color-mix(in oklab, var(--ds-raised) 96%, transparent);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    border-inline-start: 0.5px solid var(--ds-line);
+  }
+  .page-drawer .pp-head {
+    min-height: 52px;
+    padding: 8px 14px;
+  }
+  .page-drawer .pp-row {
+    min-height: 44px;
+    border-radius: var(--ios-sm-r, 10px);
+  }
+
+  /* Palette filter bar */
+  .ds-command-adv {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 12px;
+  }
+  .ds-command-adv::-webkit-scrollbar { display: none; }
+  .ds-command-adv .ds-command-select {
+    flex: none;
+    font-size: 14px !important;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: var(--ios-sm-r);
+    background: var(--ds-sunk);
+    border: 0;
+  }
+
+  /* BoardPage mobile header */
+  .board .board-head {
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    gap: 8px;
+    min-height: calc(52px + env(safe-area-inset-top));
+    background: color-mix(in oklab, var(--ds-raised) 92%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border-bottom: 0.5px solid var(--ds-line);
+  }
+  .board .board-title {
+    font-size: 16px !important;
+    font-weight: 650;
+    min-width: 0;
+  }
+  .board .board-save {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+}

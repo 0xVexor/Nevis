@@ -1,0 +1,223 @@
+/* Mobile iOS Design System tokens, touch ergonomics, and base layout rules. */
+:root {
+  --ios-danger: #dc2626;
+  --ios-danger-alt: #d93838;
+  --ios-danger-soft: #d4493b;
+  --ios-success: #16a34a;
+  --ios-warn: #d97706;
+  --ios-amber: #f59e0b;
+  --ios-orange: #ea580c;
+  --ios-info: #2563eb;
+  --ios-purple: #8b5cf6;
+  --ios-on-accent: #ffffff;
+  /* GitHub Dark syntax palette for iOS-parity code blocks (matches packages/editor/src/editor.css) */
+  --ios-code-bg: #0d1117;
+  --ios-code-surface: #161b22;
+  --ios-code-border: #363d47;
+  --ios-code-fg: #e6edf3;
+  --ios-code-fg-soft: #c9d1d9;
+  --ios-code-muted: #8b949e;
+  --ios-code-keyword: #ff7b72;
+  --ios-code-string: #a5d6ff;
+  --ios-code-number: #79c0ff;
+  --ios-code-func: #d2a8ff;
+  --ios-code-attr: #ffa657;
+  --ios-code-err: #ffa198;
+}
+
+@media (max-width: 1024px) {
+  .desktop-home-study { display: none; }
+  .mobile-home-study { display: block; }
+
+  /* Native iOS touch feel: suppress grey tap-highlight flashes, stop double-tap zoom, and add crisp pressed feedback. */
+  .app[data-mobile-dock],
+  .app[data-mobile-sub],
+  .app[data-mobile-page] {
+    touch-action: manipulation;
+  }
+  /* Prevent iOS Safari auto-zoom on focus (requires >= 16px computed font-size on inputs/selects). */
+  .app[data-mobile-dock] :is(input:not([type='checkbox']):not([type='radio']), select),
+  .app[data-mobile-sub] :is(input:not([type='checkbox']):not([type='radio']), textarea, select),
+  .app[data-mobile-page] :is(input:not([type='checkbox']):not([type='radio']), textarea:not(.pg-title), select),
+  .ds-command-dialog input,
+  .lang-search,
+  .plp-search input,
+  .ios-prompt-input,
+  .mobile-link-form input {
+    font-size: 16px !important;
+  }
+  .app[data-mobile-dock] :is(button, a),
+  .app[data-mobile-sub] :is(button, a),
+  .app[data-mobile-page] :is(button, a) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ios-page-row-main:active,
+  .mhs-row:active,
+  .ios-file-row-main:active,
+  .ios-sheet-row:active,
+  .ios-command-row:active,
+  .ios-folder-tile-main:active {
+    background: color-mix(in srgb, var(--ds-text) 5%, transparent);
+  }
+  /* Touch devices have no :hover — keep Drawing controls accessible while editing. */
+  .app[data-mobile-page][data-mobile-editing] .drawing-block .drawing-actions {
+    opacity: 0.92;
+    pointer-events: auto;
+  }
+  .app[data-mobile-page] .img-fig.ProseMirror-selectednode .img-bar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* Hide desktop column/section drag handles on mobile (including grips portaled to body) & stack multi-column layouts vertically (matches iOS). */
+  body:has(.app[data-mobile-page]) :is(.drag-handle, [data-drag-handle], .section-drag-surface, [data-layout-drag-surface], .layout-resizers, .layout-resizer, .ds-grip, .slash-preview, .layout-snap-hover-outline),
+  .app[data-mobile-page] :is(.drag-handle, [data-drag-handle], .section-drag-surface, [data-layout-drag-surface], .layout-resizers, .layout-resizer, .ds-grip, .slash-preview, .layout-snap-hover-outline) {
+    display: none !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  .app[data-mobile-page] :is(.layout-columns, .layout-export) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: var(--ds-s3, 12px);
+  }
+  .app[data-mobile-page] .layout-column {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  /* Unify page/file icon tiles on mobile to match iOS (borderless accent-tinted rounded square, no rainbow clash) */
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent) !important;
+    color: var(--ds-accent) !important;
+  }
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile svg {
+    color: inherit !important;
+  }
+  /* Prevent iOS Safari zoom/jump when tapping tag/property inputs */
+  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page], .ios-sheet) :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+    font-size: 16px !important;
+  }
+
+  .app[data-mobile-dock],
+  .app[data-mobile-sub],
+  .app[data-mobile-page] {
+    --ios-card-r: calc(var(--user-radius, 10px) * 1.5);
+    --ios-tile-r: var(--user-radius, 10px);
+    --ios-sm-r: max(4px, calc(var(--user-radius, 10px) * 0.7));
+    --ds-bg: #f6f4ef;
+    --ds-raised: #ffffff;
+    --ds-line: #e7e4db;
+    --ds-sunk: #efece4;
+    height: 100dvh;
+    background-color: var(--ds-bg);
+    background-image: radial-gradient(
+      circle at 12% 0%,
+      color-mix(in srgb, var(--ds-accent) 16%, transparent),
+      color-mix(in srgb, var(--ds-accent) 4%, transparent) 38%,
+      transparent 66%
+    );
+    background-repeat: no-repeat;
+  }
+  :root[data-theme='dark'] .app[data-mobile-dock],
+  :root[data-theme='dark'] .app[data-mobile-sub],
+  :root[data-theme='dark'] .app[data-mobile-page] {
+    --ds-bg: #131619;
+    --ds-raised: #22262c;
+    --ds-line: #363d47;
+    --ds-sunk: #1c2026;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .app[data-mobile-dock],
+    :root:not([data-theme='light']) .app[data-mobile-sub],
+    :root:not([data-theme='light']) .app[data-mobile-page] {
+      --ds-bg: #131619;
+      --ds-raised: #22262c;
+      --ds-line: #363d47;
+      --ds-sunk: #1c2026;
+    }
+  }
+  .app[data-mobile-page] {
+    --ds-bg: #fcfcfb;
+    background-image: none;
+  }
+  :root[data-theme='dark'] .app[data-mobile-page] { --ds-bg: #191c20; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .app[data-mobile-page] { --ds-bg: #191c20; }
+  }
+
+  .app[data-mobile-dock] > .side,
+  .app[data-mobile-dock] > .context-panel,
+  .app[data-mobile-dock] .main > .topbar,
+  .app[data-mobile-sub] > .side,
+  .app[data-mobile-sub] > .context-panel,
+  .app[data-mobile-sub] .main > .topbar,
+  .app[data-mobile-page] > .side,
+  .app[data-mobile-page] > .context-panel,
+  .app[data-mobile-page] .main > .topbar {
+    display: none;
+  }
+
+  .app[data-mobile-dock] .main,
+  .app[data-mobile-sub] .main,
+  .app[data-mobile-page] .main {
+    min-height: 0;
+    height: 100%;
+    padding-top: env(safe-area-inset-top);
+    background: transparent;
+  }
+  /* .app[data-mobile-page] already applies safe-area-inset-top; make .main flex: 1 so the dock sits cleanly below it. */
+  .app[data-mobile-page] .main {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    padding-top: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app[data-mobile-dock] .main {
+    padding-top: calc(56px + env(safe-area-inset-top));
+  }
+
+  .app[data-mobile-dock] .scroller,
+  .app[data-mobile-sub] .scroller,
+  .app[data-mobile-page] .scroller {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    animation: none;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .app[data-mobile-dock] .scroller::-webkit-scrollbar,
+  .app[data-mobile-sub] .scroller::-webkit-scrollbar,
+  .app[data-mobile-page] .scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Reusable iOS DS 36x36 rounded square button */
+  .ios-ds-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-sm-r);
+    background: color-mix(in srgb, var(--ds-raised) 92%, transparent);
+    color: var(--ds-text);
+    font: inherit;
+    cursor: pointer;
+    transition: transform var(--ds-fast) var(--ds-ease), background var(--ds-fast);
+  }
+  .ios-ds-icon-btn:active { transform: scale(0.96); }
+  .ios-ds-icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+}

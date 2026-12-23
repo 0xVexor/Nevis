@@ -205,4 +205,25 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
 
   await page.goto('/#/trash')
   await expect(page.locator('.ios-trash-screen')).toBeVisible()
+
+  // Verify iOS-parity Settings in both Light & Dark mode (stretched segmented control, Persian sample, zero overflow).
+  await page.goto('/#/settings')
+  await expect(page.getByTestId('settings')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t
+      document.documentElement.style.colorScheme = t
+    }, theme)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await expect(page.locator('.ios-set-sample')).toContainText('متن نمونه')
+  const segWidths = await page.locator('.ios-set-stack .prefs-choice').first().locator('button').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width)))
+  expect(segWidths.length).toBe(3)
+  expect(Math.max(...segWidths) - Math.min(...segWidths)).toBeLessThanOrEqual(4)
+  expect(segWidths[0]!).toBeGreaterThan(80)
+
+  // Verify Graph mobile screen renders with zero horizontal overflow.
+  await page.goto('/#/graph')
+  await expect(page.locator('.gr')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

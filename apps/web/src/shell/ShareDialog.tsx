@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { desktopFetch, isDesktop } from '../desktop'
-import { Button, Dialog, Icon } from '../ds'
+import { Button, Dialog, Icon, MobileSheet } from '../ds'
 import { t } from '../i18n'
+import { useMobileLayout } from '../useMobileLayout'
 
 interface ShareState {
   shared: boolean
@@ -31,6 +32,7 @@ export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose }: {
   onNotify: (msg: string) => void
   onClose: () => void
 }) {
+  const mobile = useMobileLayout()
   const [state, setState] = useState<ShareState | null>(null)
   const [password, setPassword] = useState('')
   const [expiresInHours, setExpiresInHours] = useState(0)
@@ -91,8 +93,7 @@ export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose }: {
     }
   }
 
-  return (
-    <Dialog open title={t('Share publicly')} onClose={onClose}>
+  const body = (
       <div className="ds-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p className="ds-muted" style={{ margin: 0, fontSize: 13 }} dir="auto">
           {pageTitle || t('Untitled')}
@@ -125,6 +126,17 @@ export function ShareDialog({ wsId, pageId, pageTitle, onNotify, onClose }: {
           </div>
         </div>
       </div>
+  )
+  if (mobile) {
+    return (
+      <MobileSheet open title={t('Share publicly')} subtitle={pageTitle || t('Untitled')} onClose={onClose}>
+        {body}
+      </MobileSheet>
+    )
+  }
+  return (
+    <Dialog open title={t('Share publicly')} onClose={onClose}>
+      {body}
     </Dialog>
   )
 }

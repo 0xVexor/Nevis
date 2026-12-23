@@ -1,6 +1,7 @@
 import { commandMatches } from '../../shortcutCommands'
 import { PageIcon } from '../PageIcon'
 import { dirOf, Button, ChipButton, Icon, IconButton, SearchField, Stats, Tag, useMenu } from '../../ds'
+import { useMobileLayout } from '../../useMobileLayout'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { Page } from '../model'
 import { layoutAsync } from './graphLayout'
@@ -30,6 +31,7 @@ const NO_SET = new Set<number>()
  * stays smooth with thousands of pages. The layout is computed in a worker.
  */
 export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPages, relationEdges }: { currentId?: string; onOpen: (id: string) => void; onClose: () => void; pages: Page[]; edges: [string, string][]; relationPages: Page[]; relationEdges: [string, string][] }) {
+  const mobile = useMobileLayout()
   const { open: openMenu, menu } = useMenu()
   const [showRelations, setShowRelations] = useState(false)
   const allPages = useMemo(() => showRelations ? [...pages, ...relationPages] : pages, [pages, relationPages, showRelations])
@@ -587,134 +589,213 @@ export function GraphView({ currentId, onOpen, onClose, pages, edges, relationPa
             </div>
           )}
 
-          {/* find and narrow: search, what is drawn, tags */}
-          <div className="gr-panel gr-find">
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              onEnter={() => found[0] && goTo(found[0].id)}
-              label={t('Find a page')}
-              placeholder={t('Find a page…')}
-              clearLabel={t('Clear')}
-              className="gr-search"
-            />
-            {q && (
-              <div className="gr-found" role="list" aria-label={t('{n} pages found', { n: num(matches.size) })}>
-                {found.length ? found.map((n) => row(n)) : <p className="gr-note">{t('No page with that name is on the map')}</p>}
-                {matches.size > found.length && <p className="gr-note">{t('{n} more lit on the map', { n: num(matches.size - found.length) })}</p>}
+          {mobile ? (
+            <>
+              {/* Native iOS GraphScreen.swift layout: compact top controls bar, subtle stats badge, and bottom selected-node card only when a node is picked */}
+              <div className="ios-gr-controls">
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  onEnter={() => found[0] && goTo(found[0].id)}
+                  label={t('Find a page')}
+                  placeholder={t('Find a page…')}
+                  clearLabel={t('Clear')}
+                  className="ios-gr-search"
+                />
+                {rootPage && (
+                  <button
+                    type="button"
+                    className={'ios-gr-pill' + (scope === 'local' ? ' is-active' : '')}
+                    aria-pressed={scope === 'local'}
+                    onClick={() => setScope(scope === 'local' ? 'all' : 'local')}
+                  >
+                    {scope === 'local' ? t('Around a page') : t('All')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ios-ds-icon-btn ios-gr-fit"
+                  aria-label={t('Fit to screen')}
+                  onClick={() => fit(true)}
+                >
+                  <Icon name="maximize" size={16} />
+                </button>
               </div>
-            )}
-            <div className="ds-seg gr-scope" role="group" aria-label={t('Show')}>
-              <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
-                {t('Whole workspace')}
-              </button>
-              <button type="button" aria-pressed={scope === 'local'} disabled={!rootPage} onClick={() => setScope('local')}>
-                {t('Around a page')}
-              </button>
-            </div>
-            {scope === 'local' && rootPage && (
-              <div className="gr-around">
-                <span className="gr-around-page" dir="auto">
-                  {rootPage.title || t('Untitled')}
-                </span>
-                <div className="ds-seg" role="group" aria-label={t('Links away')}>
-                  {([1, 2, 3] as const).map((d) => (
-                    <button key={d} type="button" aria-pressed={depth === d} title={t('{n} links away', { n: d })} onClick={() => setDepth(d)}>
-                      {num(d)}
+              {q && (
+                <div className="ios-gr-found" role="list" aria-label={t('{n} pages found', { n: num(matches.size) })}>
+                  {found.length ? found.map((n) => row(n)) : <p className="gr-note">{t('No page with that name is on the map')}</p>}
+                  {matches.size > found.length && <p className="gr-note">{t('{n} more lit on the map', { n: num(matches.size - found.length) })}</p>}
+                </div>
+              )}
+              <div className="ios-gr-stats" aria-label={t('Map')}>
+                <span>{num(picked.pages.length)} {t(picked.pages.length === 1 ? 'page' : 'pages')}</span>
+                <span aria-hidden="true">·</span>
+                <span>{num(picked.edges.length)} {t(picked.edges.length === 1 ? 'link' : 'links')}</span>
+              </div>
+              {selNode && (
+                <aside className="ios-gr-selected" aria-label={selNode.title}>
+                  <div className="gr-card-head" dir={dirOf(selNode.title)}>
+                    <span className="gr-card-ic">{selPage ? <PageIcon page={selPage} /> : <Icon name="file-text" />}</span>
+                    <span className="gr-card-title">
+                      <b dir="auto">{selNode.title}</b>
+                      <small>{t(selNode.deg === 1 ? '1 link' : '{n} links', { n: num(selNode.deg) })}</small>
+                    </span>
+                    <button type="button" className="ios-ds-icon-btn" aria-label={t('Close')} onClick={() => setSel(null)}>
+                      <Icon name="x" size={16} />
                     </button>
-                  ))}
+                  </div>
+                  <div className="gr-card-acts">
+                    <Button variant="primary" size="sm" icon={<Icon name="arrow-up-right" size={15} className="ds-flip" />} onClick={() => onOpen(selNode.id)}>
+                      {t('Open page')}
+                    </Button>
+                    <Button size="sm" icon={<Icon name="graph" size={15} />} onClick={() => exploreFrom(selNode.id)} disabled={scope === 'local' && root === selNode.id}>
+                      {t('Explore from here')}
+                    </Button>
+                  </div>
+                  {(conn.to.length > 0 || conn.from.length > 0) && (
+                    <div className="ios-gr-neighbors">
+                      {[...conn.to, ...conn.from].slice(0, 8).map((n) => (
+                        <button key={n.id} type="button" className="ios-gr-chip" onClick={() => goTo(n.id)}>
+                          <span dir="auto">{n.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </aside>
+              )}
+            </>
+          ) : (
+            <>
+              {/* find and narrow: search, what is drawn, tags */}
+              <div className="gr-panel gr-find">
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  onEnter={() => found[0] && goTo(found[0].id)}
+                  label={t('Find a page')}
+                  placeholder={t('Find a page…')}
+                  clearLabel={t('Clear')}
+                  className="gr-search"
+                />
+                {q && (
+                  <div className="gr-found" role="list" aria-label={t('{n} pages found', { n: num(matches.size) })}>
+                    {found.length ? found.map((n) => row(n)) : <p className="gr-note">{t('No page with that name is on the map')}</p>}
+                    {matches.size > found.length && <p className="gr-note">{t('{n} more lit on the map', { n: num(matches.size - found.length) })}</p>}
+                  </div>
+                )}
+                <div className="ds-seg gr-scope" role="group" aria-label={t('Show')}>
+                  <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+                    {t('Whole workspace')}
+                  </button>
+                  <button type="button" aria-pressed={scope === 'local'} disabled={!rootPage} onClick={() => setScope('local')}>
+                    {t('Around a page')}
+                  </button>
                 </div>
-              </div>
-            )}
-            {relationToggle}
-            {tags.length > 0 && (
-              <div className="gr-tags" role="group" aria-label={t('Light up a tag')}>
-                {tags.map((x) => (
-                  <ChipButton key={x} aria-pressed={tag === x} icon={<Icon name="hash" size={12} />} onClick={() => setTag(tag === x ? null : x)}>
-                    <span dir="auto">{x}</span>
-                  </ChipButton>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* the picked page and its links both ways; with nothing picked, the most connected pages */}
-          <aside className="gr-panel gr-card" aria-label={selNode ? selNode.title : t('Most connected')}>
-            {selNode ? (
-              <>
-                <div className="gr-card-head" dir={dirOf(selNode.title)}>
-                  <span className="gr-card-ic">{selPage ? <PageIcon page={selPage} /> : <Icon name="file-text" />}</span>
-                  <span className="gr-card-title">
-                    <b dir="auto">{selNode.title}</b>
-                    <small>{t(selNode.deg === 1 ? '1 link' : '{n} links', { n: num(selNode.deg) })}</small>
-                  </span>
-                  <IconButton label={t('Close')} onClick={() => setSel(null)}>
-                    <Icon name="x" size={16} />
-                  </IconButton>
-                </div>
-                {selPage?.tags?.length ? (
-                  <div className="gr-card-tags">
-                    {selPage.tags.map((x) => (
-                      <Tag key={x} label={x} />
+                {scope === 'local' && rootPage && (
+                  <div className="gr-around">
+                    <span className="gr-around-page" dir="auto">
+                      {rootPage.title || t('Untitled')}
+                    </span>
+                    <div className="ds-seg" role="group" aria-label={t('Links away')}>
+                      {([1, 2, 3] as const).map((d) => (
+                        <button key={d} type="button" aria-pressed={depth === d} title={t('{n} links away', { n: d })} onClick={() => setDepth(d)}>
+                          {num(d)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {relationToggle}
+                {tags.length > 0 && (
+                  <div className="gr-tags" role="group" aria-label={t('Light up a tag')}>
+                    {tags.map((x) => (
+                      <ChipButton key={x} aria-pressed={tag === x} icon={<Icon name="hash" size={12} />} onClick={() => setTag(tag === x ? null : x)}>
+                        <span dir="auto">{x}</span>
+                      </ChipButton>
                     ))}
                   </div>
-                ) : null}
-                <div className="gr-card-acts">
-                  <Button variant="primary" size="sm" icon={<Icon name="arrow-up-right" size={15} className="ds-flip" />} onClick={() => onOpen(selNode.id)}>
-                    {t('Open page')}
-                  </Button>
-                  <Button size="sm" icon={<Icon name="graph" size={15} />} onClick={() => exploreFrom(selNode.id)} disabled={scope === 'local' && root === selNode.id}>
-                    {t('Explore from here')}
-                  </Button>
-                </div>
-                <div className="gr-lists">
-                  <section aria-labelledby="gr-to">
-                    <h3 id="gr-to">
-                      {t('Links to')} <span>{num(conn.to.length)}</span>
-                    </h3>
-                    {conn.to.length ? conn.to.map((n) => row(n)) : <p className="gr-note">{t('This page links to no other page')}</p>}
-                  </section>
-                  <section aria-labelledby="gr-from">
-                    <h3 id="gr-from">
-                      {t('Linked from')} <span>{num(conn.from.length)}</span>
-                    </h3>
-                    {conn.from.length ? conn.from.map((n) => row(n)) : <p className="gr-note">{t('No page links here yet')}</p>}
-                  </section>
-                </div>
-              </>
-            ) : (
-              <>
-                <h3 className="gr-card-sec">{t('Most connected')}</h3>
-                <div className="gr-lists">{top.map((n) => row(n, <em>{num(n.deg)}</em>))}</div>
-                <p className="gr-note">{t('Pick a page on the map to see what it links to and what links to it.')}</p>
-              </>
-            )}
-          </aside>
+                )}
+              </div>
 
-          <div className="gr-panel gr-zoom">
-            <IconButton label={t('Zoom out') + '  −'} onClick={() => zoomAt(1 / 1.3)}>
-              <Icon name="minus" size={16} />
-            </IconButton>
-            <span className="gr-pct" aria-live="polite">
-              {num(pct)}%
-            </span>
-            <IconButton label={t('Zoom in') + '  +'} onClick={() => zoomAt(1.3)}>
-              <Icon name="plus" size={16} />
-            </IconButton>
-            <IconButton label={t('Fit to screen') + '  F'} onClick={() => fit(true)}>
-              <Icon name="maximize" size={16} />
-            </IconButton>
-          </div>
+              {/* the picked page and its links both ways; with nothing picked, the most connected pages */}
+              <aside className="gr-panel gr-card" aria-label={selNode ? selNode.title : t('Most connected')}>
+                {selNode ? (
+                  <>
+                    <div className="gr-card-head" dir={dirOf(selNode.title)}>
+                      <span className="gr-card-ic">{selPage ? <PageIcon page={selPage} /> : <Icon name="file-text" />}</span>
+                      <span className="gr-card-title">
+                        <b dir="auto">{selNode.title}</b>
+                        <small>{t(selNode.deg === 1 ? '1 link' : '{n} links', { n: num(selNode.deg) })}</small>
+                      </span>
+                      <IconButton label={t('Close')} onClick={() => setSel(null)}>
+                        <Icon name="x" size={16} />
+                      </IconButton>
+                    </div>
+                    {selPage?.tags?.length ? (
+                      <div className="gr-card-tags">
+                        {selPage.tags.map((x) => (
+                          <Tag key={x} label={x} />
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="gr-card-acts">
+                      <Button variant="primary" size="sm" icon={<Icon name="arrow-up-right" size={15} className="ds-flip" />} onClick={() => onOpen(selNode.id)}>
+                        {t('Open page')}
+                      </Button>
+                      <Button size="sm" icon={<Icon name="graph" size={15} />} onClick={() => exploreFrom(selNode.id)} disabled={scope === 'local' && root === selNode.id}>
+                        {t('Explore from here')}
+                      </Button>
+                    </div>
+                    <div className="gr-lists">
+                      <section aria-labelledby="gr-to">
+                        <h3 id="gr-to">
+                          {t('Links to')} <span>{num(conn.to.length)}</span>
+                        </h3>
+                        {conn.to.length ? conn.to.map((n) => row(n)) : <p className="gr-note">{t('This page links to no other page')}</p>}
+                      </section>
+                      <section aria-labelledby="gr-from">
+                        <h3 id="gr-from">
+                          {t('Linked from')} <span>{num(conn.from.length)}</span>
+                        </h3>
+                        {conn.from.length ? conn.from.map((n) => row(n)) : <p className="gr-note">{t('No page links here yet')}</p>}
+                      </section>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="gr-card-sec">{t('Most connected')}</h3>
+                    <div className="gr-lists">{top.map((n) => row(n, <em>{num(n.deg)}</em>))}</div>
+                    <p className="gr-note">{t('Pick a page on the map to see what it links to and what links to it.')}</p>
+                  </>
+                )}
+              </aside>
 
-          <Stats
-            className="gr-panel gr-stats"
-            label={t('Map')}
-            items={[
-              { label: t(picked.pages.length === 1 ? 'page' : 'pages'), value: num(picked.pages.length) },
-              { label: t(picked.edges.length === 1 ? 'link' : 'links'), value: num(picked.edges.length) },
-              ...(scope === 'all' && picked.unlinked > 0 ? [{ label: t('without links'), value: num(picked.unlinked) }] : []),
-            ]}
-          />
+              <div className="gr-panel gr-zoom">
+                <IconButton label={t('Zoom out') + '  −'} onClick={() => zoomAt(1 / 1.3)}>
+                  <Icon name="minus" size={16} />
+                </IconButton>
+                <span className="gr-pct" aria-live="polite">
+                  {num(pct)}%
+                </span>
+                <IconButton label={t('Zoom in') + '  +'} onClick={() => zoomAt(1.3)}>
+                  <Icon name="plus" size={16} />
+                </IconButton>
+                <IconButton label={t('Fit to screen') + '  F'} onClick={() => fit(true)}>
+                  <Icon name="maximize" size={16} />
+                </IconButton>
+              </div>
+
+              <Stats
+                className="gr-panel gr-stats"
+                label={t('Map')}
+                items={[
+                  { label: t(picked.pages.length === 1 ? 'page' : 'pages'), value: num(picked.pages.length) },
+                  { label: t(picked.edges.length === 1 ? 'link' : 'links'), value: num(picked.edges.length) },
+                  ...(scope === 'all' && picked.unlinked > 0 ? [{ label: t('without links'), value: num(picked.unlinked) }] : []),
+                ]}
+              />
+            </>
+          )}
         </div>
       )}
       {menu}

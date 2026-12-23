@@ -8,6 +8,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { useAnchor } from './editor/useAnchor'
 import { openLightbox } from './editor/lightbox'
 import { t } from './i18n'
+import { useMobileLayout } from './useMobileLayout'
 
 const WIDTHS = [25, 50, 75, 100]
 
@@ -22,6 +23,7 @@ const Group = ToolbarGroup
 
 /** Floating toolbar over the selected image: size, position, enlarge, remove (same look as the table toolbar). */
 export function ImageBubble({ editor }: { editor: Editor }) {
+  const mobile = useMobileLayout()
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -40,6 +42,40 @@ export function ImageBubble({ editor }: { editor: Editor }) {
   const enlarge = () => {
     const img = (editor.view.nodeDOM(s.pos) as HTMLElement | null)?.querySelector('img')
     if (img?.src) openLightbox({ src: img.src, alt: img.alt })
+  }
+  if (mobile) {
+    return createPortal(
+      <div className="ios-image-bar" role="toolbar" aria-label={t('Image')} onPointerDown={(e) => e.preventDefault()}>
+        <div className="ios-image-bar-scroll">
+          {WIDTHS.map((w) => (
+            <button key={w} type="button" className={'ios-img-chip' + (s.w === w ? ' is-active' : '')} aria-pressed={s.w === w} onClick={() => set({ width: w })}>
+              {w}%
+            </button>
+          ))}
+          <button type="button" className={'ios-img-chip' + (!s.w ? ' is-active' : '')} aria-label={t('Original size')} aria-pressed={!s.w} onClick={() => set({ width: 0 })}>
+            <Icon name="refresh" size={15} />
+          </button>
+          <span className="ios-img-sep" aria-hidden="true" />
+          <button type="button" className={'ios-img-chip' + (s.align === 'left' ? ' is-active' : '')} aria-label={t('Align left')} aria-pressed={s.align === 'left'} onClick={() => set({ align: s.align === 'left' ? '' : 'left' })}>
+            <Icon name="align-left" size={15} />
+          </button>
+          <button type="button" className={'ios-img-chip' + (s.align === 'center' ? ' is-active' : '')} aria-label={t('Center')} aria-pressed={s.align === 'center'} onClick={() => set({ align: s.align === 'center' ? '' : 'center' })}>
+            <Icon name="align-center" size={15} />
+          </button>
+          <button type="button" className={'ios-img-chip' + (s.align === 'right' ? ' is-active' : '')} aria-label={t('Align right')} aria-pressed={s.align === 'right'} onClick={() => set({ align: s.align === 'right' ? '' : 'right' })}>
+            <Icon name="align-right" size={15} />
+          </button>
+          <span className="ios-img-sep" aria-hidden="true" />
+          <button type="button" className="ios-img-chip" aria-label={t('Enlarge')} onClick={enlarge}>
+            <Icon name="maximize" size={15} />
+          </button>
+          <button type="button" className="ios-img-chip is-danger" aria-label={t('Remove image')} onClick={() => editor.chain().focus().deleteSelection().run()}>
+            <Icon name="trash" size={15} />
+          </button>
+        </div>
+      </div>,
+      document.body,
+    )
   }
   return createPortal(
     <Toolbar ref={box} className="image-bubble" label={t('Image')} style={{ position: 'fixed', zIndex: 'var(--ds-z-float)' }} onMouseDown={(e) => e.preventDefault()}>
