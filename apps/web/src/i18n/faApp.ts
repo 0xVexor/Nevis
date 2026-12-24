@@ -307,6 +307,7 @@ export const FA_APP: Record<string, string> = {
   "Show answer": "نمایش پاسخ",
   "Replace the current content of this page with this version? The current content is saved as a version first.": "محتوای فعلی این صفحه با این نسخه جایگزین شود؟ ابتدا محتوای فعلی به‌عنوان یک نسخه ذخیره می‌شود.",
   "Version history": "تاریخچه‌ی نسخه‌ها",
+  "Page actions": "عملیات صفحه",
   "A version is saved automatically when you start editing, at most every 10 minutes.": "هنگام شروع ویرایش، به‌صورت خودکار و حداکثر هر ۱۰ دقیقه یک نسخه ذخیره می‌شود.",
   "No earlier versions yet.": "هنوز نسخه‌ی قبلی‌ای نیست.",
   "{n} words": "{n} کلمه",

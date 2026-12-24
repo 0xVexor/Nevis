@@ -43,5 +43,6 @@ describe('web i18n dictionary hygiene', () => {
     expect(merged['Settings']).toBeTruthy()
     expect(merged['Password']).toBe('رمز عبور')
     expect(merged['Database']).toBe('پایگاه داده')
+    expect(merged['Page actions']).toBe('عملیات صفحه')
   })
 })

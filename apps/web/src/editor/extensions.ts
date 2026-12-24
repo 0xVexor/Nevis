@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import Suggestion from '@tiptap/suggestion'
-import { PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { normalizeFa, insertPageLink, type PageRef } from '@nevis/editor'
 import { t } from '../i18n'
 import { CommandPalette } from './commandPalette'
@@ -16,6 +16,35 @@ import { PhysicalShortcuts } from './physicalShortcuts'
 import { TableColumnResize } from './tableResize'
 import { TableTrailingParagraph } from './tableTrailingParagraph'
 import { MarkdownTab } from './markdownTab'
+
+/**
+ * Prevent WebKit/Safari from scrolling back to a stale off-screen DOM selection
+ * when focusing an unfocused contenteditable editor via primary mousedown
+ * (for example, after closing a modal and scrolling elsewhere in a long page).
+ */
+const PreservePointerFocusScroll = Extension.create({
+  name: 'preservePointerFocusScroll',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            mousedown(view, event) {
+              if (event.button !== 0 || event.shiftKey || !view.editable || view.hasFocus()) return false
+              const el = event.target instanceof Element ? event.target : (event.target as Node | null)?.parentElement
+              if (el?.closest('input, textarea, select, button, a, [contenteditable="false"]')) return false
+              const sel = window.getSelection()
+              if (sel && sel.rangeCount > 0 && view.dom.contains(sel.anchorNode)) {
+                sel.removeAllRanges()
+              }
+              return false
+            },
+          },
+        },
+      }),
+    ]
+  },
+})
 
 /** The app's reference UI replaces the package's minimal demo controls, on the same Yjs schema. */
 export function referenceEditorExtensions(pages: () => PageRef[]) {
@@ -38,5 +67,5 @@ export function referenceEditorExtensions(pages: () => PageRef[]) {
       })]
     },
   })
-  return [LayoutGroup, LayoutColumn, LayoutSafety, DragHandle, SlashCommand, PageLinks, CommandPalette, CodeBlock, MathBlock, MathInline, MathAuto, MermaidBlock, Image, Table, TableColumnResize, TableTrailingParagraph, Drawing, PhysicalShortcuts, MarkdownTab, Extension.create({ name: 'floatingBars' })]
+  return [PreservePointerFocusScroll, LayoutGroup, LayoutColumn, LayoutSafety, DragHandle, SlashCommand, PageLinks, CommandPalette, CodeBlock, MathBlock, MathInline, MathAuto, MermaidBlock, Image, Table, TableColumnResize, TableTrailingParagraph, Drawing, PhysicalShortcuts, MarkdownTab, Extension.create({ name: 'floatingBars' })]
 }

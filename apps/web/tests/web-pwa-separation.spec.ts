@@ -69,6 +69,14 @@ test.describe('Web vs Installed PWA architectural separation', () => {
     await page.locator('input[name=username]').blur()
     await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 3_000 })
 
+    // On registration (4-field form), the banner must never overlap the primary submit button
+    await page.getByTestId('auth-switch').click()
+    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 3_000 })
+    const submitBox = (await page.getByTestId('auth-submit').boundingBox())!
+    const bannerBox = (await page.getByTestId('install-banner').boundingBox())!
+    expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(bannerBox.y)
+    await page.getByTestId('auth-switch').click()
+
     // Sensitive auth flow (forgot/recover) suppresses the banner
     await page.getByTestId('auth-forgot').click()
     await expect(page.getByTestId('install-banner')).toHaveCount(0)

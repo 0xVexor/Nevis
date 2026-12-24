@@ -1,5 +1,12 @@
 /* Dedicated Nevis PWA Installation Invitation & Instructional Sheet (Browser Web only). */
 
+/* Reserve vertical space on auth/onboarding screens so the fixed install banner
+   never overlaps form submit actions (e.g. registration button on compact screens). */
+:root[data-install-banner='open'] .onb[data-surface] .onb-stage {
+  padding-block-start: var(--ds-s4);
+  padding-block-end: calc(var(--nevis-install-banner-h, 168px) + 28px + env(safe-area-inset-bottom, 0px));
+}
+
 .nevis-install-banner {
   position: fixed;
   inset-inline: 12px;

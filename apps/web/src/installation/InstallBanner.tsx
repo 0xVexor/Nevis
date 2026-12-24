@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppRuntime, usePlatformCapabilities } from '../bootstrap/detectRuntime'
 import { Icon } from '../ds'
@@ -33,6 +33,7 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
   const [settled, setSettled] = useState(false)
   const [typing, setTyping] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
+  const bannerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (runtime !== 'web') return
@@ -64,14 +65,40 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
     }
   }, [runtime, suppressed])
 
-  if (runtime !== 'web' || !shouldShowInvitation || !settled || suppressed || sheetOpen || typing || modalOpen) {
+  const visible = runtime === 'web' && shouldShowInvitation && settled && !suppressed && !sheetOpen && !typing && !modalOpen
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (!visible) {
+      root.removeAttribute('data-install-banner')
+      root.style.removeProperty('--nevis-install-banner-h')
+      return
+    }
+    const syncHeight = () => {
+      const h = bannerRef.current?.offsetHeight
+      if (h) root.style.setProperty('--nevis-install-banner-h', `${h}px`)
+    }
+    root.setAttribute('data-install-banner', 'open')
+    syncHeight()
+    const ro = typeof ResizeObserver !== 'undefined' && bannerRef.current
+      ? new ResizeObserver(syncHeight)
+      : null
+    if (ro && bannerRef.current) ro.observe(bannerRef.current)
+    return () => {
+      ro?.disconnect()
+      root.removeAttribute('data-install-banner')
+      root.style.removeProperty('--nevis-install-banner-h')
+    }
+  }, [visible])
+
+  if (!visible) {
     return null
   }
 
   const title = platform.isTablet ? t('Install Nevis on your tablet') : t('Install Nevis on your phone')
 
   return createPortal(
-    <aside className="nevis-install-banner" role="region" aria-label={title} data-testid="install-banner">
+    <aside ref={bannerRef} className="nevis-install-banner" role="region" aria-label={title} data-testid="install-banner">
       <div className="nevis-install-banner-top">
         <img src="/icon-192.png" alt="Nevis" className="nevis-install-icon" width={44} height={44} />
         <div className="nevis-install-copy">
