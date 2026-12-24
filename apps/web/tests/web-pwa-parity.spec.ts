@@ -687,6 +687,267 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     await webCtx.close()
   })
 
+  test('PWA trash confirmations reject stale restores, newly trashed items, subtree changes, and rapid duplicate clicks across real sync', async ({ browser }) => {
+    const webCtx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      storageState: {
+        cookies: [],
+        origins: [{ origin: 'http://localhost:5174', localStorage: [{ name: 'nevis.device', value: '{"lang":"fa"}' }] }],
+      },
+    })
+    const web = await webCtx.newPage()
+    const username = await signUpAndOpen(web, 'home')
+
+    const ids = await web.evaluate(async () => {
+      const ws = (window as unknown as {
+        __ws: {
+          newPage: (parent?: string, title?: string) => Promise<string>
+          newFolder: (parent?: string, title?: string) => Promise<string>
+          newDatabase: (parent?: string) => Promise<string>
+          newBoard: (parent?: string) => Promise<string>
+          setTitle: (id: string, title: string) => void
+          trash: (id: string) => Promise<void>
+          flushAll: () => Promise<void>
+        }
+      }).__ws
+      const restoreRaceId = await ws.newPage('', 'QA-Restore-Race')
+      const emptyOldId = await ws.newPage('', 'QA-Empty-Old')
+      const emptyNewId = await ws.newPage('', 'QA-Empty-New')
+      const subtreeFolderId = await ws.newFolder('', 'QA-Subtree-Folder')
+      const subtreeChildId = await ws.newPage(subtreeFolderId, 'QA-Subtree-Child')
+      const movingNoteId = await ws.newPage('', 'QA-Moving-Note')
+      const rapidNoteId = await ws.newPage('', 'QA-Rapid-Delete')
+      const unaffectedId = await ws.newPage('', 'QA-Unaffected-Note')
+      const hiddenBoardId = await ws.newBoard('')
+      ws.setTitle(hiddenBoardId, 'QA-Race-Board')
+      const hiddenDbId = await ws.newDatabase('')
+      ws.setTitle(hiddenDbId, 'QA-Race-Database')
+
+      await ws.trash(restoreRaceId)
+      await ws.trash(emptyOldId)
+      await ws.trash(subtreeFolderId)
+      await ws.trash(rapidNoteId)
+      await ws.trash(hiddenBoardId)
+      await ws.trash(hiddenDbId)
+      await ws.flushAll()
+      return {
+        restoreRaceId,
+        emptyOldId,
+        emptyNewId,
+        subtreeFolderId,
+        subtreeChildId,
+        movingNoteId,
+        rapidNoteId,
+        unaffectedId,
+        hiddenBoardId,
+        hiddenDbId,
+      }
+    })
+
+    await web.waitForFunction(async () => {
+      const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+      return st.outbox === 0 && st.unsaved === 0
+    }, null, { timeout: 20_000 })
+
+    // Open Installed PWA in a separate browser context synced to the same account
+    const pwaCtx = await openPwaContext(browser, { width: 390, height: 844 }, true)
+    const pwa = await pwaCtx.newPage()
+    const pwaErrors: string[] = []
+    pwa.on('pageerror', e => pwaErrors.push(String(e)))
+    await signInAndOpen(pwa, username, 'mobile-home-study')
+
+    // Instrument ws.purge in PWA so we observe every actual purge attempt
+    await pwa.evaluate(() => {
+      const ws = (window as unknown as { __ws: { purge: (...args: unknown[]) => Promise<unknown> } }).__ws
+      const calls: string[] = []
+      const orig = ws.purge.bind(ws)
+      ws.purge = async (...args: unknown[]) => {
+        calls.push(String(args[0]))
+        return orig(...args)
+      }
+      ;(window as unknown as { __racePurgeCalls: string[] }).__racePurgeCalls = calls
+    })
+
+    await pwa.goto('/#/trash')
+    const trash = pwa.getByTestId('trash')
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Restore-Race' })).toBeVisible({ timeout: 15_000 })
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Empty-Old' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Subtree-Folder' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Rapid-Delete' })).toBeVisible()
+
+    // 1. Scenario A: Open confirmation for QA-Restore-Race, then restore it from Browser Web via live sync BEFORE confirming
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Restore-Race' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+
+    await web.evaluate(async id => {
+      const ws = (window as unknown as { __ws: { restore: (x: string) => Promise<void>; flushAll: () => Promise<void> } }).__ws
+      await ws.restore(id)
+      await ws.flushAll()
+    }, ids.restoreRaceId)
+    await pwa.waitForFunction(id => {
+      const ws = (window as unknown as { __ws: { isLive: (x: string) => boolean } }).__ws
+      return ws.isLive(id)
+    }, ids.restoreRaceId, { timeout: 20_000 })
+
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('تغییر کرد', { timeout: 5_000 })
+    const afterRestoreRace = await pwa.evaluate(id => ({
+      calls: (window as unknown as { __racePurgeCalls: string[] }).__racePurgeCalls.slice(),
+      live: (window as unknown as { __ws: { isLive: (x: string) => boolean } }).__ws.isLive(id),
+    }), ids.restoreRaceId)
+    expect(afterRestoreRace.calls).toEqual([])
+    expect(afterRestoreRace.live).toBe(true)
+
+    // 2. Scenario B: Open Empty Trash confirmation, then trash QA-Empty-New from Browser Web via live sync BEFORE confirming
+    await trash.locator('.ios-trash-empty-btn').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+
+    await web.evaluate(async id => {
+      const ws = (window as unknown as { __ws: { trash: (x: string) => Promise<void>; flushAll: () => Promise<void> } }).__ws
+      await ws.trash(id)
+      await ws.flushAll()
+    }, ids.emptyNewId)
+    await pwa.waitForFunction(id => {
+      const ws = (window as unknown as { __ws: { tree: { trash: { id: string }[] } } }).__ws
+      return ws.tree.trash.some(r => r.id === id)
+    }, ids.emptyNewId, { timeout: 20_000 })
+
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('تغییر کرد', { timeout: 5_000 })
+    const afterEmptyRace = await pwa.evaluate(targetIds => {
+      const ws = (window as unknown as { __ws: { data: { pages: { id: string }[] } } }).__ws
+      const existing = new Set(ws.data.pages.map(p => p.id))
+      return {
+        calls: (window as unknown as { __racePurgeCalls: string[] }).__racePurgeCalls.slice(),
+        hasOld: existing.has(targetIds.emptyOldId),
+        hasNew: existing.has(targetIds.emptyNewId),
+      }
+    }, ids)
+    expect(afterEmptyRace.calls).toEqual([])
+    expect(afterEmptyRace.hasOld).toBe(true)
+    expect(afterEmptyRace.hasNew).toBe(true)
+
+    // 3. Move a new descendant into pending deletion folder while confirmation is open -> cancelled and protected
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Subtree-Folder' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await pwa.evaluate(async ({ noteId, folderId }) => {
+      const ws = (window as unknown as { __ws: { moveTo: (id: string, parent: string, idx: number) => Promise<boolean> } }).__ws
+      await ws.moveTo(noteId, folderId, 0)
+    }, { noteId: ids.movingNoteId, folderId: ids.subtreeFolderId })
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('تغییر کرد', { timeout: 5_000 })
+    const afterMoveIn = await pwa.evaluate(targetIds => {
+      const ws = (window as unknown as { __ws: { data: { pages: { id: string }[] } } }).__ws
+      const existing = new Set(ws.data.pages.map(p => p.id))
+      return {
+        calls: (window as unknown as { __racePurgeCalls: string[] }).__racePurgeCalls.slice(),
+        hasFolder: existing.has(targetIds.subtreeFolderId),
+        hasMoved: existing.has(targetIds.movingNoteId),
+      }
+    }, ids)
+    expect(afterMoveIn.calls).toEqual([])
+    expect(afterMoveIn.hasFolder).toBe(true)
+    expect(afterMoveIn.hasMoved).toBe(true)
+
+    // 4. Move/restore a child OUT of pending deletion folder while confirmation is open -> cancelled and child stays live
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Subtree-Folder' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await pwa.evaluate(async childId => {
+      const ws = (window as unknown as { __ws: { moveTo: (id: string, parent: string, idx: number) => Promise<boolean> } }).__ws
+      await ws.moveTo(childId, '', 0)
+    }, ids.subtreeChildId)
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('تغییر کرد', { timeout: 5_000 })
+    const afterMoveOut = await pwa.evaluate(targetIds => ({
+      calls: (window as unknown as { __racePurgeCalls: string[] }).__racePurgeCalls.slice(),
+      childLive: (window as unknown as { __ws: { isLive: (x: string) => boolean } }).__ws.isLive(targetIds.subtreeChildId),
+    }), ids)
+    expect(afterMoveOut.calls).toEqual([])
+    expect(afterMoveOut.childLive).toBe(true)
+
+    // 5. Rapid double-click on Confirm Delete executes single permanent deletion exactly once
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Rapid-Delete' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await pwa.evaluate(() => {
+      const btn = document.querySelector<HTMLButtonElement>('.ios-confirm-actions .ios-btn-primary')
+      btn?.click()
+      btn?.click()
+    })
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Rapid-Delete' })).toHaveCount(0, { timeout: 10_000 })
+
+    // Move QA-Moving-Note back to root and restore QA-Subtree-Folder, then verify normal Empty Trash clears reviewed safe notes
+    await pwa.evaluate(async targetIds => {
+      const ws = (window as unknown as {
+        __ws: {
+          moveTo: (id: string, parent: string, idx: number) => Promise<boolean>
+          restore: (id: string) => Promise<void>
+        }
+      }).__ws
+      await ws.moveTo(targetIds.movingNoteId, '', 0)
+      await ws.restore(targetIds.subtreeFolderId)
+    }, ids)
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Empty-Old' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Empty-New' })).toBeVisible()
+
+    // 6. Reviewed Empty Trash purges QA-Empty-Old & QA-Empty-New while preserving hidden Board, hidden Database, and all live notes
+    await trash.locator('.ios-trash-empty-btn').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(trash.locator('.ios-trash-row')).toHaveCount(0, { timeout: 10_000 })
+
+    const finalAudit = await pwa.evaluate(targetIds => {
+      const w = window as unknown as {
+        __racePurgeCalls: string[]
+        __ws: { data: { pages: { id: string }[] }; isLive: (x: string) => boolean }
+      }
+      const existing = new Set(w.__ws.data.pages.map(p => p.id))
+      return {
+        calls: w.__racePurgeCalls.slice(),
+        rapidCount: w.__racePurgeCalls.filter(id => id === targetIds.rapidNoteId).length,
+        hasRapid: existing.has(targetIds.rapidNoteId),
+        hasOld: existing.has(targetIds.emptyOldId),
+        hasNew: existing.has(targetIds.emptyNewId),
+        hasBoard: existing.has(targetIds.hiddenBoardId),
+        hasDb: existing.has(targetIds.hiddenDbId),
+        restoreLive: w.__ws.isLive(targetIds.restoreRaceId),
+        movingLive: w.__ws.isLive(targetIds.movingNoteId),
+        childLive: w.__ws.isLive(targetIds.subtreeChildId),
+        unaffectedLive: w.__ws.isLive(targetIds.unaffectedId),
+      }
+    }, ids)
+
+    expect(finalAudit.rapidCount).toBe(1)
+    expect(finalAudit.calls.sort()).toEqual([ids.emptyNewId, ids.emptyOldId, ids.rapidNoteId].sort())
+    expect(finalAudit.hasRapid).toBe(false)
+    expect(finalAudit.hasOld).toBe(false)
+    expect(finalAudit.hasNew).toBe(false)
+    expect(finalAudit.hasBoard).toBe(true)
+    expect(finalAudit.hasDb).toBe(true)
+    expect(finalAudit.restoreLive).toBe(true)
+    expect(finalAudit.movingLive).toBe(true)
+    expect(finalAudit.childLive).toBe(true)
+    expect(finalAudit.unaffectedLive).toBe(true)
+
+    // Sync back to Browser Web and confirm persisted state matches
+    await pwa.evaluate(() => (window as unknown as { __ws: { flushAll: () => Promise<void> } }).__ws.flushAll())
+    await pwa.waitForFunction(async () => {
+      const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+      return st.outbox === 0 && st.unsaved === 0
+    }, null, { timeout: 20_000 })
+    expect(pwaErrors).toEqual([])
+    await pwaCtx.close()
+
+    await web.goto('/#/all')
+    await expect(web.getByTestId('all-pages')).toContainText('QA-Restore-Race', { timeout: 15_000 })
+    await expect(web.getByTestId('all-pages')).toContainText('QA-Unaffected-Note')
+    await web.goto('/#/trash')
+    await expect(web.getByTestId('trash')).toContainText('QA-Race-Board', { timeout: 15_000 })
+    await expect(web.getByTestId('trash')).toContainText('QA-Race-Database')
+    await expect(web.getByTestId('trash')).not.toContainText('QA-Empty-Old')
+    await expect(web.getByTestId('trash')).not.toContainText('QA-Empty-New')
+    await webCtx.close()
+  })
+
   test('Installation edge cases: cooldown expiry, prompt() exception fallback, storage unavailable, and Tauri suppression', async ({ browser }) => {
     // 1. Cooldown expiration (> 7 days) re-enables install banner
     const ctx1 = await browser.newContext({

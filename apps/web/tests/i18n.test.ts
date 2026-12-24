@@ -51,5 +51,7 @@ describe('web i18n dictionary hygiene', () => {
     expect(merged['Remaining trash items contain boards or databases and can only be permanently deleted on web or desktop.']).toBeTruthy()
     expect(merged['Delete supported items in the trash permanently? Boards, databases, and folders containing them will be kept and can only be permanently deleted on web or desktop.']).toBeTruthy()
     expect(merged['Supported items were deleted. Boards and databases were kept and can be managed on web or desktop.']).toBeTruthy()
+    expect(merged['Trash contents changed while confirmation was open. Please review the updated trash and try again.']).toBeTruthy()
+    expect(merged['Some items were deleted, but trash contents changed before completion. Please review the remaining items.']).toBeTruthy()
   })
 })

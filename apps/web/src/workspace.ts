@@ -292,15 +292,63 @@ export class Workspace {
     return this.moveTo(id, gp.parent, gp.index + 1)
   }
   /** Permanent deletion of a page and everything under it (the trash's "Delete permanently"). Cannot be undone, on any device. */
-  async purge(id: string): Promise<void> {
+  async purge(
+    id: string,
+    opts?: {
+      requireTrashed?: boolean
+      expectedSubtree?: readonly string[]
+      expectedParents?: Readonly<Record<string, string>>
+      expectedTrashed?: Readonly<Record<string, boolean>>
+    },
+  ): Promise<boolean> {
+    const fresh = opts ? await readStructured(this.rt.store) : this.data
+    const pages = fresh.pages
+    const byId = new Map(pages.map(p => [p.id, p]))
+    const root = byId.get(id)
+    if (opts?.requireTrashed && (!root || !root.trashed)) {
+      await this.reload()
+      return false
+    }
     const kids = new Map<string, string[]>()
-    for (const p of this.data.pages) { const l = kids.get(p.parent) ?? []; l.push(p.id); kids.set(p.parent, l) }
+    for (const p of pages) { const l = kids.get(p.parent) ?? []; l.push(p.id); kids.set(p.parent, l) }
     const all: string[] = []
-    const walk = (x: string, depth = 0) => { all.push(x); if (depth < 200) for (const c of kids.get(x) ?? []) walk(c, depth + 1) }
+    const seen = new Set<string>()
+    const walk = (x: string, depth = 0) => {
+      if (seen.has(x)) return
+      seen.add(x)
+      all.push(x)
+      if (depth < 200) for (const c of kids.get(x) ?? []) walk(c, depth + 1)
+    }
     walk(id)
-    for (const x of all) await this.rt.client.purge(x)
-    this.rt.written({ ents: all })
-    await this.reload()
+    if (opts?.expectedSubtree) {
+      const sorted = [...all].sort()
+      if (
+        sorted.length !== opts.expectedSubtree.length ||
+        sorted.some((x, idx) => x !== opts.expectedSubtree![idx])
+      ) {
+        await this.reload()
+        return false
+      }
+      if (opts.expectedParents || opts.expectedTrashed) {
+        for (const x of sorted) {
+          const row = byId.get(x)
+          if (!row) { await this.reload(); return false }
+          if (opts.expectedParents && (row.parent ?? '') !== opts.expectedParents[x]) { await this.reload(); return false }
+          if (opts.expectedTrashed && Boolean(row.trashed) !== opts.expectedTrashed[x]) { await this.reload(); return false }
+        }
+      }
+    }
+    const done: string[] = []
+    try {
+      for (const x of all) {
+        await this.rt.client.purge(x)
+        done.push(x)
+      }
+    } finally {
+      if (done.length > 0) this.rt.written({ ents: done })
+      await this.reload().catch(() => undefined)
+    }
+    return true
   }
   async emptyTrash(): Promise<void> { for (const p of [...this.tree.trash]) await this.purge(p.id) }
   /** Ticks (or unticks) a checklist item of a page, found by its block id, in one Yjs transaction: the page itself changes. */

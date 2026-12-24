@@ -3,15 +3,19 @@ import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
+import {
+  captureEmptyTrashPurgeSnapshot,
+  captureSingleTrashPurgeSnapshot,
+  executeValidatedTrashPurge,
+} from '../shared/trashPurge'
 import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 import { PwaConfirmSheet } from './design-system'
 import { PwaEditor } from './editor/PwaEditor'
 import {
   filterPwaSupportedPages,
+  getPwaUnsupportedIds,
   getPwaUnsupportedRoute,
-  planPwaSafeEmptyTrash,
-  planPwaSafePurge,
 } from './featurePolicy'
 import { PwaViewportProvider } from './platform/PwaViewportProvider'
 import { PwaFiles } from './screens/PwaFiles'
@@ -112,20 +116,35 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       const blockedEmptyMsg = t('Remaining trash items contain boards or databases and can only be permanently deleted on web or desktop.')
       const mixedEmptyConfirmMsg = t('Delete supported items in the trash permanently? Boards, databases, and folders containing them will be kept and can only be permanently deleted on web or desktop.')
       const mixedEmptyDoneMsg = t('Supported items were deleted. Boards and databases were kept and can be managed on web or desktop.')
+      const trashChangedMsg = t('Trash contents changed while confirmation was open. Please review the updated trash and try again.')
+      const partialChangedMsg = t('Some items were deleted, but trash contents changed before completion. Please review the remaining items.')
 
-      const purgeSafeRoots = async (rootIds: readonly string[], notifyPreserved: boolean) => {
-        try {
-          let preserved = notifyPreserved
-          for (const rootId of rootIds) {
-            if (!planPwaSafePurge(ws, rootId).allowed) {
-              preserved = true
-              continue
-            }
-            await ws.purge(rootId)
-          }
-          if (preserved) ws.notify(mixedEmptyDoneMsg)
-        } catch {
+      const openSingleConfirm = (title: string, message: string, label: string, run: () => void) => {
+        let handled = false
+        setConfirmState({
+          title,
+          message,
+          label,
+          onConfirm: () => {
+            if (handled) return
+            handled = true
+            run()
+          },
+        })
+      }
+
+      const handlePurgeResult = (res: Awaited<ReturnType<typeof executeValidatedTrashPurge>>, kind: 'single' | 'empty') => {
+        if (res.status === 'busy') return
+        if (res.status === 'blocked') {
+          ws.notify(kind === 'single' ? blockedItemMsg : blockedEmptyMsg)
+        } else if (res.status === 'changed') {
+          ws.notify(trashChangedMsg)
+        } else if (res.status === 'partial-changed') {
+          ws.notify(partialChangedMsg)
+        } else if (res.status === 'error') {
           ws.notify(t('Could not complete the action. Please try again.'))
+        } else if (res.status === 'purged' && res.protectedRootIds.length > 0) {
+          ws.notify(mixedEmptyDoneMsg)
         }
       }
 
@@ -135,48 +154,30 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
             items={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => p.deletedAt), ws)}
             onRestore={id => void ws.restore(id)}
             onPurge={item => {
-              const plan = planPwaSafePurge(ws, item.id)
-              if (!plan.allowed) {
-                ws.notify(blockedItemMsg)
+              const captured = captureSingleTrashPurgeSnapshot(ws, item.id, getPwaUnsupportedIds(ws))
+              if (!captured.ok) {
+                ws.notify(captured.reason === 'protected-content' ? blockedItemMsg : trashChangedMsg)
                 return
               }
               const msg = t('Delete “{title}” permanently? This cannot be undone on any device.', { title: item.title || t('Untitled') })
-              setConfirmState({
-                title: t('Delete permanently'),
-                message: msg,
-                label: t('Delete'),
-                onConfirm: () => {
-                  const latest = planPwaSafePurge(ws, item.id)
-                  if (!latest.allowed) {
-                    ws.notify(blockedItemMsg)
-                    return
-                  }
-                  void ws.purge(item.id).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
-                },
+              openSingleConfirm(t('Delete permanently'), msg, t('Delete'), () => {
+                void executeValidatedTrashPurge(ws, captured.snapshot, getPwaUnsupportedIds)
+                  .then(res => handlePurgeResult(res, 'single'))
               })
             }}
             onEmpty={() => {
-              const plan = planPwaSafeEmptyTrash(ws)
-              if (plan.safeRootIds.length === 0) {
-                if (plan.protectedRootIds.length > 0) ws.notify(blockedEmptyMsg)
+              const snapshot = captureEmptyTrashPurgeSnapshot(ws, getPwaUnsupportedIds(ws))
+              if (snapshot.roots.length === 0) {
+                if (snapshot.protectedRootIds.length > 0) ws.notify(blockedEmptyMsg)
                 return
               }
-              const hasProtected = plan.protectedRootIds.length > 0
+              const hasProtected = snapshot.protectedRootIds.length > 0
               const msg = hasProtected
                 ? mixedEmptyConfirmMsg
                 : t('Delete everything in the trash permanently? This cannot be undone.')
-              setConfirmState({
-                title: t('Empty trash'),
-                message: msg,
-                label: t('Delete'),
-                onConfirm: () => {
-                  const latest = planPwaSafeEmptyTrash(ws)
-                  if (latest.safeRootIds.length === 0) {
-                    if (latest.protectedRootIds.length > 0) ws.notify(blockedEmptyMsg)
-                    return
-                  }
-                  void purgeSafeRoots(latest.safeRootIds, latest.protectedRootIds.length > 0)
-                },
+              openSingleConfirm(t('Empty trash'), msg, t('Delete'), () => {
+                void executeValidatedTrashPurge(ws, snapshot, getPwaUnsupportedIds)
+                  .then(res => handlePurgeResult(res, 'empty'))
               })
             }}
           />

@@ -3,6 +3,11 @@ import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
+import {
+  captureEmptyTrashPurgeSnapshot,
+  captureSingleTrashPurgeSnapshot,
+  executeValidatedTrashPurge,
+} from '../shared/trashPurge'
 import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 import { WebEditor } from './editor/WebEditor'
@@ -97,18 +102,37 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
     if (route.name === 'cards') return <Suspense fallback={routeLoading}><WebFlashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <WebTasks ws={ws} />
     if (route.name === 'trash') {
+      const trashChangedMsg = t('Trash contents changed while confirmation was open. Please review the updated trash and try again.')
+      const partialChangedMsg = t('Some items were deleted, but trash contents changed before completion. Please review the remaining items.')
+      const notifyWebPurgeResult = (res: Awaited<ReturnType<typeof executeValidatedTrashPurge>>) => {
+        if (res.status === 'changed') ws.notify(trashChangedMsg)
+        else if (res.status === 'partial-changed') ws.notify(partialChangedMsg)
+        else if (res.status === 'error') ws.notify(t('Could not complete the action. Please try again.'))
+      }
+
       return (
         <div data-testid="trash">
           <WebTrash
             items={projectWorkspacePages(ws).filter(p => p.deletedAt)}
             onRestore={id => void ws.restore(id)}
             onPurge={item => {
+              const captured = captureSingleTrashPurgeSnapshot(ws, item.id)
+              if (!captured.ok) {
+                ws.notify(trashChangedMsg)
+                return
+              }
               const msg = t('Delete “{title}” permanently? This cannot be undone on any device.', { title: item.title || t('Untitled') })
-              if (confirm(msg)) void ws.purge(item.id)
+              if (confirm(msg)) {
+                void executeValidatedTrashPurge(ws, captured.snapshot).then(notifyWebPurgeResult)
+              }
             }}
             onEmpty={() => {
+              const snapshot = captureEmptyTrashPurgeSnapshot(ws)
+              if (snapshot.roots.length === 0) return
               const msg = t('Delete everything in the trash permanently? This cannot be undone.')
-              if (confirm(msg)) void ws.emptyTrash()
+              if (confirm(msg)) {
+                void executeValidatedTrashPurge(ws, snapshot).then(notifyWebPurgeResult)
+              }
             }}
           />
         </div>
