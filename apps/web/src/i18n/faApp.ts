@@ -2228,4 +2228,8 @@ export const FA_APP: Record<string, string> = {
   "Seen once": "یک بار دیده شده",
   "Seen {n} times": "{n} بار دیده شده",
   "1 comment": "1 نظر",
+  "This item contains a board or database and can only be permanently deleted on web or desktop.": "این مورد شامل بوم یا پایگاه داده است و فقط در نسخهٔ وب یا دسکتاپ می‌توان آن را برای همیشه حذف کرد.",
+  "Remaining trash items contain boards or databases and can only be permanently deleted on web or desktop.": "موارد باقی‌مانده در سطل زباله شامل بوم یا پایگاه داده هستند و فقط در نسخهٔ وب یا دسکتاپ می‌توان آن‌ها را برای همیشه حذف کرد.",
+  "Delete supported items in the trash permanently? Boards, databases, and folders containing them will be kept and can only be permanently deleted on web or desktop.": "موارد پشتیبانی‌شده در سطل زباله برای همیشه حذف شوند؟ بوم‌ها، پایگاه‌های داده و پوشه‌های دارای آن‌ها نگه داشته می‌شوند و فقط در نسخهٔ وب یا دسکتاپ قابل حذف دائمی هستند.",
+  "Supported items were deleted. Boards and databases were kept and can be managed on web or desktop.": "موارد پشتیبانی‌شده حذف شدند. بوم‌ها و پایگاه‌های داده حفظ شدند و در نسخهٔ وب یا دسکتاپ قابل مدیریت هستند.",
 }

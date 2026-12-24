@@ -10,14 +10,17 @@ export function useFilesOps(
   ws: Workspace,
   { excludeDatabases = false, excludeBoards = false }: { excludeDatabases?: boolean; excludeBoards?: boolean } = {},
 ) {
-  const pages = useMemo(
-    () => projectWorkspacePages(ws).filter(p =>
+  const pages = useMemo(() => {
+    const databaseIds = excludeDatabases ? new Set<string>(ws.data.databases.keys()) : null
+    if (databaseIds) {
+      for (const raw of ws.data.pages) if (raw.type === 'database') databaseIds.add(raw.id)
+    }
+    return projectWorkspacePages(ws).filter(p =>
       !p.deletedAt &&
-      (!excludeDatabases || !ws.data.databases.has(p.id)) &&
-      (!excludeBoards || p.kind !== 'board'),
-    ),
-    [ws.data, ws.search.ready, ws.search.progress.done, excludeDatabases, excludeBoards], // eslint-disable-line react-hooks/exhaustive-deps
-  )
+      (!databaseIds || (!databaseIds.has(p.id) && !p.database)) &&
+      (!excludeBoards || (p.kind !== 'board' && !ws.isBoard(p.id))),
+    )
+  }, [ws, ws.data, ws.search.ready, ws.search.progress.done, excludeDatabases, excludeBoards]) // eslint-disable-line react-hooks/exhaustive-deps
   const stub = (id: string, parent: string | null): Page => ({
     id,
     parentId: parent,

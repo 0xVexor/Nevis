@@ -23,14 +23,17 @@ export function useGraphData(
 ): WorkspaceGraphData {
   const includeDatabases = options?.includeDatabases ?? true
   const includeBoards = options?.includeBoards ?? true
-  const pages = useMemo(
-    () => projectWorkspacePages(ws).filter(p =>
+  const pages = useMemo(() => {
+    const databaseIds = includeDatabases ? null : new Set<string>(ws.data.databases.keys())
+    if (databaseIds) {
+      for (const raw of ws.data.pages) if (raw.type === 'database') databaseIds.add(raw.id)
+    }
+    return projectWorkspacePages(ws).filter(p =>
       !p.deletedAt &&
-      (includeDatabases || !p.database) &&
-      (includeBoards || p.kind !== 'board'),
-    ),
-    [ws.data, ws.search.ready, ws.search.progress.done, includeDatabases, includeBoards], // eslint-disable-line react-hooks/exhaustive-deps
-  )
+      (!databaseIds || (!databaseIds.has(p.id) && !p.database)) &&
+      (includeBoards || (p.kind !== 'board' && !ws.isBoard(p.id))),
+    )
+  }, [ws, ws.data, ws.search.ready, ws.search.progress.done, includeDatabases, includeBoards]) // eslint-disable-line react-hooks/exhaustive-deps
   const visibleIds = useMemo(() => new Set(pages.map(p => p.id)), [pages])
   const edges = useMemo(
     () => ws.search.edges()

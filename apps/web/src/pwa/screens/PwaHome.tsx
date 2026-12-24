@@ -24,8 +24,8 @@ export function PwaHome({
 }) {
   const settings = useSettings()
   const { allProjected, pages, tasks, due, totalCards, reviewTimes, voiceOpen, setVoiceOpen } = useHomeData(ws)
-  const supportedPages = filterPwaSupportedPages(pages)
-  const supportedCount = filterPwaSupportedPages(allProjected).filter(p => !p.deletedAt).length
+  const supportedPages = filterPwaSupportedPages(pages, ws)
+  const supportedCount = filterPwaSupportedPages(allProjected, ws).filter(p => !p.deletedAt).length
 
   return (
     <div data-testid="home">

@@ -7,7 +7,12 @@ import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 import { PwaConfirmSheet } from './design-system'
 import { PwaEditor } from './editor/PwaEditor'
-import { filterPwaSupportedPages, getPwaUnsupportedRoute } from './featurePolicy'
+import {
+  filterPwaSupportedPages,
+  getPwaUnsupportedRoute,
+  planPwaSafeEmptyTrash,
+  planPwaSafePurge,
+} from './featurePolicy'
 import { PwaViewportProvider } from './platform/PwaViewportProvider'
 import { PwaFiles } from './screens/PwaFiles'
 import { PwaHome } from './screens/PwaHome'
@@ -88,7 +93,8 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       return (
         <div data-testid="all-pages">
           <PwaPages
-            pages={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => !p.deletedAt))}
+            ws={ws}
+            pages={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => !p.deletedAt), ws)}
             onOpen={select}
             onDelete={id => void ws.trash(id)}
           />
@@ -102,18 +108,76 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
     if (route.name === 'cards') return <Suspense fallback={routeLoading}><PwaFlashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <PwaTasks ws={ws} />
     if (route.name === 'trash') {
+      const blockedItemMsg = t('This item contains a board or database and can only be permanently deleted on web or desktop.')
+      const blockedEmptyMsg = t('Remaining trash items contain boards or databases and can only be permanently deleted on web or desktop.')
+      const mixedEmptyConfirmMsg = t('Delete supported items in the trash permanently? Boards, databases, and folders containing them will be kept and can only be permanently deleted on web or desktop.')
+      const mixedEmptyDoneMsg = t('Supported items were deleted. Boards and databases were kept and can be managed on web or desktop.')
+
+      const purgeSafeRoots = async (rootIds: readonly string[], notifyPreserved: boolean) => {
+        try {
+          let preserved = notifyPreserved
+          for (const rootId of rootIds) {
+            if (!planPwaSafePurge(ws, rootId).allowed) {
+              preserved = true
+              continue
+            }
+            await ws.purge(rootId)
+          }
+          if (preserved) ws.notify(mixedEmptyDoneMsg)
+        } catch {
+          ws.notify(t('Could not complete the action. Please try again.'))
+        }
+      }
+
       return (
         <div data-testid="trash">
           <PwaTrash
-            items={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => p.deletedAt))}
+            items={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => p.deletedAt), ws)}
             onRestore={id => void ws.restore(id)}
             onPurge={item => {
+              const plan = planPwaSafePurge(ws, item.id)
+              if (!plan.allowed) {
+                ws.notify(blockedItemMsg)
+                return
+              }
               const msg = t('Delete “{title}” permanently? This cannot be undone on any device.', { title: item.title || t('Untitled') })
-              setConfirmState({ title: t('Delete permanently'), message: msg, label: t('Delete'), onConfirm: () => void ws.purge(item.id) })
+              setConfirmState({
+                title: t('Delete permanently'),
+                message: msg,
+                label: t('Delete'),
+                onConfirm: () => {
+                  const latest = planPwaSafePurge(ws, item.id)
+                  if (!latest.allowed) {
+                    ws.notify(blockedItemMsg)
+                    return
+                  }
+                  void ws.purge(item.id).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
+                },
+              })
             }}
             onEmpty={() => {
-              const msg = t('Delete everything in the trash permanently? This cannot be undone.')
-              setConfirmState({ title: t('Empty trash'), message: msg, label: t('Delete'), onConfirm: () => void ws.emptyTrash() })
+              const plan = planPwaSafeEmptyTrash(ws)
+              if (plan.safeRootIds.length === 0) {
+                if (plan.protectedRootIds.length > 0) ws.notify(blockedEmptyMsg)
+                return
+              }
+              const hasProtected = plan.protectedRootIds.length > 0
+              const msg = hasProtected
+                ? mixedEmptyConfirmMsg
+                : t('Delete everything in the trash permanently? This cannot be undone.')
+              setConfirmState({
+                title: t('Empty trash'),
+                message: msg,
+                label: t('Delete'),
+                onConfirm: () => {
+                  const latest = planPwaSafeEmptyTrash(ws)
+                  if (latest.safeRootIds.length === 0) {
+                    if (latest.protectedRootIds.length > 0) ws.notify(blockedEmptyMsg)
+                    return
+                  }
+                  void purgeSafeRoots(latest.safeRootIds, latest.protectedRootIds.length > 0)
+                },
+              })
             }}
           />
         </div>

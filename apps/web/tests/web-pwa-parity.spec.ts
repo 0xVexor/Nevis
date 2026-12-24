@@ -441,6 +441,252 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     await webCtx.close()
   })
 
+  test('Databases and Boards stay hidden across PWA Pages, Files, Home, and Trash, and PWA trash never purges hidden items or protected descendants', async ({ browser }) => {
+    const webCtx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      storageState: {
+        cookies: [],
+        origins: [{ origin: 'http://localhost:5174', localStorage: [{ name: 'nevis.device', value: '{"lang":"fa"}' }] }],
+      },
+    })
+    const web = await webCtx.newPage()
+    const username = await signUpAndOpen(web, 'home')
+
+    // Create real workspace data: regular notes, a named Database, a named Board,
+    // a visible folder with a nested Board descendant, and a safe folder with only notes.
+    const ids = await web.evaluate(async () => {
+      const ws = (window as unknown as {
+        __ws: {
+          newPage: (parent?: string, title?: string) => Promise<string>
+          newFolder: (parent?: string, title?: string) => Promise<string>
+          newDatabase: (parent?: string) => Promise<string>
+          newBoard: (parent?: string) => Promise<string>
+          setTitle: (id: string, title: string) => void
+          flushAll: () => Promise<void>
+        }
+      }).__ws
+      const noteId = await ws.newPage('', 'QA-Note-123')
+      const dbId = await ws.newDatabase('')
+      ws.setTitle(dbId, 'QA-Database-123')
+      const boardId = await ws.newBoard('')
+      ws.setTitle(boardId, 'QA-Board-123')
+
+      const protectedFolderId = await ws.newFolder('', 'QA-Folder-With-Board')
+      const protectedChildNoteId = await ws.newPage(protectedFolderId, 'QA-Child-Note')
+      const nestedBoardId = await ws.newBoard(protectedFolderId)
+      ws.setTitle(nestedBoardId, 'QA-Nested-Board')
+
+      const safeFolderId = await ws.newFolder('', 'QA-Safe-Folder')
+      const safeChildNoteId = await ws.newPage(safeFolderId, 'QA-Safe-Child')
+
+      const trashNoteAId = await ws.newPage('', 'QA-Trash-Note-A')
+      const trashNoteBId = await ws.newPage('', 'QA-Trash-Note-B')
+      await ws.flushAll()
+      return {
+        noteId,
+        dbId,
+        boardId,
+        protectedFolderId,
+        protectedChildNoteId,
+        nestedBoardId,
+        safeFolderId,
+        safeChildNoteId,
+        trashNoteAId,
+        trashNoteBId,
+      }
+    })
+
+    // Confirm Web retains normal Board and Database functionality
+    await web.goto(`/#/page/${ids.dbId}`)
+    await expect(web.getByTestId('db-view')).toBeVisible({ timeout: 15_000 })
+    await web.getByTestId('db-add-row').click()
+    await expect(web.getByTestId('db-row').first()).toBeVisible({ timeout: 10_000 })
+    await web.goto(`/#/page/${ids.boardId}`)
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 15_000 })
+
+    await web.evaluate(() => (window as unknown as { __ws: { flushAll: () => Promise<void> } }).__ws.flushAll())
+    await web.waitForFunction(async () => {
+      const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+      return st.outbox === 0 && st.unsaved === 0
+    }, null, { timeout: 20_000 })
+
+    // Open an independent Installed PWA session for the same user
+    const pwaCtx = await openPwaContext(browser, { width: 390, height: 844 }, true)
+    const pwa = await pwaCtx.newPage()
+    const pwaErrors: string[] = []
+    pwa.on('pageerror', e => pwaErrors.push(String(e)))
+    await signInAndOpen(pwa, username, 'mobile-home-study')
+
+    // 1. Database and Board are hidden in PWA Home, Pages, and Files (at compact AND expanded viewports)
+    for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      await pwa.setViewportSize(vp)
+
+      await pwa.goto('/#/home')
+      await expect(pwa.getByTestId('mobile-home-study')).toBeVisible({ timeout: 15_000 })
+      await expect(pwa.getByTestId('mobile-home-study')).toContainText('QA-Note-123')
+      await expect(pwa.getByTestId('mobile-home-study')).not.toContainText('QA-Database-123')
+      await expect(pwa.getByTestId('mobile-home-study')).not.toContainText('QA-Board-123')
+
+      await pwa.goto('/#/all')
+      await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'QA-Note-123' })).toBeVisible({ timeout: 15_000 })
+      await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'QA-Database-123' })).toHaveCount(0)
+      await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'QA-Board-123' })).toHaveCount(0)
+      await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'QA-Nested-Board' })).toHaveCount(0)
+
+      await pwa.goto('/#/files')
+      await expect(pwa.locator('.ios-files-screen')).toBeVisible({ timeout: 15_000 })
+      await expect(pwa.locator('.ios-file-row').filter({ hasText: 'QA-Note-123' })).toBeVisible({ timeout: 10_000 })
+      await expect(pwa.locator('.ios-file-row').filter({ hasText: 'QA-Database-123' })).toHaveCount(0)
+      await expect(pwa.locator('.ios-file-row').filter({ hasText: 'QA-Board-123' })).toHaveCount(0)
+    }
+
+    await pwa.setViewportSize({ width: 390, height: 844 })
+
+    // 2. Move mixed items to trash: safe notes, safe folder, folder-with-hidden-board, Board, and Database
+    await pwa.evaluate(async targetIds => {
+      const ws = (window as unknown as {
+        __ws: {
+          trash: (id: string) => Promise<void>
+          purge: (id: string) => Promise<void>
+          emptyTrash: () => Promise<void>
+        }
+      }).__ws
+      await ws.trash(targetIds.trashNoteAId)
+      await ws.trash(targetIds.trashNoteBId)
+      await ws.trash(targetIds.safeFolderId)
+      await ws.trash(targetIds.protectedFolderId)
+      await ws.trash(targetIds.boardId)
+      await ws.trash(targetIds.dbId)
+
+      // Instrument ws.purge and ws.emptyTrash to assert exact purge targets in real execution
+      const purged: string[] = []
+      let emptyTrashCalled = 0
+      const origPurge = ws.purge.bind(ws)
+      const origEmptyTrash = ws.emptyTrash.bind(ws)
+      ws.purge = async (id: string) => {
+        purged.push(id)
+        return origPurge(id)
+      }
+      ws.emptyTrash = async () => {
+        emptyTrashCalled++
+        return origEmptyTrash()
+      }
+      ;(window as unknown as { __qaPurged: string[]; __qaEmptyTrashCalls: () => number }).__qaPurged = purged
+      ;(window as unknown as { __qaPurged: string[]; __qaEmptyTrashCalls: () => number }).__qaEmptyTrashCalls = () => emptyTrashCalled
+    }, ids)
+
+    await pwa.goto('/#/trash')
+    const trash = pwa.getByTestId('trash')
+    await expect(trash).toBeVisible({ timeout: 15_000 })
+
+    // Board and Database are hidden in PWA Trash while supported items & visible parent folder are shown
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Board-123' })).toHaveCount(0)
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Database-123' })).toHaveCount(0)
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Nested-Board' })).toHaveCount(0)
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Trash-Note-A' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Trash-Note-B' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Safe-Folder' })).toBeVisible()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Folder-With-Board' })).toBeVisible()
+
+    // 3. Normal supported restore works
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Trash-Note-B' }).locator('.is-restore').click()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Trash-Note-B' })).toHaveCount(0, { timeout: 10_000 })
+    const noteBLive = await pwa.evaluate(id => (window as unknown as { __ws: { isLive: (x: string) => boolean } }).__ws.isLive(id), ids.trashNoteBId)
+    expect(noteBLive).toBe(true)
+
+    // 4. Normal supported single-item permanent delete works on a safe folder without unsupported descendants
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Safe-Folder' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Safe-Folder' })).toHaveCount(0, { timeout: 10_000 })
+
+    // 5. Permanent delete of visible parent containing a hidden Board descendant is BLOCKED with localized explanation
+    await trash.locator('.ios-trash-row').filter({ hasText: 'QA-Folder-With-Board' }).locator('.is-purge').click()
+    await expect(pwa.locator('.ios-confirm-card')).toHaveCount(0)
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('نسخهٔ وب یا دسکتاپ', { timeout: 5_000 })
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Folder-With-Board' })).toBeVisible()
+
+    // 6. Empty Trash on mixed trash purges ONLY the safe note (QA-Trash-Note-A), NEVER hidden Board, Database, or protected folder
+    await trash.locator('.ios-trash-empty-btn').click()
+    await expect(pwa.locator('.ios-confirm-card')).toBeVisible({ timeout: 5_000 })
+    await expect(pwa.locator('.ios-confirm-card')).toContainText('نسخهٔ وب یا دسکتاپ')
+    await pwa.locator('.ios-confirm-actions .ios-btn-primary').click()
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Trash-Note-A' })).toHaveCount(0, { timeout: 10_000 })
+    await expect(trash.locator('.ios-trash-row').filter({ hasText: 'QA-Folder-With-Board' })).toBeVisible()
+
+    // 7. Empty Trash when only protected items remain is blocked with localized explanation and triggers zero purges
+    await trash.locator('.ios-trash-empty-btn').click()
+    await expect(pwa.locator('.ios-confirm-card')).toHaveCount(0)
+    await expect(pwa.locator('.ds-toast[role="status"]')).toContainText('نسخهٔ وب یا دسکتاپ', { timeout: 5_000 })
+
+    // Verify exact purge targets & zero ws.emptyTrash() invocations
+    const audit = await pwa.evaluate(targetIds => {
+      const w = window as unknown as {
+        __qaPurged: string[]
+        __qaEmptyTrashCalls: () => number
+        __ws: { data: { pages: { id: string }[] } }
+      }
+      const existing = new Set(w.__ws.data.pages.map(p => p.id))
+      return {
+        purged: w.__qaPurged,
+        emptyTrashCalls: w.__qaEmptyTrashCalls(),
+        hasBoard: existing.has(targetIds.boardId),
+        hasDb: existing.has(targetIds.dbId),
+        hasProtectedFolder: existing.has(targetIds.protectedFolderId),
+        hasNestedBoard: existing.has(targetIds.nestedBoardId),
+        hasTrashNoteA: existing.has(targetIds.trashNoteAId),
+        hasSafeFolder: existing.has(targetIds.safeFolderId),
+      }
+    }, ids)
+
+    expect(audit.emptyTrashCalls).toBe(0)
+    expect(audit.purged).toEqual([ids.safeFolderId, ids.trashNoteAId])
+    expect(audit.hasBoard).toBe(true)
+    expect(audit.hasDb).toBe(true)
+    expect(audit.hasProtectedFolder).toBe(true)
+    expect(audit.hasNestedBoard).toBe(true)
+    expect(audit.hasTrashNoteA).toBe(false)
+    expect(audit.hasSafeFolder).toBe(false)
+
+    // Flush PWA sync outbox so Browser Web receives the exact post-trash state
+    await pwa.evaluate(() => (window as unknown as { __ws: { flushAll: () => Promise<void> } }).__ws.flushAll())
+    await pwa.waitForFunction(async () => {
+      const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
+      return st.outbox === 0 && st.unsaved === 0
+    }, null, { timeout: 20_000 })
+    expect(pwaErrors).toEqual([])
+    await pwaCtx.close()
+
+    // 8. Re-verify in Browser Web that hidden Board, Database, and protected folder + nested Board remain 100% intact & restorable
+    await web.reload()
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 20_000 }).catch(() => undefined)
+    await web.goto('/#/trash')
+    await expect(web.getByTestId('trash')).toBeVisible({ timeout: 15_000 })
+    await expect(web.getByTestId('trash')).toContainText('QA-Board-123', { timeout: 15_000 })
+    await expect(web.getByTestId('trash')).toContainText('QA-Database-123')
+    await expect(web.getByTestId('trash')).toContainText('QA-Folder-With-Board')
+    await expect(web.getByTestId('trash')).not.toContainText('QA-Trash-Note-A')
+
+    await web.evaluate(async targetIds => {
+      const ws = (window as unknown as { __ws: { restore: (id: string) => Promise<void> } }).__ws
+      await ws.restore(targetIds.dbId)
+      await ws.restore(targetIds.boardId)
+      await ws.restore(targetIds.protectedFolderId)
+    }, ids)
+
+    await web.goto(`/#/page/${ids.dbId}`)
+    await expect(web.getByTestId('db-view')).toBeVisible({ timeout: 15_000 })
+    await expect(web.getByTestId('db-row').first()).toBeVisible({ timeout: 10_000 })
+
+    await web.goto(`/#/page/${ids.boardId}`)
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 15_000 })
+
+    await web.goto(`/#/page/${ids.nestedBoardId}`)
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 15_000 })
+
+    await webCtx.close()
+  })
+
   test('Installation edge cases: cooldown expiry, prompt() exception fallback, storage unavailable, and Tauri suppression', async ({ browser }) => {
     // 1. Cooldown expiration (> 7 days) re-enables install banner
     const ctx1 = await browser.newContext({

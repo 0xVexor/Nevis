@@ -9,9 +9,11 @@ import { pageExcerpt } from '../../shell/docNode'
 import type { Page } from '../../shell/model'
 import { PageContextMenu } from '../../shell/pageContextMenu'
 import { PageIcon } from '../../shell/PageIcon'
+import type { Workspace } from '../../workspace'
 import { filterPwaSupportedPages } from '../featurePolicy'
 
 export interface PwaPagesProps {
+  ws?: Workspace
   pages: Page[]
   onOpen: (id: string) => void
   onDelete?: (id: string) => void
@@ -22,10 +24,10 @@ export interface PwaPagesProps {
  * Renders a touch-first grouped list with search, sort toggle, swipe-to-delete,
  * and native-style page action sheets — never mounts a desktop HTML table.
  */
-export function PwaPages({ pages, onOpen, onDelete }: PwaPagesProps) {
+export function PwaPages({ ws, pages, onOpen, onDelete }: PwaPagesProps) {
   const settings = useSettings()
   const pageMenu = useContext(PageContextMenu)
-  const supported = useMemo(() => filterPwaSupportedPages(pages), [pages])
+  const supported = useMemo(() => filterPwaSupportedPages(pages, ws), [pages, ws, ws?.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const {
     q,
     setQ,

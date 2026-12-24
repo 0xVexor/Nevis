@@ -18,7 +18,7 @@ import { usePageActions } from '../../shell/usePageActions'
 import { Palette, type SearchCommand } from '../../views/Palette'
 import type { Workspace, WsStatus } from '../../workspace'
 import { PwaActionSheet, PwaBottomSheet, PwaSubHeader, type PwaActionSheetItem } from '../design-system'
-import { filterPwaSupportedPages, getPwaUnsupportedRoute, PWA_FEATURES } from '../featurePolicy'
+import { filterPwaSupportedPages, getPwaUnsupportedRoute, isPwaUnsupportedId, PWA_FEATURES } from '../featurePolicy'
 import type { Editor } from '@tiptap/core'
 
 export interface PwaShellProps {
@@ -70,7 +70,8 @@ export function PwaShell({
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   const currentId = route.name === 'page' ? route.id : ''
-  const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws), ws), [ws, ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleTrashCount = useMemo(() => ws.tree.trash.filter(p => !isPwaUnsupportedId(ws, p.id)).length, [ws, ws.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const current = byId.get(currentId) ?? null
   const unsupportedRoute = getPwaUnsupportedRoute(ws, route)
@@ -306,7 +307,7 @@ export function PwaShell({
           workspaceName={workspaceName}
           online={status?.online ?? navigator.onLine}
           syncing={(status?.unsaved ?? 0) > 0 || (status?.outbox ?? 0) > 0}
-          trashCount={ws.tree.trash.length}
+          trashCount={visibleTrashCount}
           onSearch={onSearch}
           onNew={() => onNewPage('')}
           onNewTodo={newTodo}
