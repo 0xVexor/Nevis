@@ -1,4 +1,5 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
+import { useSettings } from '../../deviceSettings'
 import { Button, Icon, SwipeDeleteRow } from '../../ds'
 import { locale, t } from '../../i18n'
 import { go } from '../../router'
@@ -8,10 +9,10 @@ import { pageExcerpt } from '../../shell/docNode'
 import type { Page } from '../../shell/model'
 import { PageContextMenu } from '../../shell/pageContextMenu'
 import { PageIcon } from '../../shell/PageIcon'
+import { filterPwaSupportedPages } from '../featurePolicy'
 
 export interface PwaPagesProps {
   pages: Page[]
-  allowDatabases?: boolean
   onOpen: (id: string) => void
   onDelete?: (id: string) => void
 }
@@ -21,8 +22,10 @@ export interface PwaPagesProps {
  * Renders a touch-first grouped list with search, sort toggle, swipe-to-delete,
  * and native-style page action sheets — never mounts a desktop HTML table.
  */
-export function PwaPages({ pages, allowDatabases = false, onOpen, onDelete }: PwaPagesProps) {
+export function PwaPages({ pages, onOpen, onDelete }: PwaPagesProps) {
+  const settings = useSettings()
   const pageMenu = useContext(PageContextMenu)
+  const supported = useMemo(() => filterPwaSupportedPages(pages), [pages])
   const {
     q,
     setQ,
@@ -32,7 +35,7 @@ export function PwaPages({ pages, allowDatabases = false, onOpen, onDelete }: Pw
     setSort,
     rows,
     clear,
-  } = usePagesController(pages, { excludeDatabases: !allowDatabases })
+  } = usePagesController(supported, { excludeDatabases: true })
 
   const mobileSorted = sort.key === 'title' ? 'title' : 'updatedAt'
   const toggleMobileSort = () => setSort(s => (s.key === 'title' ? { key: 'updatedAt', dir: -1 } : { key: 'title', dir: 1 }))
@@ -104,7 +107,7 @@ export function PwaPages({ pages, allowDatabases = false, onOpen, onDelete }: Pw
                   <div className="ios-page-row" data-testid="all-pages-row">
                     <button type="button" className="ios-page-row-main" onClick={() => onOpen(p.id)}>
                       <span className="ios-page-row-ic">
-                        <PageIcon page={p} />
+                        <PageIcon page={settings.showIcons ? p : { ...p, icon: undefined }} />
                       </span>
                       <span className="ios-page-row-body">
                         <span className="pt-title ios-page-row-title" dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>

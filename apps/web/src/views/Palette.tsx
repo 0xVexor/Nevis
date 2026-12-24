@@ -41,12 +41,14 @@ const matches = (words: string[], value: string) => {
 
 type PageResult = { term: string; ids: string[]; failed?: boolean }
 
-export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
+export function Palette({ ws, commands, onOpen, onClose, initialQuery = '', excludeDestinations = [], excludeKinds = [] }: {
   ws: Workspace
   commands: SearchCommand[]
   onOpen: (id: string) => void
   onClose: () => void
   initialQuery?: string
+  excludeDestinations?: readonly Route['name'][]
+  excludeKinds?: readonly ('database' | 'board')[]
 }) {
   const [query, setQuery] = useState(initialQuery)
   const [scope, setScope] = useState('all')
@@ -75,9 +77,11 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
 
   const sections: PaletteSection[] = []
   if (scope !== 'pages' || commandsOnly) {
-    const goTo: SearchCommand[] = destinations.map(([name, label, icon, keywords]) => ({
-      id: name, label, keywords, icon: <Icon name={icon} />, group: 'Workspace', run: () => go({ name }),
-    }))
+    const goTo: SearchCommand[] = destinations
+      .filter(([name]) => !excludeDestinations.includes(name))
+      .map(([name, label, icon, keywords]) => ({
+        id: name, label, keywords, icon: <Icon name={icon} />, group: 'Workspace', run: () => go({ name }),
+      }))
     const settings: SearchCommand[] = [
       { id: 'settings', label: 'Settings', group: 'Settings', keywords: 'preferences options تنظیمات', icon: <Icon name="settings" />, run: () => go({ name: 'settings' }) },
       ...SETTINGS_TABS.filter(tab => tab.id !== 'admin').map(tab => ({
@@ -108,6 +112,8 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
     const cutoff = dateFilter === 'today' ? now - 86_400_000 : dateFilter === 'week' ? now - 7 * 86_400_000 : dateFilter === 'month' ? now - 30 * 86_400_000 : 0
     const visiblePages = ws.data.pages.filter(page => {
       if (!ws.isLive(page.id) || page.id === ws.data.settings.inbox) return false
+      if (excludeKinds.includes('database') && (page.type === 'database' || ws.data.databases.has(page.id))) return false
+      if (excludeKinds.includes('board') && ws.data.settings[`board:${page.id}`] === true) return false
       if (kindFilter === 'database' && page.type !== 'database') return false
       if (kindFilter === 'folder' && !ws.isFolder(page.id)) return false
       if (kindFilter === 'board' && ws.data.settings[`board:${page.id}`] !== true) return false
@@ -151,8 +157,8 @@ export function Palette({ ws, commands, onOpen, onClose, initialQuery = '' }: {
           <select className="ds-command-select" aria-label={t('Type')} value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)}>
             <option value="all">{t('All types')}</option>
             <option value="page">{t('Pages')}</option>
-            <option value="database">{t('Databases')}</option>
-            <option value="board">{t('Drawings')}</option>
+            {!excludeKinds.includes('database') && <option value="database">{t('Databases')}</option>}
+            {!excludeKinds.includes('board') && <option value="board">{t('Drawings')}</option>}
             <option value="folder">{t('Folders')}</option>
           </select>
           {ws.data.tags.length > 0 && (

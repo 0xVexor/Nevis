@@ -48,7 +48,12 @@ export interface WorkspaceDocumentState {
  * Guarantees the editor instance is created once per `(ws, id, locked)` and never destroyed
  * on viewport resize, keyboard open/close, orientation change, or toolbar/sheet toggles.
  */
-export function useWorkspaceDocument(ws: Workspace, id: string, title: string): WorkspaceDocumentState {
+export function useWorkspaceDocument(
+  ws: Workspace,
+  id: string,
+  title: string,
+  options?: { filterLinkPage?: (page: { id: string; title: string }) => boolean },
+): WorkspaceDocumentState {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'needs-update' | 'error'>('loading')
   const [retryTick, setRetryTick] = useState(0)
@@ -83,7 +88,17 @@ export function useWorkspaceDocument(ws: Workspace, id: string, title: string): 
       if (dead || !hostRef.current) { void ws.closeDoc(id); return }
       handle = h
       if (h.needsUpdate) { setState('needs-update'); return }
-      ed = createWorkspaceEditor(ws, h.ydoc, hostRef.current, true, () => setVoiceOpen(true))
+      const filterLinkPage = options?.filterLinkPage
+      const editorHost = filterLinkPage
+        ? {
+          rt: ws.rt,
+          pageList: () => ws.pageList().filter(filterLinkPage),
+          notify: (m: string) => ws.notify(m),
+          newPage: (parent: string, t0: string) => ws.newPage(parent, t0),
+          onOpenPage: ws.onOpenPage,
+        }
+        : ws
+      ed = createWorkspaceEditor(editorHost, h.ydoc, hostRef.current, true, () => setVoiceOpen(true))
       const tpl = ws.takeTemplate(id)
       if (tpl && ed.isEmpty) ed.commands.setContent(tpl as never)
       ;(window as unknown as { __editor?: Editor }).__editor = ed

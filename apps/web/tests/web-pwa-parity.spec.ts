@@ -280,10 +280,11 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     await pwa.getByTestId('fc-grade-2').click()
     await expect(pwa.getByTestId('fc-done')).toBeVisible({ timeout: 10_000 })
 
-    // Templates in PWA uses bottom sheet presentation, hides Database on compact phone
+    // Templates in PWA uses bottom sheet presentation, hides Database & Board at all widths
     await pwa.goto('/#/templates')
     await expect(pwa.locator('.ios-tpl-screen')).toBeVisible()
     await expect(pwa.getByTestId('template-database')).toHaveCount(0)
+    await expect(pwa.getByTestId('template-drawing')).toHaveCount(0)
     await pwa.getByTestId('template-meeting').click()
     await expect(pwa.getByTestId('tpl-use')).toBeVisible()
 
@@ -307,8 +308,8 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     await webCtx.close()
   })
 
-  test('Database row editing (WebRowPage vs PwaRowPage) isolates desktop controls from compact & expanded PWA', async ({ browser }) => {
-    // 1. Create database & row in Web, edit title & body, verify desktop controls
+  test('Board and Database are unavailable across all PWA viewports while preserved intact in Web, and embedded drawing blocks work in PWA', async ({ browser }) => {
+    // 1. Create a Database + row, a Board, and a regular Note with an embedded drawing block in Browser Web
     const webCtx = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       storageState: {
@@ -318,15 +319,16 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     })
     const web = await webCtx.newPage()
     const username = await signUpAndOpen(web, 'home')
+
+    // Database + row in Web
     await createNew(web, 'new-database')
     await expect(web.getByTestId('db-view')).toBeVisible()
+    const dbHash = await web.evaluate(() => location.hash)
     await web.getByTestId('db-add-row').click()
     await web.getByTestId('db-row').first().click()
     await expect(web.getByTestId('row-peek')).toBeVisible()
     await web.getByTestId('row-peek-full').click()
     await expect(web.getByTestId('row-page')).toBeVisible()
-
-    // WebRowPage mounts desktop Toolbar
     await expect(web.locator('.toolbar')).toBeVisible()
     await web.getByTestId('row-title').fill('ردیف دیتابیس آزمایشی')
     const webBody = web.getByTestId('row-editor').locator('.ProseMirror')
@@ -335,60 +337,108 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     const rowHash = await web.evaluate(() => location.hash)
     expect(rowHash).toMatch(/^#\/row\//)
 
+    // Board in Web
+    const boardId = await web.evaluate(async () => {
+      const ws = (window as unknown as { __ws: { newBoard: () => Promise<string>; setTitle: (id: string, title: string) => void } }).__ws
+      const id = await ws.newBoard()
+      ws.setTitle(id, 'بوم آزمایشی وب')
+      return id
+    })
+    await web.goto(`/#/page/${boardId}`)
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 15_000 })
+
+    // Ordinary Note containing an embedded Excalidraw drawing block
+    await createNew(web, 'new-page')
+    await expect(web.getByTestId('title')).toBeVisible()
+    await web.getByTestId('title').fill('یادداشت با نقاشی توکار')
+    await expect(web.getByTestId('editor').locator('.ProseMirror')).toBeVisible({ timeout: 15_000 })
+    await web.waitForFunction(() => Boolean((window as unknown as { __editor?: { commands?: unknown } }).__editor?.commands))
+    await web.evaluate(() => {
+      const ed = (window as unknown as { __editor: { commands: { setContent: (doc: unknown) => void } } }).__editor
+      ed.commands.setContent({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'متن عادی کنار نقاشی توکار' }] },
+          { type: 'drawing', attrs: { scene: '', sceneBlob: '' } },
+        ],
+      })
+    })
+    const noteHash = await web.evaluate(() => location.hash)
+
     await web.evaluate(() => (window as unknown as { __ws: { flushAll: () => Promise<void> } }).__ws.flushAll())
     await web.waitForFunction(async () => {
       const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
       return st.outbox === 0 && st.unsaved === 0
     }, null, { timeout: 20_000 })
-    await webCtx.close()
 
-    // 2. Compact PWA (390x844): direct deep link to #/row/... opens PwaRowPage cleanly WITHOUT desktop Toolbar/TableBubble/LayoutControls
+    // 2. Installed PWA (compact 390x844 AND expanded 1280x800): Boards & Databases completely unavailable
     const pwaCtx = await openPwaContext(browser, { width: 390, height: 844 }, true)
     const pwa = await pwaCtx.newPage()
+    const pwaErrors: string[] = []
+    pwa.on('pageerror', e => pwaErrors.push(String(e)))
     await signInAndOpen(pwa, username, 'mobile-home-study')
 
-    // Compact PWA #/databases shows graceful message
-    await pwa.goto('/#/databases')
-    await expect(pwa.locator('.screen')).toBeVisible()
+    // Ordinary note appears in Pages & Files; Board and Database do NOT
+    await pwa.goto('/#/all')
+    await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'یادداشت با نقاشی توکار' })).toBeVisible({ timeout: 15_000 })
+    await expect(pwa.getByTestId('all-pages-row').filter({ hasText: 'بوم آزمایشی وب' })).toHaveCount(0)
 
-    // Direct row deep link works in PwaRowPage with PWA chrome only
-    await pwa.goto(`/${rowHash}`)
-    await expect(pwa.getByTestId('row-page')).toBeVisible({ timeout: 15_000 })
-    await expect(pwa.getByTestId('row-title')).toHaveValue('ردیف دیتابیس آزمایشی')
-    await expect(pwa.getByTestId('row-editor').locator('.ProseMirror')).toContainText('متن ردیف از وب')
-    await expect(pwa.locator('.toolbar')).toHaveCount(0)
-    await expect(pwa.locator('.table-bubble')).toHaveCount(0)
-    await expect(pwa.locator('.image-bubble')).toHaveCount(0)
+    await pwa.goto('/#/files')
+    await expect(pwa.locator('.ios-files-screen')).toBeVisible()
+    await expect(pwa.locator('.ios-file-row').filter({ hasText: 'یادداشت با نقاشی توکار' })).toBeVisible({ timeout: 10_000 })
+    await expect(pwa.locator('.ios-file-row').filter({ hasText: 'بوم آزمایشی وب' })).toHaveCount(0)
 
-    // Edit row body + insert a table in PwaRowPage -> verify MobileBlockBar & table action pill (NEVER desktop TableBubble/Toolbar!)
-    const pwaRowEditor = pwa.getByTestId('row-editor').locator('.ProseMirror')
-    await pwaRowEditor.click()
-    await pwa.keyboard.insertText(' + ویرایش از PWA')
-    await expect(pwa.locator('.mobile-block-wrap')).toBeVisible()
-    await pwa.keyboard.press('Enter')
-    await pwa.keyboard.type('/table')
-    const slashMenu = pwa.locator('.slash-menu')
-    if (await slashMenu.isVisible({ timeout: 3_000 }).catch(() => false)) {
-      await pwa.keyboard.press('Enter')
-      await expect(pwaRowEditor.locator('table')).toBeVisible({ timeout: 5_000 })
-      await pwaRowEditor.locator('td, th').first().click()
-      await expect(pwa.locator('.table-bubble')).toHaveCount(0)
+    // Verify both compact (390x844) and expanded (1280x800) enforce the policy uniformly
+    for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      await pwa.setViewportSize(vp)
+
+      // Templates never offer Database or Board starter
+      await pwa.goto('/#/templates')
+      await expect(pwa.locator('.ios-tpl-screen')).toBeVisible()
+      await expect(pwa.getByTestId('template-database')).toHaveCount(0)
+      await expect(pwa.getByTestId('template-drawing')).toHaveCount(0)
+
+      // Direct routes to Databases, Rows, Drawings/Boards show graceful fallback without loading unsupported editors
+      await pwa.goto('/#/databases')
+      await expect(pwa.getByTestId('pwa-unsupported')).toHaveAttribute('data-unsupported-kind', 'databases-index')
+      await expect(pwa.getByTestId('databases')).toHaveCount(0)
+
+      await pwa.goto('/#/drawings')
+      await expect(pwa.getByTestId('pwa-unsupported')).toHaveAttribute('data-unsupported-kind', 'boards-index')
+      await expect(pwa.getByTestId('drawings')).toHaveCount(0)
+
+      await pwa.goto(`/${dbHash}`)
+      await expect(pwa.getByTestId('pwa-unsupported')).toHaveAttribute('data-unsupported-kind', 'database')
+      await expect(pwa.getByTestId('db-view')).toHaveCount(0)
+
+      await pwa.goto(`/${rowHash}`)
+      await expect(pwa.getByTestId('pwa-unsupported')).toHaveAttribute('data-unsupported-kind', 'database-row')
+      await expect(pwa.getByTestId('row-page')).toHaveCount(0)
+
+      await pwa.goto(`/#/page/${boardId}`)
+      await expect(pwa.getByTestId('pwa-unsupported')).toHaveAttribute('data-unsupported-kind', 'board')
+      await expect(pwa.getByTestId('board')).toHaveCount(0)
+
+      // Safe navigation back to Home works without redirect loops
+      await pwa.getByTestId('pwa-unsupported-home').click()
+      await expect(pwa.getByTestId('mobile-home-study')).toBeVisible({ timeout: 10_000 })
     }
 
-    // Persist row edit & reload in PWA
-    await pwa.evaluate(() => (window as unknown as { __ws: { flushAll: () => Promise<void> } }).__ws.flushAll())
-    await pwa.waitForFunction(async () => {
-      const st = await (window as unknown as { __ws: { status: () => Promise<{ outbox: number; unsaved: number }> } }).__ws.status()
-      return st.outbox === 0 && st.unsaved === 0
-    }, null, { timeout: 20_000 })
-    await pwa.reload()
-    await expect(pwa.getByTestId('row-editor').locator('.ProseMirror')).toContainText('ویرایش از PWA', { timeout: 15_000 })
-
-    // Expanded PWA (1280x800): #/databases works, opening row peek uses PwaRowPage without desktop Toolbar
-    await pwa.setViewportSize({ width: 1280, height: 800 })
-    await pwa.goto('/#/databases')
-    await expect(pwa.getByTestId('databases')).toBeVisible({ timeout: 10_000 })
+    // Supported ordinary note with embedded Excalidraw drawing block remains fully accessible in PWA
+    await pwa.setViewportSize({ width: 390, height: 844 })
+    await pwa.goto(`/${noteHash}`)
+    await expect(pwa.getByTestId('editor').locator('.ProseMirror')).toContainText('متن عادی کنار نقاشی توکار', { timeout: 15_000 })
+    await expect(pwa.getByTestId('editor').locator('.drawing-block')).toBeVisible()
+    expect(pwaErrors).toEqual([])
     await pwaCtx.close()
+
+    // 3. Re-verify in Browser Web that Database, Row, and Board data remain 100% intact
+    await web.goto(`/${rowHash}`)
+    await expect(web.getByTestId('row-title')).toHaveValue('ردیف دیتابیس آزمایشی', { timeout: 15_000 })
+    await expect(web.getByTestId('row-editor').locator('.ProseMirror')).toContainText('متن ردیف از وب')
+    await web.goto(`/#/page/${boardId}`)
+    await expect(web.getByTestId('board')).toBeVisible({ timeout: 15_000 })
+    await webCtx.close()
   })
 
   test('Installation edge cases: cooldown expiry, prompt() exception fallback, storage unavailable, and Tauri suppression', async ({ browser }) => {

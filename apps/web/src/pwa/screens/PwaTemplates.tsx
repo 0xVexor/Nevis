@@ -4,14 +4,18 @@ import { t } from '../../i18n'
 import { TemplatePreviewPaper } from '../../shared/components/TemplatePreviewPaper'
 import { useTemplatesController, type TemplateChoice } from '../../shared/hooks/useTemplatesController'
 import type { Workspace } from '../../workspace'
+import { PWA_FEATURES } from '../featurePolicy'
 
 /**
  * Installed PWA Templates presentation.
  * Owns touch-friendly starter card grid and bottom preview sheet with primary action button.
  */
-export function PwaTemplates({ ws, allowDatabase = false }: { ws: Workspace; allowDatabase?: boolean }) {
+export function PwaTemplates({ ws }: { ws: Workspace }) {
   const [sheetOpen, setSheetOpen] = useState(false)
-  const { empty, ready, current, setCurrent, chosen, creating, useChoice } = useTemplatesController(ws, { includeDatabase: allowDatabase })
+  const { empty, ready, current, setCurrent, chosen, creating, useChoice } = useTemplatesController(ws, {
+    includeDatabase: PWA_FEATURES.databases,
+    includeBoard: PWA_FEATURES.boards,
+  })
 
   const card = (c: TemplateChoice) => (
     <button

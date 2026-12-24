@@ -18,6 +18,7 @@ import { usePageActions } from '../../shell/usePageActions'
 import { Palette, type SearchCommand } from '../../views/Palette'
 import type { Workspace, WsStatus } from '../../workspace'
 import { PwaActionSheet, PwaBottomSheet, PwaSubHeader, type PwaActionSheetItem } from '../design-system'
+import { filterPwaSupportedPages, getPwaUnsupportedRoute, PWA_FEATURES } from '../featurePolicy'
 import type { Editor } from '@tiptap/core'
 
 export interface PwaShellProps {
@@ -29,7 +30,6 @@ export interface PwaShellProps {
   searchOpen: boolean
   onCloseSearch: () => void
   onNewPage: (parent: string) => void
-  onNewDatabase: () => void
   onNewTodo?: () => void
   onOpen: (id: string) => void
   onSignOut?: () => void
@@ -54,7 +54,6 @@ export function PwaShell({
   searchOpen,
   onCloseSearch,
   onNewPage,
-  onNewDatabase,
   onNewTodo,
   onOpen,
   onSignOut,
@@ -71,10 +70,11 @@ export function PwaShell({
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   const currentId = route.name === 'page' ? route.id : ''
-  const pages = useMemo(() => projectWorkspacePages(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws)), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const current = byId.get(currentId) ?? null
-  const onPage = (route.name === 'page' && !!current && current.kind !== 'folder') || route.name === 'row'
+  const unsupportedRoute = getPwaUnsupportedRoute(ws, route)
+  const onPage = route.name === 'page' && !!current && current.kind !== 'folder' && !unsupportedRoute
 
   const nav = useNavHistory(href(route), useCallback((h: string) => { location.hash = h }, []))
   const mobileBack = useCallback(() => {
@@ -148,17 +148,19 @@ export function PwaShell({
   }
 
   const dockTab = isDockTabRoute(route) ? route.name : null
-  const isCustomPage = !!current && (ws.isBoard(current.id) || !!current.database || ws.data.databases.has(current.id) || current.kind === 'folder')
-  const hasEditorHeader = (route.name === 'page' && !!current && !isCustomPage) || route.name === 'row'
+  const hasEditorHeader = onPage
   const isSubScreen = !dockTab && !onPage
   const showMobileSubHeader = !dockTab && !hasEditorHeader
 
   const subTitle = (() => {
+    if (unsupportedRoute) {
+      return unsupportedRoute === 'board' || unsupportedRoute === 'boards-index' ? t('Board') : t('Database')
+    }
     if (route.name === 'page' && current) return current.title || t('Untitled')
-    if (route.name === 'tasks') return ''
+    // Match native iOS DSNavigationBar: screens with their own large title header omit duplicate nav bar titles.
+    if (route.name === 'tasks' || route.name === 'cards' || route.name === 'templates' || route.name === 'trash') return ''
     const map: Record<string, string> = {
-      cards: 'Flashcards', graph: 'Graph', settings: 'Settings',
-      trash: 'Trash', templates: 'Templates', databases: 'Databases', drawings: 'Drawings', row: 'Database',
+      graph: 'Graph', settings: 'Settings',
     }
     return t(map[route.name] ?? 'Nevis')
   })()
@@ -245,7 +247,6 @@ export function PwaShell({
     }
   }, [dockTab])
 
-  const onNewBoard = () => void ws.newBoard().then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
   const newTodo = onNewTodo ?? (() => void ws.newTodoList(t('New list')).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))))
 
   const paletteCommands = (): SearchCommand[] => {
@@ -255,7 +256,6 @@ export function PwaShell({
       entry('daily-note', "Today's note", 'Create', 'calendar', () => { void openDailyNote(ws).then(open) }, 'daily journal today یادداشت روزانه امروز'),
       entry('new-page', 'New page', 'Create', 'file', () => onNewPage(''), 'create add document صفحه جدید سند'),
       entry('new-folder', 'New folder', 'Create', 'folder', () => pageActions.newFolder(), 'create add پوشه'),
-      entry('new-board', 'New board', 'Create', 'pencil', onNewBoard, 'create drawing canvas ساخت بوم'),
       entry('new-todo', 'New to-do list', 'Create', 'checklist', newTodo, 'create tasks checklist ساخت فهرست کار'),
       entry('theme', dark ? 'Light mode' : 'Dark mode', 'Settings', dark ? 'sun' : 'moon', () => updateSettings({ theme: dark ? 'light' : 'dark' }), 'theme dark light روشن تاریک تم'),
       entry('backup-settings', 'Import or restore…', 'Data & backup', 'upload', () => go({ name: 'settings', tab: 'data' }), 'import restore backup zip پشتیبان بازیابی'),
@@ -287,7 +287,6 @@ export function PwaShell({
         })
       }
     }
-    void onNewDatabase
     return list
   }
 
@@ -371,7 +370,23 @@ export function PwaShell({
         </PwaBottomSheet>
       )}
       {pageActions.dialogs}
-      {searchOpen && <Palette ws={ws} commands={paletteCommands()} initialQuery={searchInit} onClose={() => { setSearchInit(''); onCloseSearch() }} onOpen={open} />}
+      {searchOpen && (
+        <Palette
+          ws={ws}
+          commands={paletteCommands()}
+          initialQuery={searchInit}
+          excludeDestinations={[
+            ...(!PWA_FEATURES.databases ? ['databases' as const] : []),
+            ...(!PWA_FEATURES.boards ? ['drawings' as const] : []),
+          ]}
+          excludeKinds={[
+            ...(!PWA_FEATURES.databases ? ['database' as const] : []),
+            ...(!PWA_FEATURES.boards ? ['board' as const] : []),
+          ]}
+          onClose={() => { setSearchInit(''); onCloseSearch() }}
+          onOpen={open}
+        />
+      )}
     </div>
   )
 }

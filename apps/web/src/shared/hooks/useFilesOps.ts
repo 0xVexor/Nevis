@@ -6,10 +6,17 @@ import type { Page } from '../../shell/model'
 import type { Workspace } from '../../workspace'
 
 /** Shared file-tree operations for both WebFiles and PwaFiles. */
-export function useFilesOps(ws: Workspace, { excludeDatabases = false }: { excludeDatabases?: boolean } = {}) {
+export function useFilesOps(
+  ws: Workspace,
+  { excludeDatabases = false, excludeBoards = false }: { excludeDatabases?: boolean; excludeBoards?: boolean } = {},
+) {
   const pages = useMemo(
-    () => projectWorkspacePages(ws).filter(p => !p.deletedAt && (!excludeDatabases || !ws.data.databases.has(p.id))),
-    [ws.data, ws.search.ready, ws.search.progress.done, excludeDatabases], // eslint-disable-line react-hooks/exhaustive-deps
+    () => projectWorkspacePages(ws).filter(p =>
+      !p.deletedAt &&
+      (!excludeDatabases || !ws.data.databases.has(p.id)) &&
+      (!excludeBoards || p.kind !== 'board'),
+    ),
+    [ws.data, ws.search.ready, ws.search.progress.done, excludeDatabases, excludeBoards], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const stub = (id: string, parent: string | null): Page => ({
     id,

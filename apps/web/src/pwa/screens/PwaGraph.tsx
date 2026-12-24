@@ -4,6 +4,7 @@ import { useGraphData } from '../../shared/hooks/useGraphData'
 import { useGraphEngine, type GraphNode } from '../../shell/graph/useGraphEngine'
 import { PageIcon } from '../../shell/PageIcon'
 import type { Workspace } from '../../workspace'
+import { PWA_FEATURES } from '../featurePolicy'
 
 /**
  * Installed PWA Graph presentation (matching native iOS GraphScreen.swift).
@@ -11,7 +12,10 @@ import type { Workspace } from '../../workspace'
  * search suggestions, subtle stats badge, and bottom selected-node sheet card.
  */
 export function PwaGraph({ ws, currentId }: { ws: Workspace; currentId?: string }) {
-  const data = useGraphData(ws)
+  const data = useGraphData(ws, {
+    includeDatabases: PWA_FEATURES.databases,
+    includeBoards: PWA_FEATURES.boards,
+  })
   const eng = useGraphEngine({
     currentId,
     pages: data.pages,

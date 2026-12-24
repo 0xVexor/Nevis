@@ -73,14 +73,15 @@ function outline(doc: unknown): TemplateBlock[] {
  * Owns starter definitions, ProseMirror outline parsing, daily note generation,
  * and document creation without duplicating workspace mutations.
  */
-export function useTemplatesController(ws: Workspace, options?: { includeDatabase?: boolean }) {
+export function useTemplatesController(ws: Workspace, options?: { includeDatabase?: boolean; includeBoard?: boolean }) {
   const includeDatabase = options?.includeDatabase ?? true
+  const includeBoard = options?.includeBoard ?? true
   const dailyDate = today(readSynced(ws).calendar)
   const daily = dailyNoteTemplate(dailyDate, { focus: t("Today's focus"), plan: t("Today's plan"), notes: t('Notes'), review: t('End-of-day review') })
 
   const empty: TemplateChoice[] = [
     { id: 'blank', title: t('Blank page'), hint: t('Start from scratch'), icon: createElement(Icon, { name: 'file-text' }), action: t('Create page'), starter: 'blank', make: () => null },
-    { id: 'drawing', title: t('Drawing'), hint: t('A blank whiteboard for sketches and diagrams.'), icon: createElement(Icon, { name: 'pencil' }), action: t('Create drawing'), starter: 'board', make: () => 'board' },
+    ...(includeBoard ? [{ id: 'drawing', title: t('Drawing'), hint: t('A blank whiteboard for sketches and diagrams.'), icon: createElement(Icon, { name: 'pencil' }), action: t('Create drawing'), starter: 'board' as SpecialStarter, make: () => 'board' as const }] : []),
     ...(includeDatabase ? [{ id: 'database', title: t('Database'), hint: t('Tables, views, forms and dashboards in one database.'), icon: createElement(Icon, { name: 'database' }), action: t('Create database'), starter: 'database' as SpecialStarter, make: () => 'database' as const }] : []),
   ]
 

@@ -59,9 +59,12 @@ export function MobileFilesScreen({
       ? pages.filter(p => (p.title || '').toLocaleLowerCase().includes(q) || pageExcerpt(p.content, 100).toLocaleLowerCase().includes(q))
       : showAll
         ? pages
-        : pages.filter(p => (p.parentId ?? '') === currentParent)
+        : pages.filter(p => {
+          const parent = p.parentId && byId.has(p.parentId) ? p.parentId : ''
+          return parent === currentParent
+        })
     return [...base].sort((a, b) => (b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id))
-  }, [pages, q, showAll, currentParent])
+  }, [pages, q, showAll, currentParent, byId])
 
   const folders = filtered.filter(p => p.kind === 'folder')
   const docs = filtered.filter(p => p.kind !== 'folder')

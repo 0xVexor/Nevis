@@ -16,6 +16,7 @@ import { PageStatusChip } from '../../shell/PageStatusChip'
 import { Backlinks } from '../../views/Backlinks'
 import type { Workspace } from '../../workspace'
 import { PwaBottomSheet } from '../design-system'
+import { getPwaUnsupportedPageKind, isPwaUnsupportedPage } from '../featurePolicy'
 import { usePwaViewportHandle } from '../platform/PwaViewportProvider'
 
 /**
@@ -24,7 +25,9 @@ import { usePwaViewportHandle } from '../platform/PwaViewportProvider'
  * when the keyboard appears/dismisses, orientation changes, or bottom sheets open.
  */
 export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title: string }) {
-  const doc = useWorkspaceDocument(ws, id, title)
+  const doc = useWorkspaceDocument(ws, id, title, {
+    filterLinkPage: p => !getPwaUnsupportedPageKind(ws, p.id),
+  })
   const viewportHandle = usePwaViewportHandle()
   const { save } = useContext(PageChrome)
   const [editing, setEditing] = useState(false)
@@ -286,7 +289,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
         onTouchCancel={() => { edgeGesture.current = null; edgeSwipeRef.current = 0; setEdgeDragging(false); setEdgeSwipeX(0) }}
       >
         <header className="mobile-page-header" data-hidden={barHidden ? '' : undefined}>
-          <button type="button" className="ios-ds-icon-btn" aria-label={t('Home')} onClick={goBack}>
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={goBack}>
             <Icon name="chevron-left" className="ds-flip" size={18} />
           </button>
           <div className="mobile-page-center">
@@ -428,7 +431,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           )}
           {outline}
           {doc.editor && !doc.diverged && doc.voiceOpen && <VoiceRecorder editor={doc.editor} onDone={() => doc.setVoiceOpen(false)} onError={msg => ws.notify(msg)} />}
-          {doc.editor && <EditorMenus editor={doc.editor} ws={ws} id={id} />}
+          {doc.editor && <EditorMenus editor={doc.editor} ws={ws} id={id} filterLinkPage={p => !isPwaUnsupportedPage(p)} />}
           {doc.state === 'loading' && (
             <div className="ios-route-loading" role="status" aria-live="polite">
               <span className="ios-spinner" aria-hidden="true" />
@@ -437,7 +440,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           )}
           <div className="ec editor" data-testid="editor" ref={doc.hostRef} onClick={handleReadClick} onDoubleClick={handleReadDoubleClick} />
           {doc.editor && !doc.diverged && <PwaImageBubble editor={doc.editor} />}
-          <Backlinks ws={ws} id={id} />
+          <Backlinks ws={ws} id={id} filterPage={p => !isPwaUnsupportedPage(p)} />
         </div>
         {editing && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} viewport={viewportHandle} />}
       </div>

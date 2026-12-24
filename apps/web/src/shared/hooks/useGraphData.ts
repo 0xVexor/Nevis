@@ -17,17 +17,30 @@ export interface WorkspaceGraphData {
  * Shared graph data derivation from Workspace links and database relations.
  * Used identically by WebGraph and PwaGraph without duplicating relation traversal.
  */
-export function useGraphData(ws: Workspace): WorkspaceGraphData {
+export function useGraphData(
+  ws: Workspace,
+  options?: { includeDatabases?: boolean; includeBoards?: boolean },
+): WorkspaceGraphData {
+  const includeDatabases = options?.includeDatabases ?? true
+  const includeBoards = options?.includeBoards ?? true
   const pages = useMemo(
-    () => projectWorkspacePages(ws).filter(p => !p.deletedAt),
-    [ws.data, ws.search.ready, ws.search.progress.done], // eslint-disable-line react-hooks/exhaustive-deps
+    () => projectWorkspacePages(ws).filter(p =>
+      !p.deletedAt &&
+      (includeDatabases || !p.database) &&
+      (includeBoards || p.kind !== 'board'),
+    ),
+    [ws.data, ws.search.ready, ws.search.progress.done, includeDatabases, includeBoards], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const visibleIds = useMemo(() => new Set(pages.map(p => p.id)), [pages])
   const edges = useMemo(
-    () => ws.search.edges().map(e => [e.from, e.to] as [string, string]),
-    [ws.data, ws.search.ready, ws.search.progress.done], // eslint-disable-line react-hooks/exhaustive-deps
+    () => ws.search.edges()
+      .filter(e => visibleIds.has(e.from) && visibleIds.has(e.to))
+      .map(e => [e.from, e.to] as [string, string]),
+    [ws.data, ws.search.ready, ws.search.progress.done, visibleIds], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const relations = useMemo(() => {
     const rows = new Map<string, { db: string; page: Page }>()
+    if (!includeDatabases) return { rows, edges: [] as [string, string][] }
     for (const db of ws.data.databases.values()) {
       if (db.trashed) continue
       for (const row of db.rows) {
@@ -63,7 +76,7 @@ export function useGraphData(ws: Workspace): WorkspaceGraphData {
       }
     }
     return { rows, edges: relEdges }
-  }, [ws.data])
+  }, [ws.data, includeDatabases])
 
   return {
     pages,

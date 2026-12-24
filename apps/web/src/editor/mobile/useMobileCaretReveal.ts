@@ -48,6 +48,7 @@ export function useMobileCaretReveal(
     let settleTimer = 0
     let userScrolling = false
     let touchDragging = false
+    let prevKeyboardOpen = viewportSource?.getSnapshot().keyboardOpen ?? false
     let expectedProgrammaticScrollTop: number | null = null
 
     const cancelScheduled = () => {
@@ -202,7 +203,14 @@ export function useMobileCaretReveal(
     const dom = editor.view.dom
     const scroller = root.querySelector<HTMLElement>('.scroller')
     const touchTarget: HTMLElement = scroller ?? dom
-    const offViewport = viewportSource?.subscribe(() => {
+    const offViewport = viewportSource?.subscribe((snap) => {
+      const keyboardJustOpened = !prevKeyboardOpen && snap.keyboardOpen
+      prevKeyboardOpen = snap.keyboardOpen
+      if (keyboardJustOpened) {
+        userScrolling = false
+        scheduleReveal('viewport')
+        return
+      }
       if (!userScrolling) scheduleReveal('viewport')
     })
 

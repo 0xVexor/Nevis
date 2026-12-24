@@ -44,5 +44,8 @@ describe('web i18n dictionary hygiene', () => {
     expect(merged['Password']).toBe('رمز عبور')
     expect(merged['Database']).toBe('پایگاه داده')
     expect(merged['Page actions']).toBe('عملیات صفحه')
+    expect(merged['Boards are available on web and desktop']).toBeTruthy()
+    expect(merged['Databases are available on web and desktop']).toBeTruthy()
+    expect(merged['Back to Home']).toBeTruthy()
   })
 })

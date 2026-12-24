@@ -5,6 +5,7 @@ import { go } from '../../router'
 import { MobileHomeStudy } from '../../screens/MobileHomeStudy'
 import { useHomeData } from '../../shared/hooks/useHomeData'
 import type { Workspace } from '../../workspace'
+import { filterPwaSupportedPages } from '../featurePolicy'
 
 export function PwaHome({
   ws,
@@ -23,6 +24,8 @@ export function PwaHome({
 }) {
   const settings = useSettings()
   const { allProjected, pages, tasks, due, totalCards, reviewTimes, voiceOpen, setVoiceOpen } = useHomeData(ws)
+  const supportedPages = filterPwaSupportedPages(pages)
+  const supportedCount = filterPwaSupportedPages(allProjected).filter(p => !p.deletedAt).length
 
   return (
     <div data-testid="home">
@@ -36,8 +39,8 @@ export function PwaHome({
         </div>
       )}
       <MobileHomeStudy
-        pages={pages}
-        allCount={allProjected.filter(p => !p.deletedAt).length}
+        pages={supportedPages}
+        allCount={supportedCount}
         tasks={tasks}
         dueCards={due}
         totalCards={totalCards}

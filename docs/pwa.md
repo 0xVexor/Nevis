@@ -28,13 +28,14 @@ Nevis runs two independent presentation applications from a single origin and bu
     - `shared/editor/`: `useWorkspaceDocument`, `useRowDocument`, `useImageSelection`
     - `shared/components/`: `FlashcardTags`, `TemplatePreviewPaper`
     - Reusable graph canvas/layout engine: `shell/graph/useGraphEngine.ts` (zero Web/PWA UI panels)
-    - Presentation-neutral modal shell: `DatabaseRowPeek.tsx` (accepts `children` so `WebApp` mounts `WebRowPage` and `PwaApp` mounts `PwaRowPage`)
+    - Presentation-neutral modal shell: `DatabaseRowPeek.tsx` (mounted by `WebApp` with `WebRowPage`)
   - **Browser Web & Tauri presentation (`apps/web/src/web/`):**
     - `web/WebApp.tsx`, `web/shell/WebShell.tsx`, `web/editor/WebEditor.tsx`, `web/editor/WebImageBubble.tsx`
     - `web/screens/`: `WebHome`, `WebPages`, `WebFiles`, `WebTasks`, `WebFlashcards`, `WebTemplates`, `WebGraph`, `WebRowPage`, `WebSettings`, `WebTrash`
   - **Installed PWA presentation (`apps/web/src/pwa/`):**
-    - `pwa/PwaApp.tsx`, `pwa/shell/PwaShell.tsx`, `pwa/editor/PwaEditor.tsx`, `pwa/editor/PwaImageBubble.tsx`, `pwa/platform/PwaViewportProvider.tsx`, `pwa/design-system/*`
-    - `pwa/screens/`: `PwaHome`, `PwaPages`, `PwaFiles`, `PwaTasks`, `PwaFlashcards`, `PwaTemplates`, `PwaGraph`, `PwaRowPage`, `PwaSettings`, `PwaTrash`
+    - `pwa/PwaApp.tsx`, `pwa/featurePolicy.ts`, `pwa/shell/PwaShell.tsx`, `pwa/editor/PwaEditor.tsx`, `pwa/editor/PwaImageBubble.tsx`, `pwa/platform/PwaViewportProvider.tsx`, `pwa/design-system/*`
+    - `pwa/screens/`: `PwaHome`, `PwaPages`, `PwaFiles`, `PwaTasks`, `PwaFlashcards`, `PwaTemplates`, `PwaGraph`, `PwaSettings`, `PwaTrash`, `PwaUnsupportedScreen` (`PwaRowPage` stays isolated and unloaded while Databases are unavailable in PWA)
+  - **PWA Feature Availability Policy (`apps/web/src/pwa/featurePolicy.ts`):** Boards and Databases are unavailable in installed PWA at all viewport sizes (`compact`, `medium`, `expanded`), while remaining fully functional in Browser Web and Tauri desktop. Direct links render `PwaUnsupportedScreen` gracefully without deleting or excluding underlying synced data. Embedded Excalidraw drawing blocks inside ordinary notes remain fully supported.
   - **Cohesive presentation-neutral / wrapper components:** `BoardPage.tsx`, `DrawingModal.tsx` (input-capability hint only), `History.tsx` & `ShareDialog.tsx` (`presentation="dialog" | "sheet"` container wrapper).
 - **CSS isolation:**
   - `html[data-app="pwa"]` owns all PWA tokens and stylesheets (`apps/web/src/pwa/styles/pwa.css` + `apps/web/src/styles/mobile/*.css`), adapting cleanly across `data-viewport="compact"`, `"medium"`, and `"expanded"`.
