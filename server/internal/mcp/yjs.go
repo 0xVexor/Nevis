@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/dop251/goja"
@@ -104,6 +107,9 @@ type Engine struct {
 
 func NewEngine() (*Engine, error) {
 	vm := goja.New()
+	if err := setNatives(vm); err != nil {
+		return nil, fmt.Errorf("init natives: %w", err)
+	}
 	if _, err := vm.RunString(yjsBundle); err != nil {
 		return nil, fmt.Errorf("init yjs bundle: %w", err)
 	}
@@ -112,6 +118,27 @@ func NewEngine() (*Engine, error) {
 		return nil, fmt.Errorf("NevisMCP global not found")
 	}
 	return &Engine{vm: vm, api: v.ToObject(vm)}, nil
+}
+
+// setNatives gives the bundle Go versions of the byte work that is slow in goja (see native.ts).
+func setNatives(vm *goja.Runtime) error {
+	// The same rules as b64urlDecode in packages/protocol: no padding, no other characters, no non-zero trailing bits.
+	if err := vm.Set("__nevisB64Decode", func(s string) (goja.ArrayBuffer, error) {
+		if strings.ContainsAny(s, "\r\n") { // the Go decoder ignores them
+			return goja.ArrayBuffer{}, fmt.Errorf("bad base64url")
+		}
+		b, err := base64.RawURLEncoding.Strict().DecodeString(s)
+		if err != nil {
+			return goja.ArrayBuffer{}, fmt.Errorf("bad base64url: %w", err)
+		}
+		return vm.NewArrayBuffer(b), nil
+	}); err != nil {
+		return err
+	}
+	return vm.Set("__nevisHash", func(s string) string {
+		sum := sha256.Sum256([]byte(s))
+		return base64.RawStdEncoding.EncodeToString(sum[:])
+	})
 }
 
 func (e *Engine) callString(method string, args ...any) (string, error) {

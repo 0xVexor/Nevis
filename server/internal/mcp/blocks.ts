@@ -1,10 +1,11 @@
 import * as Y from 'yjs'
 import {
-  BODY_FRAGMENT,
   type OpInput,
   type PageState,
+  definePageReader,
   mutateYDoc,
   readPages,
+  withPageDoc,
 } from './ops'
 import {
   type PageLinkResolver,
@@ -534,13 +535,20 @@ function findBlockLocation(
   return null
 }
 
-function collectLinksFromDoc(
-  ydoc: Y.Doc,
-  pageById: Map<string, PageState>,
-): { pageLinks: PageLinkInfo[]; externalLinks: ExternalLinkInfo[] } {
-  const pageLinks: PageLinkInfo[] = []
+type RawPageLink = Pick<PageLinkInfo, 'targetPageId' | 'label' | 'blockId'>
+
+/** Adds the state of the target page. It is not part of `collectLinks`, because the target can change when this page does not. */
+function withTarget(link: RawPageLink, pageById: Map<string, PageState>): PageLinkInfo {
+  const target = pageById.get(link.targetPageId)
+  const live = target && !target.trashed
+  return { ...link, targetExists: Boolean(live), ...(live ? { targetTitle: target.title || 'Untitled' } : {}) }
+}
+
+const linksOfPage = definePageReader('links', collectLinks)
+
+function collectLinks(frag: Y.XmlFragment): { pageLinks: RawPageLink[]; externalLinks: ExternalLinkInfo[] } {
+  const pageLinks: RawPageLink[] = []
   const externalLinks: ExternalLinkInfo[] = []
-  const frag = ydoc.getXmlFragment(BODY_FRAGMENT)
 
   const walk = (node: Y.XmlElement | Y.XmlText, blockId: string) => {
     if (node instanceof Y.XmlText) {
@@ -562,14 +570,10 @@ function collectLinksFromDoc(
     }
     const nextBlockId = String(node.getAttribute('blockId') ?? '') || blockId
     if (node.nodeName === 'pageLink') {
-      const dstId = String(node.getAttribute('dstId') ?? '')
-      const target = pageById.get(dstId)
       pageLinks.push({
-        targetPageId: dstId,
+        targetPageId: String(node.getAttribute('dstId') ?? ''),
         label: String(node.getAttribute('label') ?? ''),
         blockId: nextBlockId,
-        targetExists: Boolean(target && !target.trashed),
-        ...(target && !target.trashed ? { targetTitle: target.title || 'Untitled' } : {}),
       })
       return
     }
@@ -591,14 +595,8 @@ export function getPageBlocks(opsJson: string, wsId: string, pageId: string): st
   const page = readPages(ops, wsId).find(p => p.id === pageId && !p.trashed)
   if (!page) return JSON.stringify(null)
   if (page.locked) return JSON.stringify({ id: page.id, title: page.title, locked: true, blocks: [] })
-  const ydoc = new Y.Doc()
-  try {
-    for (const u of page.updates) Y.applyUpdate(ydoc, u)
-    const blocks = serializeChildBlocks(ydoc.getXmlFragment(BODY_FRAGMENT))
-    return JSON.stringify({ id: page.id, title: page.title, blocks })
-  } finally {
-    ydoc.destroy()
-  }
+  const blocks = withPageDoc(page, (_ydoc, frag) => serializeChildBlocks(frag))
+  return JSON.stringify({ id: page.id, title: page.title, blocks })
 }
 
 export function encodeCreateBlock(
@@ -794,14 +792,8 @@ export function getPageLinks(opsJson: string, wsId: string, pageId: string): str
   const page = pageById.get(pageId)
   if (!page || page.trashed) return JSON.stringify(null)
   if (page.locked) return JSON.stringify({ pageId, locked: true, pageLinks: [], externalLinks: [] })
-  const ydoc = new Y.Doc()
-  try {
-    for (const u of page.updates) Y.applyUpdate(ydoc, u)
-    const { pageLinks, externalLinks } = collectLinksFromDoc(ydoc, pageById)
-    return JSON.stringify({ pageId, pageLinks, externalLinks })
-  } finally {
-    ydoc.destroy()
-  }
+  const { pageLinks, externalLinks } = linksOfPage(page)
+  return JSON.stringify({ pageId, pageLinks: pageLinks.map(l => withTarget(l, pageById)), externalLinks })
 }
 
 export function getPageBacklinks(opsJson: string, wsId: string, targetPageId: string): string {
@@ -814,37 +806,31 @@ export function getPageBacklinks(opsJson: string, wsId: string, targetPageId: st
   const backlinks: BacklinkInfo[] = []
   for (const p of allPages) {
     if (p.id === targetPageId || p.locked) continue
-    const ydoc = new Y.Doc()
-    try {
-      for (const u of p.updates) Y.applyUpdate(ydoc, u)
-      const { pageLinks, externalLinks } = collectLinksFromDoc(ydoc, pageById)
-      const matchedInternal = pageLinks.filter(l => l.targetPageId === targetPageId)
-      for (const l of matchedInternal) {
+    const { pageLinks, externalLinks } = linksOfPage(p)
+    const matchedInternal = pageLinks.filter(l => l.targetPageId === targetPageId)
+    for (const l of matchedInternal) {
+      backlinks.push({
+        sourcePageId: p.id,
+        sourceTitle: p.title || 'Untitled',
+        sourceIcon: p.icon,
+        label: l.label,
+        blockId: l.blockId,
+        snippet: l.label,
+        kind: 'pageLink',
+      })
+    }
+    for (const l of externalLinks) {
+      if (l.linkedPageId === targetPageId) {
         backlinks.push({
           sourcePageId: p.id,
           sourceTitle: p.title || 'Untitled',
           sourceIcon: p.icon,
           label: l.label,
           blockId: l.blockId,
-          snippet: l.label,
-          kind: 'pageLink',
+          snippet: l.href,
+          kind: 'url',
         })
       }
-      for (const l of externalLinks) {
-        if (l.linkedPageId === targetPageId) {
-          backlinks.push({
-            sourcePageId: p.id,
-            sourceTitle: p.title || 'Untitled',
-            sourceIcon: p.icon,
-            label: l.label,
-            blockId: l.blockId,
-            snippet: l.href,
-            kind: 'url',
-          })
-        }
-      }
-    } finally {
-      ydoc.destroy()
     }
   }
   return JSON.stringify({
