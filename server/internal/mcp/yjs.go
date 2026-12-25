@@ -210,12 +210,24 @@ func (e *Engine) SearchPages(ops []OpInput, wsID, query string) ([]SearchHit, er
 	return out, nil
 }
 
-func (e *Engine) ListTasks(ops []OpInput, wsID string) ([]TaskSummary, error) {
+// TaskFilter narrows ListTasks. Status is open or done; Due is overdue, today, week or none, seen from the day Today (YYYY-MM-DD).
+type TaskFilter struct {
+	PageID string `json:"pageId,omitempty"`
+	Status string `json:"status,omitempty"`
+	Due    string `json:"due,omitempty"`
+	Today  string `json:"today,omitempty"`
+}
+
+func (e *Engine) ListTasks(ops []OpInput, wsID string, filter TaskFilter) ([]TaskSummary, error) {
 	b, err := json.Marshal(ops)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := e.callString("listTasks", string(b), wsID)
+	fb, err := json.Marshal(filter)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("listTasks", string(b), wsID, string(fb))
 	if err != nil {
 		return nil, err
 	}
@@ -272,18 +284,30 @@ func (e *Engine) EncodeAppendYjsWithLinks(existingPayloads []string, content str
 	return e.callString("encodeAppendYjs", string(b), content, opsJSON, wsID)
 }
 
-func (e *Engine) EncodeReplaceYjs(existingPayloads []string, content string, ops []OpInput, wsID string) (string, error) {
+type ReplaceResult struct {
+	Update string `json:"update"`
+	// Missing has the markdown lines of the drawings, files and images that the new text leaves out. Then Update is empty.
+	Missing []string `json:"missing"`
+}
+
+func (e *Engine) EncodeReplaceYjs(existingPayloads []string, content string, ops []OpInput, wsID string, removeMedia bool) (*ReplaceResult, error) {
 	b, err := json.Marshal(existingPayloads)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	opsJSON := ""
-	if len(ops) > 0 && wsID != "" {
-		if ob, err := json.Marshal(ops); err == nil {
-			opsJSON = string(ob)
-		}
+	ob, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
 	}
-	return e.callString("encodeReplaceYjs", string(b), content, opsJSON, wsID)
+	raw, err := e.callString("encodeReplaceYjs", string(b), content, string(ob), wsID, removeMedia)
+	if err != nil {
+		return nil, err
+	}
+	var out ReplaceResult
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (e *Engine) ListTags(ops []OpInput, wsID string) (json.RawMessage, error) {

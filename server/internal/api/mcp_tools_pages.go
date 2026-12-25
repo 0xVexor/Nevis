@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nevis-app/nevis/server/internal/auth"
@@ -84,6 +85,9 @@ func (s *Server) mcpFetch(ctx context.Context, p *store.Principal, args map[stri
 	detail, err := s.mcp.ReadPage(ops, targetWsID, targetPageID)
 	if err != nil {
 		return "", err
+	}
+	if detail == nil {
+		return "", fmt.Errorf("page not found: %s", rawID)
 	}
 	return mcpMarshalJSON(map[string]any{
 		"id":    targetWsID + ":" + detail.ID,
@@ -262,22 +266,15 @@ func (s *Server) mcpAppendToPage(ctx context.Context, p *store.Principal, args m
 	if !envelope.ValidWorkspace(pageID) || strings.TrimSpace(content) == "" {
 		return "", fmt.Errorf("invalid pageId or empty content")
 	}
-	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
 	if err != nil {
 		return "", err
-	}
-	page, err := s.mcp.ReadPage(ops, wsID, pageID)
-	if err != nil {
-		return "", err
-	}
-	if page == nil {
-		return "", fmt.Errorf("page not found")
 	}
 	yjsP, err := s.mcp.EncodeAppendYjsWithLinks(pagePayloads(ops, pageID), content, ops, wsID)
 	if err != nil {
 		return "", err
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, yjsP); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, yjsP, false); err != nil {
 		return "", err
 	}
 	return `{"ok":true}`, nil
@@ -290,22 +287,19 @@ func (s *Server) mcpReplacePageContent(ctx context.Context, p *store.Principal, 
 	if !envelope.ValidWorkspace(pageID) {
 		return "", fmt.Errorf("invalid pageId")
 	}
-	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
 	if err != nil {
 		return "", err
 	}
-	page, err := s.mcp.ReadPage(ops, wsID, pageID)
+	removeMedia, _ := args["removeMedia"].(bool)
+	res, err := s.mcp.EncodeReplaceYjs(pagePayloads(ops, pageID), content, ops, wsID, removeMedia)
 	if err != nil {
 		return "", err
 	}
-	if page == nil {
-		return "", fmt.Errorf("page not found")
+	if len(res.Missing) > 0 {
+		return "", fmt.Errorf("nothing was changed: the new content leaves out drawings, files or images of this page. Put each of these lines on its own line where the block belongs, or send removeMedia: true to delete them:\n%s", strings.Join(res.Missing, "\n"))
 	}
-	yjsP, err := s.mcp.EncodeReplaceYjs(pagePayloads(ops, pageID), content, ops, wsID)
-	if err != nil {
-		return "", err
-	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, yjsP); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, res.Update, true); err != nil {
 		return "", err
 	}
 	return `{"ok":true}`, nil
@@ -340,14 +334,27 @@ func (s *Server) mcpUpdatePageTitle(ctx context.Context, p *store.Principal, arg
 	return `{"ok":true}`, nil
 }
 
+// mcpCovers are the ids of the built-in covers in apps/web/src/shell/Cover.tsx (TestMCPCoversMatchTheApp).
+var mcpCovers = []string{
+	"ds-lilac", "ds-periwinkle", "ds-mint", "ds-peach", "ds-rose", "ds-sage", "ds-sand", "ds-slate", "ds-dusk", "ds-ink",
+	"pots-blush", "pots-azure", "pots-sage", "aurora", "nebula", "prism", "liquid", "gridglow", "waves", "topo", "peachmist",
+	"lagoon", "alpenglow", "highland", "pinewood", "ink",
+}
+
 func (s *Server) mcpUpdatePageMeta(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
 	wsID := strArg(args, "workspaceId")
 	pageID := strArg(args, "pageId")
 	if !envelope.ValidWorkspace(pageID) {
 		return "", fmt.Errorf("invalid pageId")
 	}
-	if _, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true); err != nil {
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	if err != nil {
 		return "", err
+	}
+	if page, err := s.mcp.ReadPage(ops, wsID, pageID); err != nil {
+		return "", err
+	} else if page == nil {
+		return "", fmt.Errorf("page not found")
 	}
 	hlc, err := s.nextHLC(ctx, p.AccountID)
 	if err != nil {
@@ -359,6 +366,28 @@ func (s *Server) mcpUpdatePageMeta(ctx context.Context, p *store.Principal, args
 	}
 	if v, ok := args["parentId"].(string); ok {
 		pageFields["parent"] = v
+	}
+	if v, ok := args["status"].(string); ok {
+		if v == "none" {
+			v = ""
+		}
+		if v != "" && v != "todo" && v != "doing" && v != "done" {
+			return "", fmt.Errorf("status must be todo, doing, done or none")
+		}
+		pageFields["status"] = v
+	}
+	if v, ok := args["favorite"].(bool); ok {
+		pageFields["favorite"] = v
+	}
+	if v, ok := args["cover"].(string); ok {
+		switch {
+		case v == "" || v == "none":
+			pageFields["cover"] = ""
+		case slices.Contains(mcpCovers, v):
+			pageFields["cover"] = map[string]any{"kind": "gradient", "id": v}
+		default:
+			return "", fmt.Errorf("cover must be none or one of %s", strings.Join(mcpCovers, ", "))
+		}
 	}
 	if len(pageFields) > 0 {
 		recP, err := s.mcp.EncodeRec("", hlc, pageFields)
@@ -408,6 +437,8 @@ func (s *Server) mcpTrashPage(ctx context.Context, p *store.Principal, args map[
 	fields := map[string]any{"trashed": trashed}
 	if trashed {
 		fields["trashedAt"] = s.Now().UnixMilli()
+	} else {
+		fields["trashedAt"] = nil
 	}
 	recP, err := s.mcp.EncodeRec("", hlc, fields)
 	if err != nil {
@@ -574,6 +605,59 @@ func (s *Server) mcpCreateTag(ctx context.Context, p *store.Principal, args map[
 	}
 	out, _ := json.Marshal(map[string]any{"tagId": tagID, "name": tagName, "color": color})
 	return string(out), nil
+}
+
+func (s *Server) mcpUpdateTag(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
+	wsID, tagID := strArg(args, "workspaceId"), strArg(args, "tagId")
+	name, color := strings.TrimSpace(strings.TrimLeft(strArg(args, "name"), "#")), strArg(args, "color")
+	if name == "" && color == "" {
+		return "", fmt.Errorf("give name and/or color")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.mcp.ListTags(ops, wsID)
+	if err != nil {
+		return "", err
+	}
+	var tags []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(raw, &tags); err != nil {
+		return "", err
+	}
+	found := false
+	for _, t := range tags {
+		if t.ID == tagID {
+			found = true
+		} else if name != "" && strings.EqualFold(t.Name, name) {
+			return "", fmt.Errorf("another tag already has the name %q (id %s)", t.Name, t.ID)
+		}
+	}
+	if !found {
+		return "", fmt.Errorf("tag not found")
+	}
+	fields := map[string]any{}
+	if name != "" {
+		fields["name"] = name
+	}
+	if color != "" {
+		fields["color"] = color
+	}
+	hlc, err := s.nextHLC(ctx, p.AccountID)
+	if err != nil {
+		return "", err
+	}
+	recP, err := s.mcp.EncodeRec("", hlc, fields)
+	if err != nil {
+		return "", err
+	}
+	if err := s.pushMCPOp(ctx, p.AccountID, wsID, tagID, recP); err != nil {
+		return "", err
+	}
+	return `{"ok":true}`, nil
 }
 
 func (s *Server) mcpTagPage(ctx context.Context, p *store.Principal, args map[string]any) (string, error) {
@@ -748,7 +832,7 @@ func (s *Server) mcpCreateBlock(ctx context.Context, p *store.Principal, args ma
 	if err != nil {
 		return "", err
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, res.Update, false); err != nil {
 		return "", err
 	}
 	b, _ := json.Marshal(map[string]any{"ok": true, "blockId": res.BlockID, "index": res.Index})
@@ -778,7 +862,7 @@ func (s *Server) mcpUpdateBlock(ctx context.Context, p *store.Principal, args ma
 	if res.Update == "" {
 		return "", fmt.Errorf("block not found")
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, res.Update, false); err != nil {
 		return "", err
 	}
 	b, _ := json.Marshal(map[string]any{"ok": true, "blockId": res.BlockID, "type": res.Type})
@@ -811,7 +895,7 @@ func (s *Server) mcpCreatePageLink(ctx context.Context, p *store.Principal, args
 	if res.Update == "" {
 		return "", fmt.Errorf("target block not found")
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, res.Update); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, res.Update, false); err != nil {
 		return "", err
 	}
 	b, _ := json.Marshal(map[string]any{

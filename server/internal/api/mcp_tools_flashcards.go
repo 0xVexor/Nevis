@@ -117,7 +117,7 @@ func (s *Server) mcpCreateFlashcards(ctx context.Context, p *store.Principal, ar
 		return "", err
 	}
 	if w.Payload != "" {
-		if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, w.Payload); err != nil {
+		if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, w.Payload, false); err != nil {
 			return "", err
 		}
 	}
@@ -198,7 +198,7 @@ func (s *Server) mcpUpdateFlashcard(ctx context.Context, p *store.Principal, arg
 		}
 	}
 	if w.Payload != "" {
-		if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, w.Payload); err != nil {
+		if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, w.Payload, false); err != nil {
 			return "", err
 		}
 	}
@@ -246,7 +246,7 @@ func (s *Server) mcpDeleteFlashcards(ctx context.Context, p *store.Principal, ar
 		return "", err
 	}
 	if w.Payload != "" {
-		if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, w.Payload); err != nil {
+		if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, w.Payload, true); err != nil {
 			return "", err
 		}
 	}
@@ -290,12 +290,12 @@ func (s *Server) mcpMoveFlashcards(ctx context.Context, p *store.Principal, args
 	}
 	// the target first: if the second push fails, a card is in both decks (visible, fixable), never in none
 	if dstP != "" {
-		if err := s.pushMCPOp(ctx, p.AccountID, wsID, dstID, dstP); err != nil {
+		if err := s.pushPageEdit(ctx, p, wsID, dstID, ops, dstP, false); err != nil {
 			return "", err
 		}
 	}
 	if srcP != "" {
-		if err := s.pushMCPOp(ctx, p.AccountID, wsID, srcID, srcP); err != nil {
+		if err := s.pushPageEdit(ctx, p, wsID, srcID, ops, srcP, true); err != nil {
 			return "", err
 		}
 	}

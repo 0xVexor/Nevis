@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/nevis-app/nevis/server/internal/auth"
 	"github.com/nevis-app/nevis/server/internal/envelope"
@@ -20,7 +21,23 @@ func (s *Server) mcpListTasks(ctx context.Context, p *store.Principal, args map[
 	if err != nil {
 		return "", err
 	}
-	tasks, err := s.mcp.ListTasks(ops, wsID)
+	filter := mcp.TaskFilter{PageID: strArg(args, "pageId"), Status: strArg(args, "status"), Due: strArg(args, "due"), Today: strArg(args, "today")}
+	switch filter.Status {
+	case "", "all", "open", "done":
+	default:
+		return "", fmt.Errorf("status must be all, open or done")
+	}
+	switch filter.Due {
+	case "", "overdue", "today", "week", "none":
+	default:
+		return "", fmt.Errorf("due must be overdue, today, week or none")
+	}
+	if filter.Today == "" {
+		filter.Today = s.Now().UTC().Format(time.DateOnly)
+	} else if _, err := time.Parse(time.DateOnly, filter.Today); err != nil {
+		return "", fmt.Errorf("today must be a date like 2026-12-03")
+	}
+	tasks, err := s.mcp.ListTasks(ops, wsID, filter)
 	if err != nil {
 		return "", err
 	}
@@ -35,10 +52,7 @@ func (s *Server) mcpToggleTask(ctx context.Context, p *store.Principal, args map
 	checked, _ := args["checked"].(bool)
 	idxFloat, _ := args["index"].(float64)
 	index := int(idxFloat)
-	if !envelope.ValidWorkspace(pageID) {
-		return "", fmt.Errorf("invalid pageId")
-	}
-	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
 	if err != nil {
 		return "", err
 	}
@@ -49,7 +63,7 @@ func (s *Server) mcpToggleTask(ctx context.Context, p *store.Principal, args map
 	if yjsP == "" {
 		return "", fmt.Errorf("task not found")
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, yjsP); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, yjsP, false); err != nil {
 		return "", err
 	}
 	return `{"ok":true}`, nil
@@ -72,14 +86,14 @@ func (s *Server) mcpAddTask(ctx context.Context, p *store.Principal, args map[st
 		if err != nil {
 			return "", err
 		}
-	} else if !envelope.ValidWorkspace(pageID) {
-		return "", fmt.Errorf("invalid pageId")
+	} else if ops, err = s.loadPageOpsForMCP(ctx, p, wsID, pageID, true); err != nil {
+		return "", err
 	}
 	yjsP, err := s.mcp.EncodeAppendTask(pagePayloads(ops, pageID), text, due)
 	if err != nil {
 		return "", err
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, yjsP); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, yjsP, false); err != nil {
 		return "", err
 	}
 	out, _ := json.Marshal(map[string]any{"ok": true, "pageId": pageID, "due": due})
@@ -93,10 +107,7 @@ func (s *Server) mcpSetTaskDue(ctx context.Context, p *store.Principal, args map
 	due := strings.TrimSpace(strArg(args, "due"))
 	idxFloat, _ := args["index"].(float64)
 	index := int(idxFloat)
-	if !envelope.ValidWorkspace(pageID) {
-		return "", fmt.Errorf("invalid pageId")
-	}
-	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	ops, err := s.loadPageOpsForMCP(ctx, p, wsID, pageID, true)
 	if err != nil {
 		return "", err
 	}
@@ -107,7 +118,7 @@ func (s *Server) mcpSetTaskDue(ctx context.Context, p *store.Principal, args map
 	if yjsP == "" {
 		return "", fmt.Errorf("task not found")
 	}
-	if err := s.pushMCPOp(ctx, p.AccountID, wsID, pageID, yjsP); err != nil {
+	if err := s.pushPageEdit(ctx, p, wsID, pageID, ops, yjsP, false); err != nil {
 		return "", err
 	}
 	return `{"ok":true}`, nil

@@ -7,6 +7,7 @@ import {
   readPages,
   withPageDoc,
 } from './ops'
+import { type DrawingShape, sceneToShapes, shapesToScene } from './drawing'
 import {
   type PageLinkResolver,
   appendInlineContent,
@@ -57,6 +58,8 @@ export interface StructuredBlock {
   blocks?: StructuredBlock[]
   columns?: { width: number; blocks: StructuredBlock[] }[]
   rows?: StructuredBlock[][][]
+  shapes?: DrawingShape[]
+  storedAsAttachment?: boolean
 }
 
 export interface PageLinkInfo {
@@ -249,6 +252,12 @@ function serializeElement(node: Y.XmlElement, index?: number): StructuredBlock {
       rows.push(cells)
     }
     base.rows = rows
+    return base
+  }
+  if (type === 'drawing') {
+    const scene = String(node.getAttribute('scene') ?? '')
+    if (node.getAttribute('sceneBlob')) base.storedAsAttachment = true
+    else base.shapes = (scene && sceneToShapes(scene)) || []
     return base
   }
   if (type === 'image' || type === 'file') {
@@ -485,6 +494,13 @@ function buildBlockElement(spec: Record<string, any>, resolveLink?: PageLinkReso
       group.insert(group.length, [col])
     }
     return group
+  }
+
+  if (kind === 'drawing') {
+    const d = new Y.XmlElement('drawing')
+    d.setAttribute('blockId', bid)
+    d.setAttribute('scene', shapesToScene(spec.shapes))
+    return d
   }
 
   if (kind === 'horizontalRule' || kind === 'hr') {
@@ -725,12 +741,125 @@ export function encodeUpdateBlock(
       return
     }
 
+    // These hold content that a patch cannot describe, so building a new block from the patch would lose it.
+    if (curType === 'image' || curType === 'file') throw new Error(`A block of type ${curType} cannot be edited: move or delete it`)
+
     const replacement = buildBlockElement({ ...patch, type: curType }, resolveLink, resolvedBlockId)
     parent.delete(childIndex, 1)
     parent.insert(childIndex, [replacement])
     updatedType = replacement.nodeName
   })
   return JSON.stringify({ update, blockId: resolvedBlockId, type: updatedType })
+}
+
+const LIST_ITEMS: Record<string, string[]> = { bulletList: ['listItem'], orderedList: ['listItem'], taskList: ['taskItem'] }
+/** Blocks that hold any other blocks. The rest (a table, a table row, a column group) keep a fixed structure. */
+const CONTAINERS = new Set(['callout', 'toggle', 'blockquote', 'layoutColumn', 'listItem', 'taskItem', 'tableCell', 'tableHeader'])
+
+type Location = NonNullable<ReturnType<typeof findBlockLocation>>
+
+function isElement(node: Y.XmlElement | Y.XmlFragment): node is Y.XmlElement {
+  return node instanceof Y.XmlElement
+}
+
+/** Removes a block and keeps the page valid: the editor deletes a node whose content breaks the schema. */
+function removeBlock(frag: Y.XmlFragment, loc: Location): void {
+  const { parent, childIndex, node } = loc
+  if (isElement(parent)) {
+    const isItem = LIST_ITEMS[parent.nodeName]?.includes(node.nodeName)
+    if (!isItem && !CONTAINERS.has(parent.nodeName)) throw new Error(`A ${node.nodeName} cannot be taken out of its ${parent.nodeName}: use the whole block`)
+    if (childIndex === 0 && ['toggle', 'listItem', 'taskItem'].includes(parent.nodeName)) throw new Error(`This is the text of a ${parent.nodeName}: use the whole block, or update its text`)
+    if (isItem && parent.length === 1) {
+      const outer = parent.parent as Y.XmlElement | Y.XmlFragment
+      const at = outer.toArray().indexOf(parent)
+      outer.delete(at, 1)
+      if (outer.length === 0) outer.insert(0, [makeParagraph('')])
+      return
+    }
+  }
+  parent.delete(childIndex, 1)
+  if (parent.length === 0) parent.insert(0, [makeParagraph('')])
+}
+
+/** The place after a block where `node` may stand: next to it, or else after the block around it. */
+function placeAfter(loc: Location, node: Y.XmlElement): { parent: Y.XmlElement | Y.XmlFragment; index: number } {
+  let { parent, node: anchor } = loc
+  const isItem = node.nodeName === 'listItem' || node.nodeName === 'taskItem'
+  while (isElement(parent)) {
+    if (isItem ? LIST_ITEMS[parent.nodeName]?.includes(node.nodeName) : CONTAINERS.has(parent.nodeName)) break
+    anchor = parent
+    parent = parent.parent as Y.XmlElement | Y.XmlFragment
+  }
+  return { parent, index: parent.toArray().indexOf(anchor) + 1 }
+}
+
+/** A list item can only stand in a list. */
+function standalone(node: Y.XmlElement, listName: string): Y.XmlElement {
+  if (node.nodeName !== 'listItem' && node.nodeName !== 'taskItem') return node
+  const list = new Y.XmlElement(LIST_ITEMS[listName] ? listName : node.nodeName === 'taskItem' ? 'taskList' : 'bulletList')
+  list.setAttribute('blockId', newBlockId())
+  list.insert(0, [node])
+  return list
+}
+
+const previewOf = (node: Y.XmlElement): string => {
+  const read = (n: Y.XmlElement): string => n.toArray().map(c => (c instanceof Y.XmlText ? xmlTextToPlainString(c) : c instanceof Y.XmlElement ? read(c) : '')).join(' ')
+  return read(node).replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
+export function encodeDeleteBlock(updatesJson: string, blockId: string, index: number): string {
+  let type = '', text = ''
+  const update = mutateYDoc(updatesJson, (_ydoc, frag) => {
+    const loc = findBlockLocation(frag, blockId, index)
+    if (!loc) return false
+    type = loc.node.nodeName
+    text = previewOf(loc.node)
+    removeBlock(frag, loc)
+  })
+  return JSON.stringify({ update, type, text })
+}
+
+export interface MoveTarget { afterBlockId?: string; toIndex?: number }
+
+function insertMoved(frag: Y.XmlFragment, node: Y.XmlElement, listName: string, to: MoveTarget): void {
+  if (to.afterBlockId) {
+    const anchor = findBlockLocation(frag, to.afterBlockId, -1)
+    if (!anchor) throw new Error('afterBlockId: block not found in the target page')
+    const place = placeAfter(anchor, node)
+    const inList = isElement(place.parent) && LIST_ITEMS[place.parent.nodeName]
+    place.parent.insert(place.index, [inList ? node : standalone(node, listName)])
+    return
+  }
+  const at = to.toIndex !== undefined && to.toIndex >= 0 && to.toIndex <= frag.length ? to.toIndex : frag.length
+  frag.insert(at, [standalone(node, listName)])
+}
+
+/** Moves a block. With `targetJson` null the target is the same page. For another page `targetUpdate` must be stored BEFORE `update`: a
+ *  failure between the two then leaves the block twice and never lost. */
+export function encodeMoveBlock(updatesJson: string, blockId: string, index: number, toJson: string, targetJson: string | null): string {
+  const to = JSON.parse(toJson) as MoveTarget
+  let type = '', movedId = '', targetUpdate = ''
+  const update = mutateYDoc(updatesJson, (_ydoc, frag) => {
+    const loc = findBlockLocation(frag, blockId, index)
+    if (!loc) return false
+    const { node, parent } = loc
+    if (targetJson === null && to.afterBlockId && (String(node.getAttribute('blockId') ?? '') === to.afterBlockId || findBlockLocation(node, to.afterBlockId, -1))) {
+      throw new Error('A block cannot be moved after itself or into itself')
+    }
+    const copy = node.clone()
+    const listName = isElement(parent) ? parent.nodeName : ''
+    type = node.nodeName
+    movedId = String(node.getAttribute('blockId') ?? '') || newBlockId()
+    copy.setAttribute('blockId', movedId)
+    if (targetJson !== null) {
+      targetUpdate = mutateYDoc(targetJson, (_t, targetFrag) => insertMoved(targetFrag, copy, listName, to))
+      removeBlock(frag, loc)
+      return
+    }
+    removeBlock(frag, loc)
+    insertMoved(frag, copy, listName, to)
+  })
+  return JSON.stringify({ update, targetUpdate, blockId: movedId, type })
 }
 
 export function encodeCreatePageLink(
