@@ -7,6 +7,8 @@ import { runEditorCommand } from '../../editor/commandPalette'
 import { editorSearchItems } from '../../editor/slash'
 import { t } from '../../i18n'
 import { go, href, type Route } from '../../router'
+import { bindingHint, matches } from '../../shortcutBindings'
+import { commandMatches } from '../../shortcutCommands'
 import { projectWorkspacePages } from '../../shell/adapt'
 import { isDockTabRoute, MobileHomeChrome } from '../../shell/MobileHomeChrome'
 import { PageChrome } from '../../shell/pageChrome'
@@ -70,6 +72,7 @@ export function PwaShell({
   const [shareMenu, setShareMenu] = useState<{ id: string; rect: DOMRect } | null>(null)
   const [searchInit, setSearchInit] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [reader, setReader] = useState(false)
 
   const currentId = route.name === 'page' ? route.id : ''
   const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws), ws), [ws, ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,11 +102,47 @@ export function PwaShell({
 
   const onHistoryRef = useRef(onHistory)
   onHistoryRef.current = onHistory
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || document.querySelector('.dv-peek-layer, [role="dialog"], .ds-pop, .ds-menu')) return
+    if (onPage && matches(e, 'reader')) {
+      e.preventDefault()
+      setReader(r => !r)
+      return
+    }
+    if (commandMatches(e, 'Open Settings')) {
+      e.preventDefault()
+      go({ name: 'settings', tab: 'sync' })
+      return
+    }
+    if (e.key === 'Escape' && drawerOpen && !document.querySelector('.pg-find, .lightbox, .palette-overlay, .ds-pop, .ds-menu, [role="dialog"]')) {
+      e.preventDefault()
+      setDrawerOpen(false)
+      return
+    }
+    if (reader && commandMatches(e, 'Leave reader mode') && !document.querySelector('.pg-find, .lightbox, .palette-overlay, .ds-pop, .ds-menu, [role="dialog"]')) {
+      e.preventDefault()
+      setReader(false)
+    }
+  }
+
   useEffect(() => {
     const h = () => onHistoryRef.current?.()
+    const onToggleReader = () => setReader(r => !r)
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e)
     window.addEventListener('open-history', h)
-    return () => window.removeEventListener('open-history', h)
+    window.addEventListener('toggle-reader', onToggleReader)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('open-history', h)
+      window.removeEventListener('toggle-reader', onToggleReader)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!onPage) setReader(false)
+  }, [onPage])
 
   const open = (id: string) => { onOpen(id) }
   const pageActions = usePageActions(ws, pages, open, () => { go({ name: 'all' }) }, 'sheet')
@@ -123,6 +162,9 @@ export function PwaShell({
   const pageMoreMenuItems: MenuItem[] = shareMenu ? [
     ...(byId.has(shareMenu.id) ? [
       { label: byId.get(shareMenu.id)?.favorite ? 'Remove from favorites' : 'Add to favorites', icon: <Icon name="star" size={16} />, onSelect: () => void ws.setMeta(shareMenu.id, { favorite: !byId.get(shareMenu.id)?.favorite }) },
+      ...(shareMenu.id === currentId && onPage ? [
+        { label: reader ? 'Leave reader mode' : 'Reader mode', testid: 'menu-reader', icon: <Icon name="book" size={16} />, onSelect: () => setReader(r => !r) },
+      ] : []),
     ] : []),
     ...pageActions.shareItems(shareMenu.id).filter(item => item.kind !== 'sep' && item.kind !== 'head' && item.testid === 'share-public-link'),
     ...(byId.has(shareMenu.id) ? [
@@ -272,6 +314,7 @@ export function PwaShell({
         entry('subpage', 'New subpage', 'Page actions', 'plus', () => onNewPage(current.id), 'create child زیرصفحه'),
         entry('favorite', current.favorite ? 'Remove from favorites' : 'Add to favorites', 'Page actions', 'star', () => void ws.setMeta(current.id, { favorite: !current.favorite }), 'favorite star علاقه مندی'),
         entry('history', 'Version history', 'Page actions', 'history', () => onHistory?.(), 'restore versions تاریخچه نسخه'),
+        entry('reader', reader ? 'Leave reader mode' : 'Reader mode', 'Page actions', 'book', () => setReader(r => !r), 'read reading مطالعه ' + bindingHint('reader')),
         entry('page-panel', 'Page side panel (quick actions & navigation)', 'Page actions', 'panel-right', () => setDrawerOpen(o => !o), 'outline backlinks پنل صفحه'),
       )
       for (const item of pageActions.organizeItems(current)) {
@@ -344,7 +387,7 @@ export function PwaShell({
                 transition: tabDragging ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
-              <PageChrome.Provider value={{ reader: false, save: status && status.unsaved > 0 ? 'saving' : save }}>
+              <PageChrome.Provider value={{ reader, save: status && status.unsaved > 0 ? 'saving' : save }}>
                 <PanelHost.Provider value={null}>
                   <PageContextMenu.Provider value={onMenu}>
                     {children}
@@ -353,7 +396,7 @@ export function PwaShell({
               </PageChrome.Provider>
             </div>
           ) : (
-            <PageChrome.Provider value={{ reader: false, save: status && status.unsaved > 0 ? 'saving' : save }}>
+            <PageChrome.Provider value={{ reader, save: status && status.unsaved > 0 ? 'saving' : save }}>
               <PanelHost.Provider value={null}>
                 <PageContextMenu.Provider value={onMenu}>
                   {children}

@@ -105,7 +105,7 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
       blurTimer = window.setTimeout(() => {
         const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
         const activeEl = document.activeElement
-        if (editor.isFocused || dom.contains(activeEl) || activeEl === titleEl || bar.current?.contains(activeEl) || menuRef.current) return
+        if (editor.isFocused || dom.contains(activeEl) || activeEl === titleEl || bar.current?.contains(activeEl) || menuRef.current || sheetOpeningRef.current) return
         setDockVisible(false)
       }, 110)
     }
@@ -138,16 +138,65 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
     return () => document.removeEventListener('pointerdown', close)
   }, [menu])
 
+  const capturedZoneRef = useRef<'title' | 'body' | null>(null)
+  const sheetOpeningRef = useRef(false)
+  const sheetOpeningTimerRef = useRef(0)
+
+  const dismissKeyboard = () => {
+    const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
+    titleEl?.blur()
+    if (!editor.isDestroyed) {
+      editor.commands.blur()
+      editor.view.dom.blur()
+    }
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  }
+
+  // Capture selection & focus zone on pointerdown BEFORE the browser naturally blurs the
+  // editable surface when tapping a non-text-entry sheet opener.
+  const prepareSheet = () => {
+    sheetOpeningRef.current = true
+    window.clearTimeout(sheetOpeningTimerRef.current)
+    sheetOpeningTimerRef.current = window.setTimeout(() => { sheetOpeningRef.current = false }, 400)
+    const titleFocused =
+      onTitleRef.current ||
+      (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
+    capturedZoneRef.current = titleFocused ? 'title' : lastFocusZone.current
+    if (!editor.isDestroyed) {
+      selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
+    }
+  }
+
+  useEffect(() => {
+    if (!menu || menu === 'link') return
+    // Guard against accidental immediate refocus while a non-text-entry sheet is open.
+    const raf = requestAnimationFrame(() => {
+      if (menuRef.current && menuRef.current !== 'link') dismissKeyboard()
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [menu]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const open = (which: MenuKind) => {
-    sheetOnTitle.current = onTitleRef.current || lastFocusZone.current === 'title' || (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
-    selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
+    sheetOpeningRef.current = false
+    window.clearTimeout(sheetOpeningTimerRef.current)
+    const zone = capturedZoneRef.current
+    capturedZoneRef.current = null
+    sheetOnTitle.current =
+      zone === 'title' ||
+      onTitleRef.current ||
+      (zone === null && lastFocusZone.current === 'title') ||
+      (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
+    if (!editor.isDestroyed) {
+      selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
+    }
     if (which === 'insert') setInsertTab('text')
     if (which === 'convert') setInsertTab(LIST_KINDS.includes(activeKind(editor)) ? 'lists' : 'text')
     if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
     if (menu === which) { setMenu(null); return }
     if (which !== 'link') {
-      editor.commands.blur()
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      dismissKeyboard()
     }
     setMenu(which)
   }
@@ -292,13 +341,13 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
           kind={kind}
           curDir={curDir}
           onOpen={open}
+          onPrepareSheet={prepareSheet}
           onToggleLink={toggleLink}
           onSetDir={setDir}
           onHideKeyboard={() => {
             setMenu(null)
             setDockVisible(false)
-            if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-            editor.commands.blur()
+            dismissKeyboard()
           }}
         />
       </div>,

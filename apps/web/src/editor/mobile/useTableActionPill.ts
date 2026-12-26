@@ -86,13 +86,14 @@ export function useTableActionPill(
       if (codeEl) {
         try {
           const pos = editor.view.posAtDOM(codeEl, 0)
-          editor.chain().focus().setTextSelection(pos).run()
-        } catch {
-          editor.commands.focus()
-        }
+          // Update ProseMirror selection WITHOUT focusing so iOS Safari never summons the keyboard
+          // before presenting the language picker sheet.
+          editor.commands.setTextSelection(pos)
+        } catch { /* keep current selection */ }
       }
       selectionRef.current = { from: editor.state.selection.from, to: editor.state.selection.to }
       editor.commands.blur()
+      editor.view.dom.blur()
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       setMenu('lang')
     }

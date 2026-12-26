@@ -1,0 +1,489 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { pressMod } from './shell-helpers'
+
+const PW = 'correct horse battery'
+
+async function openPwa(browser: Browser, viewport = { width: 390, height: 844 }) {
+  const browserName = browser.browserType().name()
+  const ctx = await browser.newContext({
+    viewport,
+    hasTouch: true,
+    isMobile: browserName === 'chromium' ? true : undefined,
+    storageState: {
+      cookies: [],
+      origins: [{ origin: 'http://localhost:5174', localStorage: [{ name: 'nevis.device', value: '{"lang":"fa"}' }] }],
+    },
+  })
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  })
+  const page = await ctx.newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'حساب ندارم' }).click()
+  await page.locator('input[name=username]').fill(`reg${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`)
+  await page.locator('input[name=password]').fill(PW)
+  await page.getByTestId('auth-submit').click()
+  await expect(page.getByTestId('recovery')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('ws-new').click()
+  await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 20_000 })
+  return { ctx, page }
+}
+
+async function seedRichWorkspace(page: Page) {
+  await page.evaluate(async () => {
+    const ws = (window as unknown as {
+      __ws: {
+        newFolder: (parent: string, title?: string) => Promise<string>
+        newPage: (parent: string, title?: string) => Promise<string>
+        setTitle: (id: string, title: string) => void
+        setMeta: (id: string, meta: Record<string, unknown>) => Promise<void>
+        tagPageByName: (id: string, name: string, on: boolean) => Promise<void>
+        ensureInbox: () => Promise<string>
+        appendTask: (page: string, text: string) => Promise<void>
+        flushAll: () => Promise<void>
+      }
+    }).__ws
+
+    const f1 = await ws.newFolder('', 'پروژه‌های مهندسی نرم‌افزار و معماری سیستم')
+    await ws.setMeta(f1, { icon: '🚀' }) // Legacy custom folder icon metadata (must still render standard folder icon in PWA)
+    await ws.newFolder('', 'Study Guides & Technical Architecture')
+    for (let i = 1; i <= 14; i++) {
+      const id = await ws.newPage(i <= 3 ? f1 : '', `یادداشت شماره ${i} — راهنمای کامل معماری و ساختار داده برای آزمون`)
+      if (i === 4) {
+        await ws.tagPageByName(id, 'جاوا', true)
+        await ws.tagPageByName(id, 'معماری', true)
+      }
+    }
+    const inboxId = await ws.ensureInbox()
+    for (let i = 1; i <= 12; i++) {
+      await ws.appendTask(inboxId, `کار شماره ${i} — بررسی دقیق چیدمان صفحه کارها و عدم تداخل عنوان بسیار طولانی با دکمه سه‌نقطه`)
+    }
+    await ws.flushAll()
+  })
+  await page.waitForTimeout(400)
+}
+
+test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
+  test('15-iteration navigation, keyboard, orientation, and resume framing stress test', async ({ browser }) => {
+    const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
+    await seedRichWorkspace(page)
+
+    const assertFullViewport = async (label: string, expectedH: number) => {
+      const metrics = await page.evaluate(() => {
+        const app = document.querySelector<HTMLElement>('.app.pwa-app')
+        const dock = document.querySelector<HTMLElement>('.mhs-navigation')
+        return {
+          innerW: window.innerWidth,
+          innerH: window.innerHeight,
+          scrollW: document.documentElement.scrollWidth,
+          appRect: app?.getBoundingClientRect().toJSON() ?? null,
+          hasKb: app?.hasAttribute('data-keyboard') ?? false,
+          visH: app?.style.getPropertyValue('--mobile-visible-height') ?? '',
+          dockRect: dock?.getBoundingClientRect().toJSON() ?? null,
+        }
+      })
+      expect(metrics.scrollW, `${label}: horizontal overflow`).toBeLessThanOrEqual(metrics.innerW + 1)
+      expect(metrics.appRect, `${label}: .app missing`).not.toBeNull()
+      expect(Math.abs(metrics.appRect!.height - expectedH), `${label}: .app height ${metrics.appRect!.height} vs ${expectedH}`).toBeLessThanOrEqual(2)
+      expect(metrics.hasKb, `${label}: stale data-keyboard`).toBe(false)
+      expect(metrics.visH, `${label}: stale --mobile-visible-height`).toBe('')
+      if (metrics.dockRect) {
+        expect(metrics.dockRect.bottom, `${label}: dock clipped`).toBeLessThanOrEqual(expectedH + 2)
+      }
+    }
+
+    for (let iter = 0; iter < 15; iter++) {
+      await page.goto('/#/home')
+      await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+      await assertFullViewport(`iter-${iter}-home`, 844)
+
+      await page.getByTestId('nav-all').click()
+      await expect(page.getByTestId('all-pages')).toBeVisible()
+      await assertFullViewport(`iter-${iter}-pages`, 844)
+
+      await page.getByTestId('nav-files').click()
+      await expect(page.getByTestId('files')).toBeVisible()
+      await assertFullViewport(`iter-${iter}-files`, 844)
+
+      if (iter % 3 === 0) {
+        await page.goto('/#/tasks')
+        await expect(page.getByTestId('tasks')).toBeVisible()
+        await assertFullViewport(`iter-${iter}-tasks`, 844)
+        await page.locator('.ios-sub-header').getByRole('button', { name: 'عقب' }).click()
+        await expect(page.getByTestId('files')).toBeVisible()
+      } else if (iter % 3 === 1) {
+        await page.goto('/#/cards')
+        await expect(page.getByTestId('flashcards')).toBeVisible()
+        await assertFullViewport(`iter-${iter}-cards`, 844)
+      } else {
+        await page.goto('/#/settings/sync')
+        await expect(page.getByTestId('settings')).toBeVisible()
+        await assertFullViewport(`iter-${iter}-settings`, 844)
+      }
+
+      // Open editor -> trigger simulated keyboard -> navigate straight back to Home -> zero stale keyboard height
+      if (iter % 5 === 0) {
+        await page.goto('/#/home')
+        await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+        await page.locator('.mhs-card').click()
+        await expect(page.getByTestId('title')).toBeVisible()
+        await page.locator('.mobile-page-header .ios-edit-pill').click()
+        await page.getByTestId('editor').locator('.ProseMirror').click()
+        await page.evaluate(() => {
+          const vv = window.visualViewport
+          if (!vv) return
+          Object.defineProperty(vv, 'height', { configurable: true, value: 440 })
+          vv.dispatchEvent(new Event('resize'))
+        })
+        await page.waitForTimeout(80)
+        await page.evaluate(() => {
+          const vv = window.visualViewport as unknown as Record<string, unknown> | undefined
+          if (vv) { delete vv.height; window.visualViewport?.dispatchEvent(new Event('resize')) }
+        })
+        await page.locator('.mobile-page-header').getByRole('button', { name: 'عقب' }).click()
+        await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+        await assertFullViewport(`iter-${iter}-post-editor-home`, 844)
+      }
+    }
+
+    // Orientation switch Portrait -> Landscape -> Portrait + pageshow resume
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.waitForTimeout(100)
+    await assertFullViewport('landscape-home', 390)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await page.waitForTimeout(100)
+    await assertFullViewport('portrait-resumed-home', 844)
+
+    await ctx.close()
+  })
+
+  test('voice recorder scrolls Home to top and activates reliably from Home, Pages, and Files', async ({ browser }) => {
+    const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
+    // Mock getUserMedia + MediaRecorder so VoiceRecorder stays visibly open during verification
+    await page.addInitScript(() => {
+      const fakeStream = { getTracks: () => [{ stop() {} }], clone: () => ({ getTracks: () => [{ stop() {} }] }) }
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: async () => fakeStream },
+      })
+      class FakeRecorder {
+        state = 'inactive'
+        mimeType = 'audio/webm'
+        ondataavailable: ((e: { data: Blob }) => void) | null = null
+        onstop: (() => void) | null = null
+        onerror: (() => void) | null = null
+        static isTypeSupported() { return true }
+        start() { this.state = 'recording' }
+        pause() { this.state = 'paused' }
+        resume() { this.state = 'recording' }
+        stop() { this.state = 'inactive'; this.onstop?.() }
+      }
+      ;(window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder
+    })
+    await page.reload()
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 15_000 })
+    await seedRichWorkspace(page)
+
+    // 1. Scroll Home down, tap mic -> scrolls back to top and VoiceRecorder is visible inside viewport
+    const scroller = page.locator('.app[data-mobile-dock] .scroller')
+    await scroller.evaluate(el => { el.scrollTop = 320 })
+    await page.locator('.mhs-top-actions').getByRole('button', { name: 'یادداشت صوتی' }).click()
+    const voiceWrap = page.getByTestId('home-voice-wrap')
+    await expect(voiceWrap).toBeVisible()
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThan(10)
+    const box = (await voiceWrap.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(48)
+    expect(box.y + box.height).toBeLessThanOrEqual(844)
+
+    // Repeated tap does NOT mount a duplicate recorder
+    await page.locator('.mhs-top-actions').getByRole('button', { name: 'یادداشت صوتی' }).click()
+    await expect(page.getByTestId('home-voice-wrap')).toHaveCount(1)
+
+    // Close recorder cleanly
+    await voiceWrap.getByRole('button', { name: 'انصراف' }).click()
+    await expect(voiceWrap).toHaveCount(0)
+
+    // 2. Activate Voice Recorder from Pages tab -> navigates to Home, opens once, visible
+    await page.getByTestId('nav-all').click()
+    await expect(page.getByTestId('all-pages')).toBeVisible()
+    await page.locator('.mhs-top-actions').getByRole('button', { name: 'یادداشت صوتی' }).click()
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+    await expect(page.getByTestId('home-voice-wrap')).toBeVisible()
+    await page.getByTestId('home-voice-wrap').getByRole('button', { name: 'انصراف' }).click()
+    await expect(page.getByTestId('home-voice-wrap')).toHaveCount(0)
+
+    // 3. Navigating to Files and back to Home normally must NOT reopen VoiceRecorder
+    await page.getByTestId('nav-files').click()
+    await expect(page.getByTestId('files')).toBeVisible()
+    await page.getByTestId('nav-home').click()
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+    await expect(page.getByTestId('home-voice-wrap')).toHaveCount(0)
+
+    // 4. Activate Voice Recorder from Files tab -> navigates to Home and opens once
+    await page.getByTestId('nav-files').click()
+    await expect(page.getByTestId('files')).toBeVisible()
+    await page.locator('.mhs-top-actions').getByRole('button', { name: 'یادداشت صوتی' }).click()
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+    await expect(page.getByTestId('home-voice-wrap')).toBeVisible()
+
+    await ctx.close()
+  })
+
+  test('scoped selection prevention, folder tile long press & move cancellation, active tab reselect, and Files spacing/icons', async ({ browser }) => {
+    const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
+    await seedRichWorkspace(page)
+
+    // 1. Scoped text selection: interactive chrome disables selection, editor preserves selection
+    const homeSelect = await page.evaluate(() => {
+      const pick = (sel: string) => {
+        const el = document.querySelector(sel)
+        if (!el) return null
+        const cs = getComputedStyle(el)
+        return cs.userSelect || (cs as unknown as { webkitUserSelect?: string }).webkitUserSelect || ''
+      }
+      return {
+        html: pick('html'),
+        body: pick('body'),
+        card: pick('.mhs-card'),
+        tile: pick('.mhs-tile'),
+        dock: pick('.mhs-dock'),
+      }
+    })
+    expect(homeSelect.html).not.toBe('none')
+    expect(homeSelect.body).not.toBe('none')
+    expect(homeSelect.card).toBe('none')
+    expect(homeSelect.tile).toBe('none')
+    expect(homeSelect.dock).toBe('none')
+
+    // 2. Active tab reselection on Pages scrolls back to top while preserving search text
+    await page.getByTestId('nav-all').click()
+    await expect(page.getByTestId('all-pages')).toBeVisible()
+    const searchInput = page.locator('.ios-pages-tab .ios-search-box input')
+    await searchInput.fill('یادداشت')
+    const scroller = page.locator('.app[data-mobile-dock] .scroller')
+    await scroller.evaluate(el => { el.scrollTop = 260 })
+    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(150)
+    await page.getByTestId('nav-all').click()
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThan(5)
+    await expect(searchInput).toHaveValue('یادداشت')
+
+    // 3. Files screen: legacy folder icon metadata still renders standard folder icon, three-dot spacing is inset, long-press works
+    await page.getByTestId('nav-files').click()
+    await expect(page.getByTestId('files')).toBeVisible()
+    const folderTile = page.getByTestId('folder-tile').first()
+    await expect(folderTile).toBeVisible()
+    await expect(folderTile.locator('[data-folder-icon="standard"]')).toBeVisible()
+    await expect(folderTile).not.toContainText('🚀')
+
+    // Three-dot spacing geometry check (not flush against card edge, no collision with text)
+    const filesGeom = await page.evaluate(() => {
+      const card = document.querySelector('.ios-files-screen .ios-grouped-card')?.getBoundingClientRect()
+      const rowMore = document.querySelector('.ios-file-row .ios-page-row-more')?.getBoundingClientRect()
+      const tile = document.querySelector('.ios-folder-tile')?.getBoundingClientRect()
+      const tileMore = document.querySelector('.ios-folder-tile-more')?.getBoundingClientRect()
+      const rtl = document.documentElement.dir === 'rtl'
+      return {
+        rowEdgeGap: card && rowMore ? (rtl ? rowMore.left - card.left : card.right - rowMore.right) : -1,
+        tileEdgeGap: tile && tileMore ? (rtl ? tileMore.left - tile.left : tile.right - tileMore.right) : -1,
+      }
+    })
+    expect(filesGeom.rowEdgeGap).toBeGreaterThanOrEqual(6)
+    expect(filesGeom.tileEdgeGap).toBeGreaterThanOrEqual(8)
+
+    // Long-press on folder tile opens action sheet without navigating into folder; vertical move cancels long-press
+    await folderTile.evaluate(el => {
+      const mkTouch = (x: number, y: number) => ({ clientX: x, clientY: y, identifier: 1, target: el })
+      const start = new Event('touchstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(start, 'touches', { value: [mkTouch(100, 300)] })
+      el.dispatchEvent(start)
+      const move = new Event('touchmove', { bubbles: true, cancelable: true })
+      Object.defineProperty(move, 'touches', { value: [mkTouch(100, 330)] })
+      el.dispatchEvent(move)
+    })
+    await page.waitForTimeout(480)
+    await expect(page.locator('.ios-sheet')).toHaveCount(0)
+
+    await folderTile.evaluate(el => {
+      const mkTouch = (x: number, y: number) => ({ clientX: x, clientY: y, identifier: 1, target: el })
+      const start = new Event('touchstart', { bubbles: true, cancelable: true })
+      Object.defineProperty(start, 'touches', { value: [mkTouch(100, 300)] })
+      el.dispatchEvent(start)
+    })
+    await page.waitForTimeout(460)
+    await expect(page.locator('.ios-sheet')).toBeVisible()
+    await page.locator('.ios-sheet-backdrop').click({ position: { x: 10, y: 10 } })
+    await expect(page.locator('.ios-sheet')).toHaveCount(0)
+
+    await ctx.close()
+  })
+
+  test('Flashcards header geometry, iOS sort sheet, capsule tags, and Tasks populated header geometry', async ({ browser }) => {
+    const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
+    await seedRichWorkspace(page)
+
+    // Create two tagged decks with toggle flashcards via editor API
+    await page.locator('.mhs-card').click()
+    await expect(page.getByTestId('title')).toBeVisible()
+    await page.locator('.mobile-page-header .ios-edit-pill').click()
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __editor?: { commands: { setContent: (doc: unknown) => void } } }).__editor
+      ed?.commands.setContent({
+        type: 'doc',
+        content: [
+          { type: 'toggle', attrs: { open: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'تفاوت Stream و Collection چیست؟' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Stream تنبل است و داده ذخیره نمی‌کند.' }] }] },
+        ],
+      })
+    })
+    await page.waitForTimeout(500)
+    await page.evaluate(async () => {
+      const ws = (window as unknown as { __ws: any }).__ws
+      const openId = location.hash.match(/#\/page\/([^/?]+)/)?.[1]
+      if (openId) {
+        await ws.tagPageByName(openId, 'جاوا', true)
+        await ws.tagPageByName(openId, 'معماری-پیشرفته', true)
+      }
+      await ws.flushAll()
+    })
+
+    // 1. Flashcards: header never overlaps Back button, sort is iOS bottom sheet (NOT <select>), tags are capsules
+    await page.goto('/#/cards')
+    await expect(page.getByTestId('flashcards')).toBeVisible()
+    await expect(page.getByTestId('fc-sort')).toBeVisible()
+    const fcGeom = await page.evaluate(() => {
+      const sub = document.querySelector('.ios-sub-header')?.getBoundingClientRect()
+      const head = document.querySelector('.ios-fc-head')?.getBoundingClientRect()
+      const sortEl = document.querySelector('[data-testid="fc-sort"]')
+      const tagEl = document.querySelector('.ios-fc-tag-pill')
+      return {
+        subBottom: sub?.bottom ?? 0,
+        headTop: head?.top ?? 0,
+        sortTag: sortEl?.tagName ?? '',
+        tagRadius: tagEl ? parseFloat(getComputedStyle(tagEl).borderRadius) : 0,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }
+    })
+    expect(fcGeom.headTop).toBeGreaterThanOrEqual(fcGeom.subBottom - 1)
+    expect(fcGeom.sortTag).toBe('BUTTON')
+    expect(fcGeom.tagRadius).toBeGreaterThanOrEqual(100)
+    expect(fcGeom.overflow).toBeLessThanOrEqual(1)
+
+    // Open iOS sort bottom sheet and switch sort to "Most due first"
+    await page.getByTestId('fc-sort').click()
+    await expect(page.getByTestId('fc-sort-opt-due')).toBeVisible()
+    await page.getByTestId('fc-sort-opt-due').click()
+    await expect(page.getByTestId('fc-sort')).toHaveAttribute('data-sort-value', 'due')
+
+    // 2. Tasks: populated screen has zero header overlap, zero overflow, and clean row spacing
+    await page.goto('/#/tasks')
+    await expect(page.getByTestId('tasks')).toBeVisible()
+    await expect(page.getByTestId('task-row').first()).toBeVisible()
+    const tkGeom = await page.evaluate(() => {
+      const sub = document.querySelector('.ios-sub-header')?.getBoundingClientRect()
+      const head = document.querySelector('.ios-tk-header')?.getBoundingClientRect()
+      const row = document.querySelector('.ios-tk-row')
+      const text = row?.querySelector('.ios-tk-text-btn')?.getBoundingClientRect()
+      const more = row?.querySelector('.ios-page-row-more')?.getBoundingClientRect()
+      const check = row?.querySelector('.ios-tk-check')?.getBoundingClientRect()
+      const overlaps = (a?: DOMRect, b?: DOMRect) =>
+        Boolean(a && b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1)
+      return {
+        subBottom: sub?.bottom ?? 0,
+        headTop: head?.top ?? 0,
+        textHitsMore: overlaps(text, more),
+        textHitsCheck: overlaps(text, check),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }
+    })
+    expect(tkGeom.headTop).toBeGreaterThanOrEqual(tkGeom.subBottom - 1)
+    expect(tkGeom.textHitsMore).toBe(false)
+    expect(tkGeom.textHitsCheck).toBe(false)
+    expect(tkGeom.overflow).toBeLessThanOrEqual(1)
+
+    await ctx.close()
+  })
+
+  test('Editor sheet keyboard dismissal, edit-mode delayed scroll guard, Reader Mode, Tag navigation, Mod+, shortcut, and tablet widths', async ({ browser }) => {
+    const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
+    await seedRichWorkspace(page)
+
+    // Open a tagged page
+    await page.goto('/#/all')
+    await page.getByTestId('all-pages-row').filter({ hasText: 'یادداشت شماره 4' }).locator('.ios-page-row-main').click()
+    await expect(page.getByTestId('title')).toBeVisible()
+
+    // Verify text selection IS preserved inside editor body
+    const editorSelect = await page.locator('.ProseMirror').evaluate(el => getComputedStyle(el).userSelect)
+    expect(editorSelect).not.toBe('none')
+
+    // 1. Reader Mode: toggle via event, hides Edit button, Escape or Leave button exits cleanly
+    await page.evaluate(() => window.dispatchEvent(new Event('toggle-reader')))
+    await expect(page.getByTestId('leave-reader')).toBeVisible()
+    await expect(page.locator('.mobile-page-header .ios-edit-pill')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('leave-reader')).toHaveCount(0)
+    await expect(page.locator('.mobile-page-header .ios-edit-pill')).toBeVisible()
+
+    // 2. Edit-mode delayed scroll protection: enter Edit at scrollTop 0, simulate delayed browser jump to 370 -> restored to 0
+    await page.locator('.mobile-page-header .ios-edit-pill').click()
+    const body = page.getByTestId('editor').locator('.ProseMirror')
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __editor?: { commands: { setContent: (html: string) => void } } }).__editor
+      ed?.commands.setContent(Array.from({ length: 30 }, (_, i) => `<p>خط شماره ${i + 1}</p>`).join(''))
+    })
+    await page.locator('.mobile-page-header .ios-done-pill').click()
+    const scroller = page.locator('.app[data-mobile-page] .scroller')
+    await scroller.evaluate(el => { el.scrollTop = 0 })
+    await page.locator('.mobile-page-header .ios-edit-pill').click()
+    // Simulate delayed browser jump at 120ms while unfocused
+    await page.waitForTimeout(120)
+    await scroller.evaluate(el => { el.scrollTop = 370 })
+    await page.waitForTimeout(300)
+    expect(await scroller.evaluate(el => el.scrollTop)).toBeLessThan(20)
+
+    // 3. Keyboard dismissal when opening editor sheets from body AND from title
+    await body.click()
+    await expect(body).toBeFocused()
+    await page.getByRole('button', { name: 'درج بلوک' }).click()
+    await expect(page.locator('.ios-picker[data-sheet="insert"]')).toBeVisible()
+    await expect(body).not.toBeFocused()
+    await page.locator('.ios-picker-close').click()
+
+    await page.getByTestId('title').focus()
+    await expect(page.getByTestId('title')).toBeFocused()
+    await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
+    await expect(page.locator('.ios-picker[data-sheet="more"]')).toBeVisible()
+    await expect(page.getByTestId('title')).not.toBeFocused()
+    await page.locator('.ios-picker-close').click()
+
+    await page.locator('.mobile-page-header .ios-done-pill').click()
+
+    // 4. Tag interaction (nevis:show-tag): tapping a tag opens Pages filtered by that tag (no desktop sidebar)
+    await page.locator('.pg-props').getByRole('button', { name: /جاوا/ }).first().click()
+    await expect(page.getByTestId('all-pages')).toBeVisible()
+    await expect(page.getByTestId('pages-tag-filter')).toBeVisible()
+    await expect(page.getByTestId('pages-tag-filter')).toContainText('#جاوا')
+    await expect(page.locator('nav.side')).toHaveCount(0)
+    await expect(page.getByTestId('all-pages-row')).toHaveCount(1)
+
+    // 5. Hardware keyboard shortcut Mod+, opens Settings in PWA (respecting browser platform modifier)
+    await pressMod(page, ',')
+    await expect(page.getByTestId('settings')).toBeVisible({ timeout: 10_000 })
+
+    // 6. Tablet screen widths (820x1180) preserve per-screen max-widths (Settings 680, Home 720, Files 780)
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.waitForTimeout(100)
+    const setMaxW = await page.locator('.ios-set-screen').evaluate(el => getComputedStyle(el).maxWidth)
+    expect(setMaxW).toBe('680px')
+    await page.goto('/#/home')
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+    const homeMaxW = await page.locator('.mobile-home-study').evaluate(el => getComputedStyle(el).maxWidth)
+    expect(homeMaxW).toBe('720px')
+    await page.goto('/#/files')
+    await expect(page.getByTestId('files')).toBeVisible()
+    const filesMaxW = await page.locator('.ios-files-screen').evaluate(el => getComputedStyle(el).maxWidth)
+    expect(filesMaxW).toBe('780px')
+
+    await ctx.close()
+  })
+})

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
@@ -60,8 +60,24 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
   const { route, selected, page, status, lastPageId, palette, setPalette, history, setHistory, toast, setToast, select, createPage } = ctrl
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
   const [pendingVoice, setPendingVoice] = useState(0)
+  const [tagFilter, setTagFilter] = useState('')
   const unsupported = getPwaUnsupportedRoute(ws, route)
   const onPage = route.name === 'page' && !!page && !ws.isFolder(page.id) && !unsupported
+
+  useEffect(() => {
+    const onShowTag = (e: Event) => {
+      const tag = String((e as CustomEvent<string>).detail ?? '').trim()
+      if (!tag) return
+      setTagFilter(tag)
+      go({ name: 'all' })
+    }
+    window.addEventListener('nevis:show-tag', onShowTag)
+    return () => window.removeEventListener('nevis:show-tag', onShowTag)
+  }, [])
+
+  useEffect(() => {
+    if (route.name !== 'all' && tagFilter) setTagFilter('')
+  }, [route.name, tagFilter])
 
   const requestQuickVoice = () => {
     setPendingVoice(seq => seq + 1)
@@ -106,6 +122,8 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
           <PwaPages
             ws={ws}
             pages={filterPwaSupportedPages(projectWorkspacePages(ws).filter(p => !p.deletedAt), ws)}
+            tagFilter={tagFilter}
+            onClearTagFilter={() => setTagFilter('')}
             onOpen={select}
             onDelete={id => void ws.trash(id)}
           />

@@ -624,6 +624,12 @@ html[data-app="pwa"] {
     place-items: center;
   }
   .ios-pages-empty { color: var(--ds-text-2); padding: 12px 4px; margin: 0; }
+  .ios-pages-active-tag {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
   .ios-pages-list-wrap { width: 100%; overflow-x: hidden; }
   .ios-page-row {
     display: flex;

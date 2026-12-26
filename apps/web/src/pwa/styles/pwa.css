@@ -38,19 +38,10 @@ html[data-app="pwa"] .ios-tpl-grid:has(> :only-child) {
 }
 
 /* Adaptive large-screen Installed PWA layout (tablets & installed desktop PWAs >= 768px / >= 1025px).
- * Prevents stretching a phone layout awkwardly edge-to-edge while preserving the dedicated PWA shell. */
-html[data-app="pwa"][data-viewport="medium"] :is(
-  .mobile-home-study,
-  .ios-pages-tab,
-  .ios-files-screen,
-  .ios-tasks-screen,
-  .ios-fc-screen,
-  .ios-tpl-screen,
-  .ios-set-screen,
-  .ios-trash-screen,
-  .ios-unsupported-screen
-) {
-  max-width: 760px;
+ * Medium tablets preserve each screen's approved iOS max-width (Home/Pages/Tasks/Flashcards 720px,
+ * Settings 680px, Files 780px); only expanded desktop PWAs widen to 960px. */
+html[data-app="pwa"][data-viewport="medium"] .ios-unsupported-screen {
+  max-width: 680px;
   margin-inline: auto;
 }
 

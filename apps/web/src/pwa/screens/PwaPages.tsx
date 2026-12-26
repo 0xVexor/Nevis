@@ -15,6 +15,8 @@ import { filterPwaSupportedPages } from '../featurePolicy'
 export interface PwaPagesProps {
   ws?: Workspace
   pages: Page[]
+  tagFilter?: string
+  onClearTagFilter?: () => void
   onOpen: (id: string) => void
   onDelete?: (id: string) => void
 }
@@ -22,12 +24,17 @@ export interface PwaPagesProps {
 /**
  * Installed PWA Pages screen.
  * Renders a touch-first grouped list with search, sort toggle, swipe-to-delete,
- * and native-style page action sheets — never mounts a desktop HTML table.
+ * tag filtering, and native-style page action sheets — never mounts a desktop HTML table.
  */
-export function PwaPages({ ws, pages, onOpen, onDelete }: PwaPagesProps) {
+export function PwaPages({ ws, pages, tagFilter = '', onClearTagFilter, onOpen, onDelete }: PwaPagesProps) {
   const settings = useSettings()
   const pageMenu = useContext(PageContextMenu)
-  const supported = useMemo(() => filterPwaSupportedPages(pages, ws), [pages, ws, ws?.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const supported = useMemo(() => {
+    const base = filterPwaSupportedPages(pages, ws)
+    const needle = tagFilter.trim().toLocaleLowerCase()
+    if (!needle) return base
+    return base.filter(p => (p.tags ?? []).some(tag => tag.toLocaleLowerCase() === needle))
+  }, [pages, ws, ws?.data, tagFilter]) // eslint-disable-line react-hooks/exhaustive-deps
   const {
     q,
     setQ,
@@ -79,6 +86,18 @@ export function PwaPages({ ws, pages, onOpen, onDelete }: PwaPagesProps) {
         )}
       </div>
 
+      {tagFilter.trim() && (
+        <div className="ios-pages-active-tag" data-testid="pages-tag-filter">
+          <span className="ios-fc-tag-pill is-active" dir="auto">#{tagFilter.trim()}</span>
+          {onClearTagFilter && (
+            <button type="button" className="ios-trash-pill" aria-label={t('Clear')} onClick={onClearTagFilter}>
+              <Icon name="x" size={13} />
+              <span>{t('Clear')}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <div
         className="pt-wrap ios-pages-list-wrap"
         onTouchStart={() => {
@@ -89,9 +108,9 @@ export function PwaPages({ ws, pages, onOpen, onDelete }: PwaPagesProps) {
       >
         {rows.length === 0 ? (
           <div className="ios-pages-empty-wrap">
-            <p className="ios-pages-empty">{q.trim() ? t('No matching pages') : t('Create your first page below.')}</p>
-            {q.trim() && (
-              <button type="button" className="ios-trash-pill" onClick={clear}>
+            <p className="ios-pages-empty">{(q.trim() || tagFilter.trim()) ? t('No matching pages') : t('Create your first page below.')}</p>
+            {(q.trim() || tagFilter.trim()) && (
+              <button type="button" className="ios-trash-pill" onClick={() => { clear(); onClearTagFilter?.() }}>
                 {t('Clear')}
               </button>
             )}

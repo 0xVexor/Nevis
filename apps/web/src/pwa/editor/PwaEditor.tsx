@@ -29,9 +29,21 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
     filterLinkPage: p => !isPwaUnsupportedId(ws, p.id),
   })
   const viewportHandle = usePwaViewportHandle()
-  const { save } = useContext(PageChrome)
+  const { save, reader } = useContext(PageChrome)
   const [editing, setEditing] = useState(false)
+  const editScrollGuardCleanupRef = useRef<(() => void) | null>(null)
   useEffect(() => { setEditing(false) }, [id])
+  useEffect(() => { if (reader) setEditing(false) }, [reader])
+  useEffect(() => () => { editScrollGuardCleanupRef.current?.() }, [])
+
+  const dismissEditorKeyboard = () => {
+    doc.titleInput.current?.blur()
+    if (doc.editor && !doc.editor.isDestroyed) {
+      doc.editor.commands.blur()
+      doc.editor.view.dom.blur()
+    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }
 
   const [picker, setPicker] = useState<DOMRect | null>(null)
   const [tagDraft, setTagDraft] = useState('')
@@ -45,8 +57,8 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   const edgeGesture = useRef<{ x: number; y: number; lastX: number; lastT: number; vx: number; side: 'left' | 'right'; active: boolean } | null>(null)
 
   useEffect(() => {
-    doc.editor?.setEditable(!doc.diverged && editing)
-  }, [doc.editor, doc.diverged, editing])
+    doc.editor?.setEditable(!doc.diverged && editing && !reader)
+  }, [doc.editor, doc.diverged, editing, reader])
 
   useEffect(() => {
     const el = pageColsRef.current
@@ -262,6 +274,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
         className={'page-cols' + (doc.meta?.cover ? ' has-cover' : '')}
         data-mobile-page=""
         data-mobile-editing={editing ? '' : undefined}
+        data-mobile-reader={reader ? '' : undefined}
         style={{
           transform: edgeSwipeX ? `translate3d(${edgeSwipeX}px, 0, 0)` : undefined,
           borderRadius: edgeSwipeX ? '44px' : undefined,
@@ -302,35 +315,95 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
             )}
           </div>
           <div className="mobile-page-actions">
-            {!editing && (
-              <button type="button" className="ios-ds-icon-btn" aria-label={t('Share & options')} onClick={e => window.dispatchEvent(new CustomEvent('nevis:page-share-menu', { detail: { id, rect: e.currentTarget.getBoundingClientRect() } }))}>
-                <Icon name="more-horizontal" size={17} />
+            {reader ? (
+              <button
+                type="button"
+                className="ios-done-pill"
+                data-testid="leave-reader"
+                onClick={() => window.dispatchEvent(new Event('toggle-reader'))}
+              >
+                <Icon name="book" size={13} />
+                <span>{t('Leave reader mode')}</span>
               </button>
+            ) : (
+              <>
+                {!editing && (
+                  <button
+                    type="button"
+                    className="ios-ds-icon-btn"
+                    aria-label={t('Share & options')}
+                    onClick={e => {
+                      dismissEditorKeyboard()
+                      window.dispatchEvent(new CustomEvent('nevis:page-share-menu', { detail: { id, rect: e.currentTarget.getBoundingClientRect() } }))
+                    }}
+                  >
+                    <Icon name="more-horizontal" size={17} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={editing ? 'ios-done-pill' : 'ios-edit-pill'}
+                  disabled={!doc.editor || doc.diverged}
+                  onClick={() => {
+                    if (!doc.editor) return
+                    editScrollGuardCleanupRef.current?.()
+                    editScrollGuardCleanupRef.current = null
+                    if (editing) {
+                      dismissEditorKeyboard()
+                      setEditing(false)
+                      void ws.flushAll()
+                    } else {
+                      const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
+                      const savedScroll = scroller?.scrollTop ?? 0
+                      const ed = doc.editor
+                      ed.setEditable(true)
+                      setEditing(true)
+                      // Protect against both immediate and delayed (~320ms) browser scroll jumps when
+                      // flipping contenteditable to true, while cancelling IMMEDIATELY on any intentional
+                      // user scroll, pointer gesture, focus, or selection change.
+                      let cancelled = false
+                      let timer = 0
+                      let raf = 0
+                      const cancelGuard = () => {
+                        if (cancelled) return
+                        cancelled = true
+                        cancelAnimationFrame(raf)
+                        window.clearTimeout(timer)
+                        scroller?.removeEventListener('touchstart', cancelGuard)
+                        scroller?.removeEventListener('pointerdown', cancelGuard)
+                        scroller?.removeEventListener('wheel', cancelGuard)
+                        window.removeEventListener('keydown', cancelGuard)
+                        ed.off('focus', cancelGuard)
+                        ed.off('selectionUpdate', cancelGuard)
+                      }
+                      const restoreIfUnfocused = () => {
+                        if (cancelled || ed.isDestroyed) return
+                        if (ed.isFocused || document.activeElement === doc.titleInput.current) {
+                          cancelGuard()
+                          return
+                        }
+                        if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
+                        if (scroller) scroller.scrollTop = savedScroll
+                      }
+                      scroller?.addEventListener('touchstart', cancelGuard, { passive: true })
+                      scroller?.addEventListener('pointerdown', cancelGuard, { passive: true })
+                      scroller?.addEventListener('wheel', cancelGuard, { passive: true })
+                      window.addEventListener('keydown', cancelGuard, { passive: true })
+                      ed.on('focus', cancelGuard)
+                      ed.on('selectionUpdate', cancelGuard)
+                      raf = requestAnimationFrame(restoreIfUnfocused)
+                      timer = window.setTimeout(() => {
+                        restoreIfUnfocused()
+                        cancelGuard()
+                      }, 320)
+                      editScrollGuardCleanupRef.current = cancelGuard
+                    }
+                  }}
+                >
+                  {editing ? <><Icon name="check" size={13} /><span>{t('Done')}</span></> : <><Icon name="pencil" size={13} /><span>{t('Edit')}</span></>}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              className={editing ? 'ios-done-pill' : 'ios-edit-pill'}
-              disabled={!doc.editor || doc.diverged}
-              onClick={() => {
-                if (!doc.editor) return
-                if (editing) {
-                  doc.titleInput.current?.blur()
-                  doc.editor.commands.blur()
-                  setEditing(false)
-                  void ws.flushAll()
-                } else {
-                  const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
-                  const savedScroll = scroller?.scrollTop ?? 0
-                  doc.editor.setEditable(true)
-                  setEditing(true)
-                  requestAnimationFrame(() => {
-                    if (scroller) scroller.scrollTop = savedScroll
-                  })
-                }
-              }}
-            >
-              {editing ? <><Icon name="check" size={13} /><span>{t('Done')}</span></> : <><Icon name="pencil" size={13} /><span>{t('Edit')}</span></>}
-            </button>
           </div>
         </header>
         <div className={'page' + (doc.findOpen ? ' finding' : '')}>
@@ -339,8 +412,8 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           <header className="pg-head">
             {(!doc.meta?.icon || !doc.meta.cover) && (
               <div className="pg-add">
-                {!doc.meta?.icon && <Button size="sm" variant="ghost" data-testid="add-icon" icon={<Icon name="sparkles" size={14} />} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}>{t('Add icon')}</Button>}
-                {!doc.meta?.cover && <Button size="sm" variant="ghost" data-testid="add-cover" icon={<Icon name="image" size={14} />} onClick={e => doc.setCoverMenu(e.currentTarget.getBoundingClientRect())}>{t('Add cover')}</Button>}
+                {!doc.meta?.icon && <Button size="sm" variant="ghost" data-testid="add-icon" icon={<Icon name="sparkles" size={14} />} onClick={e => { dismissEditorKeyboard(); setPicker(e.currentTarget.getBoundingClientRect()) }}>{t('Add icon')}</Button>}
+                {!doc.meta?.cover && <Button size="sm" variant="ghost" data-testid="add-cover" icon={<Icon name="image" size={14} />} onClick={e => { dismissEditorKeyboard(); doc.setCoverMenu(e.currentTarget.getBoundingClientRect()) }}>{t('Add cover')}</Button>}
               </div>
             )}
             {picker && (
@@ -355,7 +428,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
             )}
             <div className="pg-title-row" dir={doc.meta?.titleDir ?? dirOf(doc.name)}>
               {doc.meta?.icon && (
-                <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}>
+                <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => { dismissEditorKeyboard(); setPicker(e.currentTarget.getBoundingClientRect()) }}>
                   <span className="pg-icon-glyph" style={isGlyph(doc.meta.icon) ? { color: parseIcon(doc.meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(doc.meta.icon, 40)}</span>
                 </button>
               )}
@@ -382,7 +455,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
               />
             </div>
           </header>
-          {(editing || Boolean(doc.meta?.status) || Boolean(doc.meta?.tags?.length)) && (
+          {!reader && (editing || Boolean(doc.meta?.status) || Boolean(doc.meta?.tags?.length)) && (
             <PropertyList className="pg-props" label={t('Page properties')}>
               <PropertyRow icon={<Icon name="flag" size={16} />} label={t('Status')}>
                 <PageStatusChip status={doc.meta?.status} onChange={st => void ws.setMeta(id, { status: st ?? '' })} />

@@ -12,6 +12,7 @@ interface MobileEditorDockProps {
   kind: Kind
   curDir: 'rtl' | 'ltr' | 'auto'
   onOpen: (which: MenuKind) => void
+  onPrepareSheet?: () => void
   onToggleLink: () => void
   onSetDir: (next: 'auto' | 'rtl' | 'ltr', fromSheet?: boolean) => void
   onHideKeyboard: () => void
@@ -25,6 +26,7 @@ export function MobileEditorDock({
   kind,
   curDir,
   onOpen,
+  onPrepareSheet,
   onToggleLink,
   onSetDir,
   onHideKeyboard,
@@ -34,10 +36,10 @@ export function MobileEditorDock({
   return (
     <div className="mobile-block-bar" role="toolbar" aria-label={t('Editing tools')} hidden={hidden}>
       <div className="mobile-tools-scroll">
-        <button type="button" className="mobile-tool-add" disabled={onTitle} aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => onOpen('insert')}>
+        <button type="button" className="mobile-tool-add" disabled={onTitle} aria-label={t('Insert block')} aria-haspopup="menu" aria-expanded={menu === 'insert'} onPointerDown={onPrepareSheet} onClick={() => onOpen('insert')}>
           <Icon name="plus" size={18} />
         </button>
-        <button type="button" className="mobile-tool-kind" disabled={onTitle} aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => onOpen('convert')}>
+        <button type="button" className="mobile-tool-kind" disabled={onTitle} aria-label={t('Block type') + ': ' + t(kind)} aria-haspopup="menu" aria-expanded={menu === 'convert'} onPointerDown={onPrepareSheet} onClick={() => onOpen('convert')}>
           <span className="mobile-kind-badge">{BADGES[kind]}</span>
           <span className="mobile-kind-label">{t(kind)}</span>
           <span className="mobile-kind-chev"><Icon name="chevron-down" size={13} /></span>
@@ -69,11 +71,11 @@ export function MobileEditorDock({
         <button type="button" aria-label={t('Line direction: left-to-right')} aria-pressed={curDir === 'ltr'} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => onSetDir(curDir === 'ltr' ? 'auto' : 'ltr')}>
           <Icon name="direction-ltr" size={17} />
         </button>
-        <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => onOpen('more')}>
+        <button type="button" aria-label={t('More tools')} aria-haspopup="dialog" aria-expanded={menu === 'more'} onPointerDown={onPrepareSheet} onClick={() => onOpen('more')}>
           <Icon name="more-horizontal" size={17} />
         </button>
       </div>
-      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={onHideKeyboard}>
+      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onClick={onHideKeyboard}>
         <Icon name="keyboard-hide" size={18} />
       </button>
     </div>
