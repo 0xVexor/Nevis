@@ -3,9 +3,10 @@
 // moving a card to another page or changing its question gives it a new id, and its review history stays with the old id. The tools that
 // do this ask for an explicit flag.
 import * as Y from 'yjs'
-import { b64urlDecode, b64urlEncode, decodeFrame, decodeSnap, encodeYUpdate, FRAME } from '../../../packages/protocol/src/index'
+import { b64urlEncode, decodeFrame, decodeSnap, encodeYUpdate, FRAME } from '../../../packages/protocol/src/index'
 import { cardId as computeCardId, foldSchedules, isDue as isCardDue, type Rec } from '../../../packages/core/src/cards'
-import { BODY_FRAGMENT, type FieldStore, type OpInput, type PageState, applyAllOps, getWorkspaceSettings, readPages } from './ops'
+import { BODY_FRAGMENT, type FieldStore, type OpInput, type PageState, applyAllOps, definePageReader, getWorkspaceSettings, readPages } from './ops'
+import { decodeB64 } from './native'
 import { appendLinesToFragment, makeParagraph, renderFragment } from './markdown'
 import { newBlockId } from './blocks'
 
@@ -74,45 +75,41 @@ export function walkCardToggles(
   walk(frag)
 }
 
-const docOfPage = (p: PageState): Y.Doc => {
-  const ydoc = new Y.Doc()
-  for (const u of p.updates) Y.applyUpdate(ydoc, u)
-  return ydoc
-}
+/** The cards of one page, without their schedule. */
+const cardsOfPage = definePageReader('cards', (frag, pageId) => {
+  const out: { cardId: string; blockId: string; question: string; answer: string }[] = []
+  walkCardToggles(frag, pageId, (toggle, card) => out.push({ ...card, blockId: String(toggle.getAttribute('blockId') ?? '') }))
+  return out
+})
 
 /** Every card of every live page (the Inbox included only when it has cards, as before), with its schedule. */
 export function collectCards(ops: OpInput[], wsId: string, nowMs: number): { cards: CardInfo[]; pages: PageState[]; fields: FieldStore; recs: Map<string, Rec> } {
-  const { fields, events } = applyAllOps(ops)
+  const { fields, readReviews } = applyAllOps(ops)
   const { inboxId } = getWorkspaceSettings(fields, wsId)
   const pages = readPages(ops, wsId).filter(p => !p.trashed && p.id !== inboxId)
-  const recs = foldSchedules(events as never)
+  const recs = foldSchedules(readReviews() as never)
   const cards: CardInfo[] = []
   const seen = new Set<string>()
   for (const p of pages) {
-    const ydoc = docOfPage(p)
-    try {
-      walkCardToggles(ydoc.getXmlFragment(BODY_FRAGMENT), p.id, (toggle, card) => {
-        if (seen.has(card.cardId)) return
-        seen.add(card.cardId)
-        const rec = recs.get(card.cardId)
-        cards.push({
-          tags: pageTags(fields, card.cardId).map(id => ({ id, name: tagNameOf(fields, id) })),
-          cardId: card.cardId,
-          blockId: String(toggle.getAttribute('blockId') ?? ''),
-          pageId: p.id,
-          pageTitle: p.title || 'Untitled',
-          question: card.question,
-          answer: card.answer,
-          isNew: !rec,
-          isDue: isCardDue(rec, nowMs),
-          due: rec?.due ?? 0,
-          reps: rec?.reps ?? 0,
-          intervalDays: rec?.interval ?? 0,
-          ease: rec?.ease ?? 2.5,
-        })
+    for (const card of cardsOfPage(p)) {
+      if (seen.has(card.cardId)) continue
+      seen.add(card.cardId)
+      const rec = recs.get(card.cardId)
+      cards.push({
+        tags: pageTags(fields, card.cardId).map(id => ({ id, name: tagNameOf(fields, id) })),
+        cardId: card.cardId,
+        blockId: card.blockId,
+        pageId: p.id,
+        pageTitle: p.title || 'Untitled',
+        question: card.question,
+        answer: card.answer,
+        isNew: !rec,
+        isDue: isCardDue(rec, nowMs),
+        due: rec?.due ?? 0,
+        reps: rec?.reps ?? 0,
+        intervalDays: rec?.interval ?? 0,
+        ease: rec?.ease ?? 2.5,
       })
-    } finally {
-      ydoc.destroy()
     }
   }
   return { cards, pages, fields, recs }
@@ -220,7 +217,7 @@ export function listDecks(all: ReturnType<typeof collectCards>, folderId = ''): 
 /** Loads encoded frames of one page into a new Y.Doc (as mutateYDoc does). */
 function loadDoc(updatesJson: string): Y.Doc {
   const ydoc = new Y.Doc()
-  for (const p of (JSON.parse(updatesJson) as string[]).map(b64urlDecode)) {
+  for (const p of (JSON.parse(updatesJson) as string[]).map(decodeB64)) {
     const f = decodeFrame(p)
     if (f.kind === FRAME.yupd) Y.applyUpdate(ydoc, f.data)
     else if (f.kind === FRAME.snap) {

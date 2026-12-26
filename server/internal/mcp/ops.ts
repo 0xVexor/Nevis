@@ -1,14 +1,16 @@
 import * as Y from 'yjs'
 import {
   FRAME,
-  b64urlDecode,
   b64urlEncode,
   decodeEvt,
   decodeFrame,
   decodeRec,
   decodeSnap,
   encodeYUpdate,
+  type RecPayload,
 } from '../../../packages/protocol/src/index'
+import { REVIEW_KIND } from '../../../packages/core/src/cards'
+import { LruCache, contentKey, decodeB64 } from './native'
 
 export const BODY_FRAGMENT = 'body'
 
@@ -33,15 +35,99 @@ export interface PageState {
   isList: boolean
   isBoard: boolean
   locked: boolean
-  updates: Uint8Array[]
+  /** The parts of the page body, in op order, not decoded. Read them with `withPageDoc` or a page reader. */
+  body: BodyPart[]
 }
 
 export type FieldStore = Map<string, Map<string, { val: unknown; hlc: string }>>
 
+export interface OpEvent { id: string; ent: string; kind: string; hlc: string; body: string }
+
+/** One op that holds a part of a page body. The bytes are decoded only when a tool reads that page. */
+interface BodyPart { p: string; snap: boolean }
+
+type SnapFields = [field: string, val: unknown, hlc: string][]
+type DecodedOp =
+  | { kind: 'rec'; rec: RecPayload }
+  | { kind: 'evt'; event: Omit<OpEvent, 'ent'> }
+  | { kind: 'snap'; fields: SnapFields; events: Omit<OpEvent, 'ent'>[]; hasBody: boolean }
+
+// The engine lives as long as the server, and an op never changes. So decoded ops and rendered pages are kept between calls, keyed by a hash
+// of the CONTENT: an edit makes a new key, and two workspaces can only share an entry for identical bytes. Costs are in characters.
+const decodedOps = new LruCache<DecodedOp>(24_000_000)
+const pageResults = new LruCache<Record<string, unknown>>(24_000_000)
+
+const FRAME_KINDS = new Set<number>(Object.values(FRAME))
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+/** The frame kind is the first byte: the first two base64url characters. */
+function peekFrameKind(p: string): number {
+  if (p.length < 2) return 0
+  const hi = B64.indexOf(p[0]!), lo = B64.indexOf(p[1]!)
+  if (hi < 0 || lo < 0) return 0
+  const kind = (hi << 2) | (lo >> 4)
+  return FRAME_KINDS.has(kind) ? kind : 0
+}
+
+function decodeOp(p: string): DecodedOp | null {
+  const key = contentKey(p)
+  const hit = decodedOps.get(key)
+  if (hit) return hit
+  let frame: ReturnType<typeof decodeFrame>
+  try {
+    frame = decodeFrame(decodeB64(p))
+  } catch {
+    return null
+  }
+  let out: DecodedOp
+  let cost = 200
+  if (frame.kind === FRAME.rec) {
+    out = { kind: 'rec', rec: decodeRec(frame.data) }
+    cost += p.length
+  } else if (frame.kind === FRAME.evt) {
+    const e = decodeEvt(frame.data)
+    out = { kind: 'evt', event: { id: e.id, kind: e.kind, hlc: e.h, body: e.kind === REVIEW_KIND ? JSON.stringify(e.body) : '' } }
+    cost += out.event.body.length
+  } else if (frame.kind === FRAME.snap) {
+    const snap = decodeSnap(frame.data)
+    const fields: SnapFields = []
+    for (const [f, [val, hlc]] of Object.entries(snap.fields)) {
+      try { fields.push([f, JSON.parse(val), hlc]) } catch { /* ignore */ }
+    }
+    const events = snap.events.filter(e => e.kind === REVIEW_KIND).map(e => ({ id: e.id, kind: e.kind, hlc: e.hlc, body: JSON.stringify(e.body) }))
+    out = { kind: 'snap', fields, events, hasBody: snap.state.length > 0 }
+    cost += JSON.stringify(fields).length + JSON.stringify(events).length
+  } else {
+    return null
+  }
+  decodedOps.set(key, out, cost)
+  return out
+}
+
+/** The Yjs updates of a page body. An op with bad base64 is skipped. */
+function decodeBody(parts: BodyPart[]): Uint8Array[] {
+  const out: Uint8Array[] = []
+  for (const part of parts) {
+    let data: Uint8Array
+    try {
+      data = decodeFrame(decodeB64(part.p)).data
+    } catch {
+      continue
+    }
+    if (part.snap) {
+      // Layout: u32 length of the JSON, the JSON, the Yjs state. decodeOp already checked the JSON.
+      const n = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(0)
+      data = data.subarray(4 + n)
+    }
+    out.push(data)
+  }
+  return out
+}
+
 export function applyAllOps(ops: OpInput[]) {
   const fields: FieldStore = new Map()
-  const docUpdates = new Map<string, Uint8Array[]>()
-  const events: { id: string; ent: string; kind: string; hlc: string; body: string }[] = []
+  const bodies = new Map<string, BodyPart[]>()
+  const eventOps: { ent: string; p: string }[] = []
   const purged = new Set<string>()
 
   const putField = (ent: string, f: string, val: unknown, hlc: string) => {
@@ -51,58 +137,52 @@ export function applyAllOps(ops: OpInput[]) {
     if (cur && cur.hlc >= hlc) return
     m.set(f, { val, hlc })
   }
+  const addBody = (doc: string, part: BodyPart) => {
+    const list = bodies.get(doc)
+    if (list) list.push(part)
+    else bodies.set(doc, [part])
+  }
 
   for (const op of ops) {
     if (op.pg) {
       purged.add(op.doc)
       fields.delete(op.doc)
-      docUpdates.delete(op.doc)
+      bodies.delete(op.doc)
       continue
     }
     if (purged.has(op.doc)) continue
-    let frame: ReturnType<typeof decodeFrame>
-    try {
-      frame = decodeFrame(b64urlDecode(op.p))
-    } catch {
-      continue
-    }
-    switch (frame.kind) {
-      case FRAME.rec: {
-        const rec = decodeRec(frame.data)
-        if (rec.kind !== undefined) putField(op.doc, '$kind', rec.kind, rec.h)
-        for (const [f, v] of Object.entries(rec.set)) putField(op.doc, f, v, rec.h)
-        break
-      }
-      case FRAME.yupd: {
-        let list = docUpdates.get(op.doc)
-        if (!list) docUpdates.set(op.doc, (list = []))
-        list.push(frame.data)
-        break
-      }
-      case FRAME.evt: {
-        const e = decodeEvt(frame.data)
-        events.push({ id: e.id, ent: op.doc, kind: e.kind, hlc: e.h, body: JSON.stringify(e.body) })
-        break
-      }
-      case FRAME.snap: {
-        const snap = decodeSnap(frame.data)
-        for (const [f, [val, hlc]] of Object.entries(snap.fields)) {
-          try { putField(op.doc, f, JSON.parse(val), hlc) } catch { /* ignore */ }
-        }
-        for (const e of snap.events) {
-          events.push({ id: e.id, ent: op.doc, kind: e.kind, hlc: e.hlc, body: JSON.stringify(e.body) })
-        }
-        if (snap.state.length) {
-          let list = docUpdates.get(op.doc)
-          if (!list) docUpdates.set(op.doc, (list = []))
-          list.push(snap.state)
-        }
-        break
-      }
+    const kind = peekFrameKind(op.p)
+    if (kind === FRAME.yupd) {
+      addBody(op.doc, { p: op.p, snap: false })
+    } else if (kind === FRAME.evt) {
+      eventOps.push({ ent: op.doc, p: op.p })
+    } else if (kind === FRAME.rec) {
+      const d = decodeOp(op.p)
+      if (d?.kind !== 'rec') continue
+      if (d.rec.kind !== undefined) putField(op.doc, '$kind', d.rec.kind, d.rec.h)
+      for (const [f, v] of Object.entries(d.rec.set)) putField(op.doc, f, v, d.rec.h)
+    } else if (kind === FRAME.snap) {
+      const d = decodeOp(op.p)
+      if (d?.kind !== 'snap') continue
+      for (const [f, val, hlc] of d.fields) putField(op.doc, f, val, hlc)
+      if (d.events.length) eventOps.push({ ent: op.doc, p: op.p })
+      if (d.hasBody) addBody(op.doc, { p: op.p, snap: true })
     }
   }
 
-  return { fields, docUpdates, events }
+  /** The flashcard reviews, in op order. They are decoded only when a tool asks for them: the other events are page versions, and each one
+   *  holds a whole page. */
+  const readReviews = (): OpEvent[] => {
+    const out: OpEvent[] = []
+    for (const o of eventOps) {
+      const d = decodeOp(o.p)
+      if (d?.kind === 'evt') { if (d.event.kind === REVIEW_KIND) out.push({ ...d.event, ent: o.ent }) }
+      else if (d?.kind === 'snap') for (const e of d.events) out.push({ ...e, ent: o.ent })
+    }
+    return out
+  }
+
+  return { fields, bodies, readReviews }
 }
 
 export function getWorkspaceSettings(fields: FieldStore, wsId: string) {
@@ -113,7 +193,7 @@ export function getWorkspaceSettings(fields: FieldStore, wsId: string) {
 }
 
 export function readPages(ops: OpInput[], wsId: string): PageState[] {
-  const { fields, docUpdates } = applyAllOps(ops)
+  const { fields, bodies } = applyAllOps(ops)
   const { getBool } = getWorkspaceSettings(fields, wsId)
   const out: PageState[] = []
   for (const [id, m] of fields) {
@@ -134,15 +214,43 @@ export function readPages(ops: OpInput[], wsId: string): PageState[] {
       isList: getBool('list:' + id),
       isBoard: getBool('board:' + id),
       locked: getBool('lock:' + id),
-      updates: docUpdates.get(id) ?? [],
+      body: bodies.get(id) ?? [],
     })
   }
   return out
 }
 
+/** Runs `read` on a temporary Y.Doc with the body of `page`. */
+export function withPageDoc<T>(page: PageState, read: (ydoc: Y.Doc, frag: Y.XmlFragment) => T): T {
+  const ydoc = new Y.Doc()
+  try {
+    for (const u of decodeBody(page.body)) Y.applyUpdate(ydoc, u)
+    return read(ydoc, ydoc.getXmlFragment(BODY_FRAGMENT))
+  } finally {
+    ydoc.destroy()
+  }
+}
+
+const pageReaders = new Map<string, (frag: Y.XmlFragment, pageId: string) => unknown>()
+
+/** Defines a value that is computed from a page body and kept until that body changes. `read` must use only its arguments, and callers must
+ *  not change the result. To load the Yjs document is most of the work, so the first use of a page computes the values of ALL readers. */
+export function definePageReader<T>(name: string, read: (frag: Y.XmlFragment, pageId: string) => T): (page: PageState) => T {
+  pageReaders.set(name, read)
+  return page => {
+    const content = `${page.id}:${contentKey(page.body.map(b => b.p).join('.'))}`
+    const hit = pageResults.get(content)
+    if (hit) return hit[name] as T
+    const values = withPageDoc(page, (_ydoc, frag) =>
+      Object.fromEntries([...pageReaders].map(([n, r]) => [n, r(frag, page.id)])))
+    pageResults.set(content, values, JSON.stringify(values).length + 200)
+    return values[name] as T
+  }
+}
+
 /** Loads encoded document frames into a temporary Y.Doc, runs `mutate`, and encodes the minimal diff update. */
 export function mutateYDoc(updatesJson: string, mutate: (ydoc: Y.Doc, frag: Y.XmlFragment) => boolean | void): string {
-  const updates = (JSON.parse(updatesJson) as string[]).map(b64urlDecode)
+  const updates = (JSON.parse(updatesJson) as string[]).map(decodeB64)
   const ydoc = new Y.Doc()
   try {
     for (const p of updates) {

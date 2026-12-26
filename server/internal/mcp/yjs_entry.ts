@@ -3,9 +3,9 @@ import * as Y from 'yjs'
 import { b64urlEncode, encodeEvt, encodeRec } from '../../../packages/protocol/src/index'
 import { REVIEW_KIND, type Grade } from '../../../packages/core/src/cards'
 import {
-  BODY_FRAGMENT,
   type OpInput,
   applyAllOps,
+  definePageReader,
   getWorkspaceSettings,
   mutateYDoc,
   readPages,
@@ -35,6 +35,8 @@ import {
   getPageBlocks,
   getPageLinks,
 } from './blocks'
+
+const renderPage = definePageReader('render', renderFragment)
 
 const api = {
   listPages(opsJson: string, wsId: string): string {
@@ -69,22 +71,16 @@ const api = {
         attachments: [],
       })
     }
-    const ydoc = new Y.Doc()
-    try {
-      for (const u of page.updates) Y.applyUpdate(ydoc, u)
-      const rendered = renderFragment(ydoc.getXmlFragment(BODY_FRAGMENT))
-      return JSON.stringify({
-        id: page.id,
-        title: page.title,
-        parent: page.parent,
-        icon: page.icon,
-        markdown: rendered.markdown,
-        tasks: rendered.tasks,
-        attachments: rendered.attachments,
-      })
-    } finally {
-      ydoc.destroy()
-    }
+    const rendered = renderPage(page)
+    return JSON.stringify({
+      id: page.id,
+      title: page.title,
+      parent: page.parent,
+      icon: page.icon,
+      markdown: rendered.markdown,
+      tasks: rendered.tasks,
+      attachments: rendered.attachments,
+    })
   },
 
   listAttachments(opsJson: string, wsId: string, pageId = ''): string {
@@ -92,15 +88,9 @@ const api = {
     const pages = readPages(ops, wsId).filter(p => !p.trashed && (!pageId || p.id === pageId))
     const out: (RenderedAttachment & { pageId: string; pageTitle: string })[] = []
     for (const p of pages) {
-      const ydoc = new Y.Doc()
-      try {
-        for (const u of p.updates) Y.applyUpdate(ydoc, u)
-        const rendered = renderFragment(ydoc.getXmlFragment(BODY_FRAGMENT))
-        for (const a of rendered.attachments) {
-          out.push({ pageId: p.id, pageTitle: p.title, ...a })
-        }
-      } finally {
-        ydoc.destroy()
+      const rendered = renderPage(p)
+      for (const a of rendered.attachments) {
+        out.push({ pageId: p.id, pageTitle: p.title, ...a })
       }
     }
     return JSON.stringify(out)
@@ -114,16 +104,10 @@ const api = {
     const pages = readPages(ops, wsId).filter(p => !p.trashed && p.id !== inboxId)
     const hits: { id: string; title: string; snippet: string }[] = []
     for (const p of pages) {
-      const ydoc = new Y.Doc()
-      try {
-        for (const u of p.updates) Y.applyUpdate(ydoc, u)
-        const rendered = renderFragment(ydoc.getXmlFragment(BODY_FRAGMENT))
-        const haystack = (p.title + ' ' + rendered.text).toLowerCase()
-        if (!q || haystack.includes(q)) {
-          hits.push({ id: p.id, title: p.title, snippet: rendered.text.slice(0, 180) })
-        }
-      } finally {
-        ydoc.destroy()
+      const rendered = renderPage(p)
+      const haystack = (p.title + ' ' + rendered.text).toLowerCase()
+      if (!q || haystack.includes(q)) {
+        hits.push({ id: p.id, title: p.title, snippet: rendered.text.slice(0, 180) })
       }
     }
     return JSON.stringify(hits)
@@ -136,24 +120,18 @@ const api = {
     const pages = readPages(ops, wsId).filter(p => !p.trashed)
     const out: { pageId: string; pageTitle: string; isInbox: boolean; index: number; blockId: string; text: string; checked: boolean; due: string }[] = []
     for (const p of pages) {
-      const ydoc = new Y.Doc()
-      try {
-        for (const u of p.updates) Y.applyUpdate(ydoc, u)
-        const rendered = renderFragment(ydoc.getXmlFragment(BODY_FRAGMENT))
-        for (const task of rendered.tasks) {
-          out.push({
-            pageId: p.id,
-            pageTitle: p.id === inboxId ? 'Inbox' : (p.title || 'Untitled'),
-            isInbox: p.id === inboxId,
-            index: task.index,
-            blockId: task.blockId,
-            text: task.text,
-            checked: task.checked,
-            due: task.due,
-          })
-        }
-      } finally {
-        ydoc.destroy()
+      const rendered = renderPage(p)
+      for (const task of rendered.tasks) {
+        out.push({
+          pageId: p.id,
+          pageTitle: p.id === inboxId ? 'Inbox' : (p.title || 'Untitled'),
+          isInbox: p.id === inboxId,
+          index: task.index,
+          blockId: task.blockId,
+          text: task.text,
+          checked: task.checked,
+          due: task.due,
+        })
       }
     }
     return JSON.stringify(out)
