@@ -74,7 +74,7 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
         <header className="nevis-install-screen-brand">
           <span className="nevis-install-brand-pill">
             <BrandMark size={18} />
-            <span className="brand">Nevis<span className="brand-dot">.</span></span>
+            <span className="brand" dir="ltr">Nevis<span className="brand-dot">.</span></span>
           </span>
         </header>
 

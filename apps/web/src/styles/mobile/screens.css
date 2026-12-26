@@ -318,7 +318,8 @@ html[data-app="pwa"] {
     font-weight: 700;
   }
   .ios-tk-chip.is-active em { background: rgba(255, 255, 255, 0.24); color: #fff; }
-  .ios-tk-chip-ic { display: grid; place-items: center; width: 20px; height: 20px; border-radius: max(4px, calc(var(--ios-sm-r) * 0.6)); overflow: hidden; }
+  .ios-tk-chip-ic { display: grid; place-items: center; width: 20px; height: 20px; border-radius: max(4px, calc(var(--ios-sm-r) * 0.6)); overflow: hidden; flex: none; }
+  .ios-tk-chip > span:not(.ios-tk-chip-ic) { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ios-tk-add {
     display: flex;
     align-items: center;
