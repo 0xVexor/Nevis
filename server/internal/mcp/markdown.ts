@@ -1,5 +1,7 @@
 import * as Y from 'yjs'
+import { contentKey } from './native'
 import { type OpInput, readPages } from './ops'
+import { describeDrawing } from './drawing'
 
 const RTL_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
 
@@ -84,6 +86,34 @@ export function extractInlineMarkdown(el: Y.XmlElement): string {
     }
   }
   return s
+}
+
+/** The address of a block that markdown can only point at (a drawing, a file or an image), or ''. */
+export function mediaRef(node: Y.XmlElement): string {
+  const attr = (k: string) => String(node.getAttribute(k) ?? '')
+  if (node.nodeName === 'drawing') return `nevis-drawing://${attr('blockId') || contentKey(attr('sceneBlob') || attr('scene')).slice(0, 32)}`
+  if (node.nodeName === 'file') return attr('blob') ? `nevis-blob://${attr('blob')}` : ''
+  if (node.nodeName === 'image') return attr('blob') ? `nevis-blob://${attr('blob')}` : attr('src')
+  return ''
+}
+
+/** Every drawing, file and image in a body by its address, wherever it is nested. */
+export function collectMedia(parent: Y.XmlFragment, out = new Map<string, Y.XmlElement>()): Map<string, Y.XmlElement> {
+  for (const child of parent.toArray()) {
+    if (!(child instanceof Y.XmlElement)) continue
+    const ref = mediaRef(child)
+    if (ref && !out.has(ref)) out.set(ref, child)
+    collectMedia(child, out)
+  }
+  return out
+}
+
+/** The markdown line that stands for such a block. */
+export function mediaLine(node: Y.XmlElement): string {
+  const ref = mediaRef(node)
+  if (node.nodeName === 'drawing') return `[${describeDrawing(String(node.getAttribute('scene') ?? ''), !!node.getAttribute('sceneBlob')).title}](${ref})`
+  if (node.nodeName === 'image') return `![${String(node.getAttribute('alt') ?? '')}](${ref})`
+  return `[${String(node.getAttribute('mime') ?? '').startsWith('audio/') ? '🎙️' : '📎'} ${String(node.getAttribute('name') ?? 'file')}](${ref})`
 }
 
 export function renderFragment(frag: Y.XmlFragment): {
@@ -177,6 +207,7 @@ export function renderFragment(frag: Y.XmlFragment): {
           const inner = renderFragment(col as unknown as Y.XmlFragment)
           cols.push(`:::column\n${inner.markdown}`)
           if (inner.text) textParts.push(inner.text)
+          attachments.push(...inner.attachments)
         }
       }
       if (cols.length) lines.push(`:::columns\n${cols.join('\n')}\n:::`)
@@ -216,17 +247,19 @@ export function renderFragment(frag: Y.XmlFragment): {
       const isAudio = mime.startsWith('audio/')
       if (blob) {
         attachments.push({ blob, name: fname, mime, size, isAudio })
-        lines.push(`[${isAudio ? '🎙️' : '📎'} ${fname}](nevis-blob://${blob})`)
+        lines.push(mediaLine(node))
         textParts.push(fname)
       }
       return
     }
     if (name === 'image') {
-      const blob = String(node.getAttribute('blob') ?? '')
-      const src = String(node.getAttribute('src') ?? '')
-      const alt = String(node.getAttribute('alt') ?? '')
-      const ref = blob ? `nevis-blob://${blob}` : src
-      if (ref) lines.push(`![${alt}](${ref})`)
+      if (mediaRef(node)) lines.push(mediaLine(node))
+      return
+    }
+    if (name === 'drawing') {
+      const { labels } = describeDrawing(String(node.getAttribute('scene') ?? ''), !!node.getAttribute('sceneBlob'))
+      lines.push(mediaLine(node))
+      if (labels.length) textParts.push(labels.join(' '))
       return
     }
     if (name === 'bulletList' || name === 'orderedList' || name === 'taskList') {
@@ -332,7 +365,11 @@ function normalizePageTitle(title: string): string {
     .toLowerCase()
 }
 
-export type PageLinkResolver = (ref: string) => { id: string; title: string } | null
+export interface PageLinkResolver {
+  (ref: string): { id: string; title: string } | null
+  /** Gives the block for a markdown line that points at a drawing, file or image of the page. */
+  media?: (ref: string) => Y.XmlElement | null
+}
 
 export function buildPageLinkResolver(opsJson: string, wsId: string): PageLinkResolver | undefined {
   if (!opsJson || !wsId) return undefined
@@ -455,6 +492,14 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
     const raw = rawLines[i]!
     const trimmedStart = raw.trimStart()
     const trimmed = raw.trim()
+
+    const mediaMatch = resolveLink?.media && /^!?\[.*\]\((\S+)\)$/.exec(trimmed)
+    const media = mediaMatch && resolveLink!.media!(mediaMatch[1]!)
+    if (media) {
+      flushLists()
+      frag.insert(frag.length, [media])
+      continue
+    }
 
     const fenceMatch = /^```(.*)$/.exec(trimmedStart)
     if (fenceMatch) {
@@ -722,9 +767,13 @@ export function appendLinesToFragment(frag: Y.XmlFragment, content: string, inhe
     if (taskMatch) {
       const item = new Y.XmlElement('taskItem')
       item.setAttribute('checked', (taskMatch[1]!.toLowerCase() === 'x') as unknown as string)
+      // renderFragment writes a due date as " (due: …)" after the text
+      const dueMatch = /^(.*?)\s*\(due: (\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)\)$/.exec(taskMatch[2]!)
+      const taskText = dueMatch ? dueMatch[1]! : taskMatch[2]!
+      if (dueMatch) item.setAttribute('due', dueMatch[2]!)
       const itemDir = docDir ?? (hasRTL(taskMatch[2]!) ? 'rtl' : undefined)
       if (itemDir) item.setAttribute('dir', itemDir)
-      item.insert(0, [makeParagraph(taskMatch[2]!, itemDir, resolveLink)])
+      item.insert(0, [makeParagraph(taskText, itemDir, resolveLink)])
       pushListItem(indent, 'taskList', item)
       continue
     }

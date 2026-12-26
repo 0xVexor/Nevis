@@ -88,7 +88,7 @@ func readAll(t testing.TB, e *Engine, ops []OpInput, pages ...string) string {
 	put("pages", v1, err)
 	v2, err := e.SearchPages(ops, cacheWS, "")
 	put("search", v2, err)
-	v3, err := e.ListTasks(ops, cacheWS)
+	v3, err := e.ListTasks(ops, cacheWS, TaskFilter{})
 	put("tasks", v3, err)
 	v4, err := e.ListFlashcards(ops, cacheWS, now, false)
 	put("cards", v4, err)

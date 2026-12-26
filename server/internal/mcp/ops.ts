@@ -10,6 +10,7 @@ import {
   type RecPayload,
 } from '../../../packages/protocol/src/index'
 import { REVIEW_KIND } from '../../../packages/core/src/cards'
+import { VERSION_KIND } from '../../../packages/core/src/versions'
 import { LruCache, contentKey, decodeB64 } from './native'
 
 export const BODY_FRAGMENT = 'body'
@@ -43,14 +44,17 @@ export type FieldStore = Map<string, Map<string, { val: unknown; hlc: string }>>
 
 export interface OpEvent { id: string; ent: string; kind: string; hlc: string; body: string }
 
+/** A page version without the page itself. `key` is the content key of its JSON text. */
+export interface VersionInfo { id: string; at: number; manual: boolean; label: string; words: number; key: string }
+
 /** One op that holds a part of a page body. The bytes are decoded only when a tool reads that page. */
 interface BodyPart { p: string; snap: boolean }
 
 type SnapFields = [field: string, val: unknown, hlc: string][]
 type DecodedOp =
   | { kind: 'rec'; rec: RecPayload }
-  | { kind: 'evt'; event: Omit<OpEvent, 'ent'> }
-  | { kind: 'snap'; fields: SnapFields; events: Omit<OpEvent, 'ent'>[]; hasBody: boolean }
+  | { kind: 'evt'; event: Omit<OpEvent, 'ent'>; versions: VersionInfo[] }
+  | { kind: 'snap'; fields: SnapFields; events: Omit<OpEvent, 'ent'>[]; versions: VersionInfo[]; hasBody: boolean }
 
 // The engine lives as long as the server, and an op never changes. So decoded ops and rendered pages are kept between calls, keyed by a hash
 // of the CONTENT: an edit makes a new key, and two workspaces can only share an entry for identical bytes. Costs are in characters.
@@ -67,6 +71,19 @@ function peekFrameKind(p: string): number {
   if (hi < 0 || lo < 0) return 0
   const kind = (hi << 2) | (lo >> 4)
   return FRAME_KINDS.has(kind) ? kind : 0
+}
+
+function countWords(json: string): number {
+  const text = (n: { text?: string; content?: unknown[] } | undefined): string =>
+    !n ? '' : (n.text ?? ((n.content ?? []) as { text?: string; content?: unknown[] }[]).map(text).join(' '))
+  try { return text(JSON.parse(json)).split(/\s+/).filter(Boolean).length } catch { return 0 }
+}
+
+function versionInfo(id: string, kind: string, body: unknown): VersionInfo[] {
+  if (kind !== VERSION_KIND) return []
+  const b = body as { at?: number; manual?: boolean; label?: string; json?: string } | null
+  if (typeof b?.json !== 'string') return []
+  return [{ id, at: Number(b.at) || 0, manual: !!b.manual, label: String(b.label ?? ''), words: countWords(b.json), key: contentKey(b.json) }]
 }
 
 function decodeOp(p: string): DecodedOp | null {
@@ -86,7 +103,7 @@ function decodeOp(p: string): DecodedOp | null {
     cost += p.length
   } else if (frame.kind === FRAME.evt) {
     const e = decodeEvt(frame.data)
-    out = { kind: 'evt', event: { id: e.id, kind: e.kind, hlc: e.h, body: e.kind === REVIEW_KIND ? JSON.stringify(e.body) : '' } }
+    out = { kind: 'evt', event: { id: e.id, kind: e.kind, hlc: e.h, body: e.kind === REVIEW_KIND ? JSON.stringify(e.body) : '' }, versions: versionInfo(e.id, e.kind, e.body) }
     cost += out.event.body.length
   } else if (frame.kind === FRAME.snap) {
     const snap = decodeSnap(frame.data)
@@ -95,13 +112,32 @@ function decodeOp(p: string): DecodedOp | null {
       try { fields.push([f, JSON.parse(val), hlc]) } catch { /* ignore */ }
     }
     const events = snap.events.filter(e => e.kind === REVIEW_KIND).map(e => ({ id: e.id, kind: e.kind, hlc: e.hlc, body: JSON.stringify(e.body) }))
-    out = { kind: 'snap', fields, events, hasBody: snap.state.length > 0 }
+    out = { kind: 'snap', fields, events, versions: snap.events.flatMap(e => versionInfo(e.id, e.kind, e.body)), hasBody: snap.state.length > 0 }
     cost += JSON.stringify(fields).length + JSON.stringify(events).length
   } else {
     return null
   }
   decodedOps.set(key, out, cost)
   return out
+}
+
+/** The ops of one entity, in order; none when it is purged. */
+export function bodyOps(ops: OpInput[], doc: string): OpInput[] {
+  const own = ops.filter(o => o.doc === doc)
+  return own.some(o => o.pg) ? [] : own
+}
+
+export function changesBody(p: string): boolean {
+  const kind = peekFrameKind(p)
+  return kind === FRAME.yupd || kind === FRAME.snap
+}
+
+/** The page versions in an op. */
+export function versionInfos(p: string): VersionInfo[] {
+  const kind = peekFrameKind(p)
+  if (kind !== FRAME.evt && kind !== FRAME.snap) return []
+  const d = decodeOp(p)
+  return d && d.kind !== 'rec' ? d.versions : []
 }
 
 /** The Yjs updates of a page body. An op with bad base64 is skipped. */

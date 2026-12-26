@@ -11,12 +11,16 @@ import {
   readPages,
   updateTaskItemInFragment,
 } from './ops'
+import { encodeRestorePoint, encodeRestoreVersion, listPageVersions, readPageVersion } from './history'
 import {
+  type PageLinkResolver,
   type RenderedAttachment,
   appendLinesToFragment,
   buildPageLinkResolver,
+  collectMedia,
   hasRTL,
   makeParagraph,
+  mediaLine,
   renderFragment,
 } from './markdown'
 import {
@@ -30,6 +34,8 @@ import { type CardFilter, collectCards, encodeAppendFlashcards, encodeDeleteFlas
 import {
   encodeCreateBlock,
   encodeCreatePageLink,
+  encodeDeleteBlock,
+  encodeMoveBlock,
   encodeUpdateBlock,
   getPageBacklinks,
   getPageBlocks,
@@ -85,7 +91,7 @@ const api = {
 
   listAttachments(opsJson: string, wsId: string, pageId = ''): string {
     const ops = JSON.parse(opsJson) as OpInput[]
-    const pages = readPages(ops, wsId).filter(p => !p.trashed && (!pageId || p.id === pageId))
+    const pages = readPages(ops, wsId).filter(p => !p.trashed && !p.locked && (!pageId || p.id === pageId))
     const out: (RenderedAttachment & { pageId: string; pageTitle: string })[] = []
     for (const p of pages) {
       const rendered = renderPage(p)
@@ -104,24 +110,41 @@ const api = {
     const pages = readPages(ops, wsId).filter(p => !p.trashed && p.id !== inboxId)
     const hits: { id: string; title: string; snippet: string }[] = []
     for (const p of pages) {
-      const rendered = renderPage(p)
-      const haystack = (p.title + ' ' + rendered.text).toLowerCase()
+      const text = p.locked ? '' : renderPage(p).text // a locked page is found by its title only
+      const haystack = (p.title + ' ' + text).toLowerCase()
       if (!q || haystack.includes(q)) {
-        hits.push({ id: p.id, title: p.title, snippet: rendered.text.slice(0, 180) })
+        hits.push({ id: p.id, title: p.title, snippet: text.slice(0, 180) })
       }
     }
     return JSON.stringify(hits)
   },
 
-  listTasks(opsJson: string, wsId: string): string {
+  /** Tasks of every page that is not locked. Due dates are compared as text: they start with YYYY-MM-DD. */
+  listTasks(opsJson: string, wsId: string, filterJson = '{}'): string {
+    const filter = JSON.parse(filterJson) as { pageId?: string; status?: string; due?: string; today?: string }
+    const today = filter.today ?? ''
+    const inAWeek = today ? new Date(Date.parse(`${today}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10) : ''
+    const matches = (task: { checked: boolean; due: string }): boolean => {
+      if (filter.status === 'open' && task.checked) return false
+      if (filter.status === 'done' && !task.checked) return false
+      const day = task.due.slice(0, 10)
+      switch (filter.due) {
+        case 'overdue': return !!day && day < today
+        case 'today': return day === today
+        case 'week': return day >= today && day <= inAWeek
+        case 'none': return !day
+        default: return true
+      }
+    }
     const ops = JSON.parse(opsJson) as OpInput[]
     const { fields } = applyAllOps(ops)
     const { inboxId } = getWorkspaceSettings(fields, wsId)
-    const pages = readPages(ops, wsId).filter(p => !p.trashed)
+    const pages = readPages(ops, wsId).filter(p => !p.trashed && !p.locked && (!filter.pageId || p.id === filter.pageId))
     const out: { pageId: string; pageTitle: string; isInbox: boolean; index: number; blockId: string; text: string; checked: boolean; due: string }[] = []
     for (const p of pages) {
       const rendered = renderPage(p)
       for (const task of rendered.tasks) {
+        if (!matches(task)) continue
         out.push({
           pageId: p.id,
           pageTitle: p.id === inboxId ? 'Inbox' : (p.title || 'Untitled'),
@@ -224,12 +247,43 @@ const api = {
     })
   },
 
-  encodeReplaceYjs(updatesJson: string, content: string, opsJson = '', wsId = ''): string {
-    const resolveLink = buildPageLinkResolver(opsJson, wsId)
-    return mutateYDoc(updatesJson, (_ydoc, frag) => {
-      if (frag.length > 0) frag.delete(0, frag.length)
-      if (content.trim()) appendLinesToFragment(frag, content, undefined, resolveLink)
+  /** {update, missing}. Markdown can only point at a drawing, file or image: a line that points at one of this page puts the block back.
+   *  When the new text leaves some of them out, nothing is changed and `missing` has their lines, unless `removeMedia` is set. */
+  encodeReplaceYjs(updatesJson: string, content: string, opsJson = '', wsId = '', removeMedia = false): string {
+    const links = buildPageLinkResolver(opsJson, wsId)
+    let missing: string[] = []
+    const update = mutateYDoc(updatesJson, (_ydoc, frag) => {
+      const old = collectMedia(frag)
+      const used = new Set<string>()
+      const resolver: PageLinkResolver = Object.assign((ref: string) => links?.(ref) ?? null, {
+        media: (ref: string) => {
+          const block = old.get(ref)
+          if (!block) return null
+          const copy = block.clone()
+          if (used.has(ref)) copy.setAttribute('blockId', '')
+          used.add(ref)
+          return copy
+        },
+      })
+      const count = frag.length
+      if (content.trim()) appendLinesToFragment(frag, content, undefined, resolver)
+      if (!removeMedia) missing = [...old].filter(([ref]) => !used.has(ref)).map(([, block]) => mediaLine(block))
+      if (missing.length) return false
+      if (count > 0) frag.delete(0, count)
     })
+    return JSON.stringify({ update, missing })
+  },
+
+  listTrash(opsJson: string, wsId: string): string {
+    const pages = readPages(JSON.parse(opsJson) as OpInput[], wsId)
+    const titles = new Map(pages.map(p => [p.id, p.title]))
+    return JSON.stringify(pages.filter(p => p.trashed).sort((a, b) => b.trashedAt - a.trashedAt).map(p => ({
+      id: p.id,
+      title: p.title || 'Untitled',
+      kind: p.isFolder ? 'folder' : p.isList ? 'todo' : p.isBoard ? 'board' : p.kind,
+      ...(p.trashedAt ? { trashedAt: new Date(p.trashedAt).toISOString() } : {}),
+      ...(titles.has(p.parent) ? { parentId: p.parent, parentTitle: titles.get(p.parent) } : {}),
+    })))
   },
 
   listTags(opsJson: string, wsId: string): string {
@@ -291,7 +345,13 @@ const api = {
   getPageBlocks,
   encodeCreateBlock,
   encodeUpdateBlock,
+  encodeDeleteBlock,
+  encodeMoveBlock,
   encodeCreatePageLink,
+  listPageVersions,
+  readPageVersion,
+  encodeRestoreVersion,
+  encodeRestorePoint,
   getPageLinks,
   getPageBacklinks,
 }

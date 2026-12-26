@@ -49,6 +49,7 @@ var mcpToolRegistry = map[string]mcpToolFunc{
 	"list_tags":              (*Server).mcpListTags,
 	"create_tag":             (*Server).mcpCreateTag,
 	"tag_page":               (*Server).mcpTagPage,
+	"update_tag":             (*Server).mcpUpdateTag,
 	"get_page_share":         (*Server).mcpGetPageShare,
 	"share_page":             (*Server).mcpSharePage,
 	"unshare_page":           (*Server).mcpUnsharePage,
@@ -56,6 +57,12 @@ var mcpToolRegistry = map[string]mcpToolFunc{
 	"create_block":           (*Server).mcpCreateBlock,
 	"update_block":           (*Server).mcpUpdateBlock,
 	"create_page_link":       (*Server).mcpCreatePageLink,
+	"delete_block":           (*Server).mcpDeleteBlock,
+	"move_block":             (*Server).mcpMoveBlock,
+	"list_page_versions":     (*Server).mcpListPageVersions,
+	"read_page_version":      (*Server).mcpReadPageVersion,
+	"restore_page_version":   (*Server).mcpRestorePageVersion,
+	"list_trash":             (*Server).mcpListTrash,
 	"get_page_links":         (*Server).mcpGetPageLinks,
 	"get_page_backlinks":     (*Server).mcpGetPageBacklinks,
 
@@ -203,7 +210,7 @@ func (s *Server) dispatchMCP(ctx context.Context, p *store.Principal, req rpcReq
 				"name":    "nevis-mcp",
 				"version": s.Version,
 			},
-			"instructions": "Nevis formatting rules: Use ONLY features supported by Nevis. Headings: ONLY # (H1), ## (H2), ### (H3) — NEVER use #### (H4-H6). Inline: **bold**, *italic*, `code`, ~~strike~~, [label](https://url), [[Page Title]] internal page links. Lists: - bullet, 1. numbered, - [ ] / - [x] tasks (nested indentation supported). Blocks: Markdown tables (| Col | Col |), fenced code blocks (```lang), ```mermaid diagrams, callouts (> [!NOTE] or :::callout bulb ... :::), toggles (:::toggle Title ... ::: or <details><summary>Title</summary>...</details>), 2-3 column layouts (:::columns / :::column), blockquotes (>), horizontal rules (---), and $$ math $$. For exact verbatim blocks (e.g. Java generics) or verifying internal links/backlinks, use get_page_blocks, create_block, update_block, create_page_link, get_page_links, and get_page_backlinks. Use replace_page_content to rewrite an existing page instead of deleting/recreating it. Do NOT use raw HTML tags (other than <details>), footnotes, or H4-H6.",
+			"instructions": "Nevis formatting rules: Use ONLY features supported by Nevis. Headings: ONLY # (H1), ## (H2), ### (H3) — NEVER use #### (H4-H6). Inline: **bold**, *italic*, `code`, ~~strike~~, [label](https://url), [[Page Title]] internal page links. Lists: - bullet, 1. numbered, - [ ] / - [x] tasks (nested indentation supported). Blocks: Markdown tables (| Col | Col |), fenced code blocks (```lang), ```mermaid diagrams, callouts (> [!NOTE] or :::callout bulb ... :::), toggles (:::toggle Title ... ::: or <details><summary>Title</summary>...</details>), 2-3 column layouts (:::columns / :::column), blockquotes (>), horizontal rules (---), and $$ math $$. For exact verbatim blocks (e.g. Java generics) or verifying internal links/backlinks, use get_page_blocks, create_block, update_block, create_page_link, get_page_links, and get_page_backlinks. Use replace_page_content to rewrite an existing page instead of deleting/recreating it. A drawing, file or image of a page shows in its markdown as a link line such as [Drawing: 2 shapes](nevis-drawing://id): keep that line when you rewrite the page. Drawings: for a flowchart or a sequence a ```mermaid block is simplest, for example ```mermaid\nflowchart LR\n  User --> API --> DB\n```; for a free layout that the user can edit by hand, use create_block with type drawing. Every edit has a restore point: use list_page_versions and restore_page_version to undo. Do NOT use raw HTML tags (other than <details>), footnotes, or H4-H6.",
 		})
 	case "ping":
 		return mcpResult(req.ID, map[string]any{})
