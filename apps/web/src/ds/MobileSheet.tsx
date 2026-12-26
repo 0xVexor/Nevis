@@ -13,6 +13,14 @@ export interface MobileSheetItem {
   onSelect: () => void
 }
 
+function clearNonInputSelection() {
+  const active = document.activeElement
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
+  if (active instanceof HTMLElement && active.isContentEditable) return
+  const sel = window.getSelection()
+  if (sel && sel.rangeCount > 0) sel.removeAllRanges()
+}
+
 /** iOS-style bottom sheet on phones and centered modal sheet on tablets. */
 export function MobileSheet({
   open,
@@ -29,6 +37,9 @@ export function MobileSheet({
 }) {
   useEffect(() => {
     if (!open) return
+    clearNonInputSelection()
+    const raf = requestAnimationFrame(clearNonInputSelection)
+    const tmr = window.setTimeout(clearNonInputSelection, 120)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -36,12 +47,25 @@ export function MobileSheet({
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(tmr)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open, onClose])
 
   if (!open) return null
   return createPortal(
-    <div className="ios-sheet-backdrop" role="presentation" onClick={onClose}>
+    <div
+      className="ios-sheet-backdrop"
+      role="presentation"
+      onClick={onClose}
+      onContextMenu={(e) => {
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+          e.preventDefault()
+        }
+      }}
+    >
       <div
         className="ios-sheet"
         role="dialog"
@@ -309,7 +333,10 @@ export function SwipeDeleteRow({
         const onActionBtn = e.target instanceof Element && Boolean(e.target.closest('.ios-page-row-more, .ios-folder-tile-more, .ios-swipe-del'))
         const timer = onLongPress && !onActionBtn ? window.setTimeout(() => {
           holdFired.current = true
+          clearNonInputSelection()
           onLongPress()
+          requestAnimationFrame(clearNonInputSelection)
+          window.setTimeout(clearNonInputSelection, 120)
         }, 400) : null
         start.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: performance.now(), vx: 0, axis: 'none', timer }
         setDragging(true)
@@ -327,8 +354,9 @@ export function SwipeDeleteRow({
         const s = start.current
         start.current = null
         setDragging(false)
-        if (holdFired.current && e.cancelable) {
-          e.preventDefault()
+        if (holdFired.current) {
+          clearNonInputSelection()
+          if (e.cancelable) e.preventDefault()
         }
         if (!enabled || !onDelete || !s || s.axis !== 'x') {
           if (snapped.current !== 0 && !s?.axis) closeRow()

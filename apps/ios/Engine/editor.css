@@ -87,6 +87,8 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 #status {color:var(--ds-text-2);font-size:13px;margin:0 0 10px}
 .dock button {border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .dock {position:relative;flex:none;z-index:90;width:calc(100% - 16px);max-width:680px;max-height:calc(100% - 48px);margin:0 auto 8px;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--ds-r-lg,16px);background:color-mix(in oklab,var(--ds-raised) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--ds-line);box-shadow:0 6px 24px rgba(0,0,0,.10)}
+.dock,.dock *,.picker,.picker *,.slash-menu,.slash-menu *,.meta-sheet,.meta-sheet *,.table-action-pill,.table-action-pill *,.code-head,.code-head *,.mermaid-bar,.mermaid-bar * {-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.picker input,.meta-sheet input,.meta-search {-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .dock[hidden] {display:none!important}
 .tools {flex:none;display:flex;align-items:center;gap:4px;padding:5px 7px}
 .tools-scroll {display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}

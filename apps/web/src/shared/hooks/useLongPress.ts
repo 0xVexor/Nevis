@@ -13,11 +13,19 @@ const DEFAULT_DELAY_MS = 400
 const MOVE_THRESHOLD_PX = 8
 const IGNORE_SELECTOR = '.ios-page-row-more, .ios-folder-tile-more, .ios-swipe-del'
 
+function clearNonInputSelection() {
+  const active = document.activeElement
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
+  if (active instanceof HTMLElement && active.isContentEditable) return
+  const sel = window.getSelection()
+  if (sel && sel.rangeCount > 0) sel.removeAllRanges()
+}
+
 /**
  * Native iOS-style touch long-press gesture (~400ms).
  * Cancels on vertical/horizontal movement, multi-touch, or touchcancel,
- * suppresses native browser context menus, and blocks the trailing click
- * after a long press activates an action sheet.
+ * suppresses native browser context menus and accidental iOS text selection,
+ * and blocks the trailing click after a long press activates an action sheet.
  */
 export function useLongPress(onLongPress?: () => void, delayMs = DEFAULT_DELAY_MS): LongPressHandlers {
   const timerRef = useRef<number | null>(null)
@@ -54,7 +62,10 @@ export function useLongPress(onLongPress?: () => void, delayMs = DEFAULT_DELAY_M
       timerRef.current = null
       originRef.current = null
       firedRef.current = true
+      clearNonInputSelection()
       cbRef.current?.()
+      requestAnimationFrame(clearNonInputSelection)
+      window.setTimeout(clearNonInputSelection, 120)
     }, delayMs)
   }, [cancel, delayMs])
 
@@ -73,8 +84,9 @@ export function useLongPress(onLongPress?: () => void, delayMs = DEFAULT_DELAY_M
 
   const onTouchEnd = useCallback((e: TouchEvent) => {
     cancel()
-    if (firedRef.current && e.cancelable) {
-      e.preventDefault()
+    if (firedRef.current) {
+      clearNonInputSelection()
+      if (e.cancelable) e.preventDefault()
     }
   }, [cancel])
 

@@ -465,6 +465,31 @@ test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
     })
     await page.waitForTimeout(460)
     await expect(page.locator('.ios-sheet')).toBeVisible()
+    // Files screen chrome, row descendants, and portaled bottom sheet must all suppress text selection while inputs remain selectable
+    const filesSelect = await page.evaluate(() => {
+      const pick = (sel: string) => {
+        const el = document.querySelector(sel)
+        if (!el) return null
+        const cs = getComputedStyle(el)
+        return cs.userSelect || (cs as unknown as { webkitUserSelect?: string }).webkitUserSelect || ''
+      }
+      return {
+        heading: pick('.ios-files-screen h1'),
+        secHead: pick('.ios-files-sec-head'),
+        rowTitle: pick('.ios-file-row .ios-page-row-title'),
+        sheet: pick('.ios-sheet'),
+        sheetTitle: pick('.ios-sheet-head h2'),
+        searchInput: pick('.ios-files-screen .ios-search-box input'),
+        activeSelection: window.getSelection()?.toString() ?? '',
+      }
+    })
+    expect(filesSelect.heading).toBe('none')
+    expect(filesSelect.secHead).toBe('none')
+    expect(filesSelect.rowTitle).toBe('none')
+    expect(filesSelect.sheet).toBe('none')
+    expect(filesSelect.sheetTitle).toBe('none')
+    expect(filesSelect.searchInput).not.toBe('none')
+    expect(filesSelect.activeSelection).toBe('')
     await page.locator('.ios-sheet-backdrop').click({ position: { x: 10, y: 10 } })
     await expect(page.locator('.ios-sheet')).toHaveCount(0)
 
