@@ -54,7 +54,7 @@ export function WebSettings({
                 className="ds-btn ds-btn--sm ds-btn--primary"
                 data-testid="settings-install-app"
                 disabled={install.prompting}
-                onClick={() => void install.triggerInstall()}
+                onClick={e => void install.triggerInstall(e.currentTarget)}
               >
                 {install.canPromptNative ? t('Install Nevis') : t('Show install instructions')}
               </button>

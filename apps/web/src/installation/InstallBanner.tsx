@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppRuntime, usePlatformCapabilities } from '../bootstrap/detectRuntime'
 import { Icon } from '../ds'
 import { t } from '../i18n'
 import { BrandMark } from '../shell/BrandMark'
 import { useInstall } from './InstallProvider'
+import { useModalDialogFocus } from './useModalDialogFocus'
 
 function hasBlockingOverlay(): boolean {
   return Boolean(
@@ -24,8 +25,12 @@ function hasBlockingOverlay(): boolean {
 export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) {
   const runtime = useAppRuntime()
   const platform = usePlatformCapabilities()
-  const { shouldShowInvitation, prompting, sheetOpen, triggerInstall, dismissInvitation } = useInstall()
+  const { shouldShowInvitation, prompting, triggerInstall, dismissInvitation } = useInstall()
   const [modalOpen, setModalOpen] = useState(false)
+  const dialogRef = useRef<HTMLElement>(null)
+  const ctaRef = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  const descId = useId()
 
   useEffect(() => {
     if (runtime !== 'web') return
@@ -41,6 +46,15 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
   }, [runtime, suppressed])
 
   const visible = runtime === 'web' && shouldShowInvitation && !suppressed && !modalOpen
+
+  useModalDialogFocus({
+    active: visible,
+    containerRef: dialogRef,
+    portalRootRef: dialogRef,
+    initialFocusRef: ctaRef,
+    dismissible: !prompting,
+    onDismiss: dismissInvitation,
+  })
 
   useEffect(() => {
     const root = document.documentElement
@@ -62,11 +76,13 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
 
   return createPortal(
     <section
+      ref={dialogRef}
+      tabIndex={-1}
       className="nevis-install-screen"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
-      aria-hidden={sheetOpen || undefined}
+      aria-labelledby={titleId}
+      aria-describedby={descId}
       data-testid="install-banner"
       data-install-fullscreen="true"
     >
@@ -84,8 +100,8 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
           </div>
 
           <div className="nevis-install-screen-copy">
-            <h1 className="nevis-install-screen-title">{title}</h1>
-            <p className="nevis-install-screen-desc">
+            <h1 id={titleId} className="nevis-install-screen-title">{title}</h1>
+            <p id={descId} className="nevis-install-screen-desc">
               {t('Add Nevis to your home screen for faster access to your notes and offline use.')}
             </p>
           </div>
@@ -108,11 +124,12 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
 
         <footer className="nevis-install-screen-actions">
           <button
+            ref={ctaRef}
             type="button"
             className="nevis-install-primary nevis-install-primary--lg"
             data-testid="install-banner-cta"
             disabled={prompting}
-            onClick={() => void triggerInstall()}
+            onClick={e => void triggerInstall(e.currentTarget)}
           >
             <Icon name="download" size={18} />
             <span>{t('Install Nevis')}</span>

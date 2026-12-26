@@ -413,6 +413,18 @@
   gap: 8px;
 }
 
+.nevis-install-screen:focus,
+.nevis-install-sheet:focus {
+  outline: none;
+}
+
+.nevis-install-primary:focus-visible,
+.nevis-install-secondary:focus-visible,
+.nevis-install-x:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nevis-install-screen {
     animation: none;

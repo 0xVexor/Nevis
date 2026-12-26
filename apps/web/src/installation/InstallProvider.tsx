@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useAppRuntime } from '../bootstrap/detectRuntime'
 import { useInstallPrompt, type InstallGuideKind } from './useInstallPrompt'
 import './install.css'
@@ -11,11 +11,14 @@ export interface InstallContextValue {
   shouldShowInvitation: boolean
   installed: boolean
   sheetOpen: boolean
-  triggerInstall: () => Promise<void>
-  openGuide: () => void
+  sheetReturnFocusRef: RefObject<HTMLElement | null>
+  triggerInstall: (trigger?: HTMLElement | null) => Promise<void>
+  openGuide: (trigger?: HTMLElement | null) => void
   closeGuide: () => void
   dismissInvitation: () => void
 }
+
+const EMPTY_REF: RefObject<HTMLElement | null> = { current: null }
 
 const NOOP_CONTEXT: InstallContextValue = {
   canPromptNative: false,
@@ -25,6 +28,7 @@ const NOOP_CONTEXT: InstallContextValue = {
   shouldShowInvitation: false,
   installed: false,
   sheetOpen: false,
+  sheetReturnFocusRef: EMPTY_REF,
   triggerInstall: async () => undefined,
   openGuide: () => undefined,
   closeGuide: () => undefined,
@@ -37,17 +41,28 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   const runtime = useAppRuntime()
   const state = useInstallPrompt()
   const [sheetOpen, setSheetOpen] = useState(false)
+  const sheetReturnFocusRef = useRef<HTMLElement | null>(null)
 
-  const openGuide = useCallback(() => {
+  const rememberTrigger = useCallback((trigger?: HTMLElement | null) => {
+    sheetReturnFocusRef.current =
+      trigger instanceof HTMLElement
+        ? trigger
+        : document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null
+  }, [])
+
+  const openGuide = useCallback((trigger?: HTMLElement | null) => {
     if (runtime !== 'web') return
+    rememberTrigger(trigger)
     setSheetOpen(true)
-  }, [runtime])
+  }, [runtime, rememberTrigger])
 
   const closeGuide = useCallback(() => {
     setSheetOpen(false)
   }, [])
 
-  const triggerInstall = useCallback(async () => {
+  const triggerInstall = useCallback(async (trigger?: HTMLElement | null) => {
     if (runtime !== 'web' || state.prompting) return
     if (state.canPromptNative) {
       const outcome = await state.promptNativeInstall()
@@ -56,14 +71,16 @@ export function InstallProvider({ children }: { children: ReactNode }) {
         return
       }
       if (outcome === 'unavailable' && state.guideKind !== 'none') {
+        rememberTrigger(trigger)
         setSheetOpen(true)
       }
       return
     }
     if (state.guideKind !== 'none') {
+      rememberTrigger(trigger)
       setSheetOpen(true)
     }
-  }, [runtime, state])
+  }, [runtime, state, rememberTrigger])
 
   const value: InstallContextValue = runtime !== 'web'
     ? NOOP_CONTEXT
@@ -75,6 +92,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
         shouldShowInvitation: state.shouldShowInvitation,
         installed: state.installed,
         sheetOpen,
+        sheetReturnFocusRef,
         triggerInstall,
         openGuide,
         closeGuide,
