@@ -400,14 +400,6 @@ html[data-app="pwa"] {
     background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
     color: var(--ds-accent);
   }
-  /* Avoid double nested rounded tile inside Home/Pages icon containers */
-  .mhs-row-ic .pg-ic.tile,
-  .ios-page-row-ic .pg-ic.tile,
-  .ios-folder-tile-ic .pg-ic.tile {
-    background: transparent !important;
-    width: auto;
-    height: auto;
-  }
   .mhs-row-main {
     flex: 1;
     min-width: 0;

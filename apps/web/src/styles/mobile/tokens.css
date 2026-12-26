@@ -113,16 +113,37 @@ html[data-app="pwa"] {
     width: 100% !important;
     min-width: 0 !important;
   }
-  /* Unify page/file icon tiles on mobile to match iOS (borderless accent-tinted rounded square, no rainbow clash) */
-  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile {
-    border: 0 !important;
-    outline: 0 !important;
-    box-shadow: none !important;
-    background: color-mix(in srgb, var(--ds-accent) 12%, transparent) !important;
-    color: var(--ds-accent) !important;
+  /* Standalone page/file icon tiles on mobile match iOS (single borderless accent-tinted rounded square).
+     Nested .pg-ic.tile inside outer icon containers stay transparent with zero duplicate background/border/shadow. */
+  .pg-ic.tile {
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
   }
-  :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page]) .pg-ic.tile svg {
-    color: inherit !important;
+  .pg-ic.tile svg {
+    color: inherit;
+  }
+  :is(
+    .mhs-row-ic,
+    .ios-page-row-ic,
+    .ios-folder-tile-ic,
+    .gr-card-ic,
+    .gr-row-ic,
+    .ios-sheet-row-icon,
+    .ios-tk-chip-ic
+  ) > .pg-ic.tile {
+    background: transparent;
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    border-radius: 0;
+    width: auto;
+    height: auto;
+  }
+  .ios-tk-chip.is-active .ios-tk-chip-ic > .pg-ic.tile {
+    color: #fff;
   }
   /* Prevent iOS Safari zoom/jump when tapping tag/property inputs */
   :is(.app[data-mobile-dock], .app[data-mobile-sub], .app[data-mobile-page], .ios-sheet) :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
