@@ -576,6 +576,89 @@ html[data-app="pwa"] .slash-menu--sheet .ds-menu-label small { font-size: 12px; 
 html[data-app="pwa"] .slash-menu--sheet .ds-menu-foot { display: none; }
 html[data-app="pwa"] .slash-menu--sheet .ds-menu-empty { padding: 16px; text-align: center; font-size: 13.5px; color: var(--ds-text-2); }
 
+/* Compact inline typing suggestion panel ([[ page links & / slash commands) attached above the keyboard toolbar.
+   Shows at most 3 touch-friendly 44px rows (~140px) while typing, and expands cleanly up to ~56% when keyboard is hidden. */
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact.ds-menu--command {
+  max-block-size: var(--sheet-room, 140px);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.14);
+  animation: slashSheetIn 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact.ds-menu--command[data-kb-hidden] {
+  top: auto !important;
+  bottom: 0 !important;
+  max-block-size: var(--sheet-room, 56dvh);
+  border-radius: 18px 18px 0 0;
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.18);
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact.ds-menu--command::before,
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact > .ds-menu-head {
+  display: none;
+  content: none;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-list {
+  padding: 4px 6px;
+  gap: 0;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-item {
+  height: 44px;
+  min-block-size: 44px;
+  padding: 0 10px;
+  gap: 10px;
+  border-radius: max(8px, var(--ios-sm-r, 8px));
+  overflow: hidden;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-item + .ds-menu-item:not(.hot) {
+  box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ds-line) 55%, transparent);
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-ic {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ds-accent) 11%, transparent);
+  color: var(--ds-accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-item.hot .ds-menu-ic {
+  background: color-mix(in srgb, var(--ds-accent) 18%, transparent);
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-label b {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-label small {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ds-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+html[data-app="pwa"] .slash-menu--sheet.slash-menu--compact .ds-menu-empty {
+  min-block-size: 44px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+
 html[data-app="pwa"] {
   /* With the keyboard open the home indicator is hidden under it: no safe-area gap between the toolbar and the keyboard,
      and mask the bottom edge so page text never bleeds under the floating dock bar. */

@@ -75,7 +75,7 @@ export function MobileEditorDock({
           <Icon name="more-horizontal" size={17} />
         </button>
       </div>
-      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onClick={onHideKeyboard}>
+      <button type="button" className="mobile-hide-kb" aria-label={t('Hide keyboard')} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={onHideKeyboard}>
         <Icon name="keyboard-hide" size={18} />
       </button>
     </div>

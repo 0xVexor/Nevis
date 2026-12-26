@@ -20,6 +20,7 @@ import { menuRender } from './menu'
 import { looksLikeMermaid } from '@nevis/editor'
 import { t } from '../i18n'
 import { slashPreview } from './slashPreview'
+import { isSuggestionKeyboardHidden } from './suggestionSession'
 
 
 interface Item {
@@ -197,6 +198,7 @@ export function paletteItems(query: string, editor: Editor, extraCommands?: Extr
 }
 
 export type ExtraCommands = (editor: Editor) => Item[]
+export const SLASH_SUGGEST_KEY = new PluginKey('slashSuggest')
 export const SlashCommand = Extension.create<{ allowedCommands: readonly string[] | null; extraCommands?: ExtraCommands }>({
   name: 'slashMenu',
   addOptions() {
@@ -206,11 +208,13 @@ export const SlashCommand = Extension.create<{ allowedCommands: readonly string[
     return [
       Suggestion({
         editor: this.editor,
-        pluginKey: new PluginKey('slashSuggest'),
+        pluginKey: SLASH_SUGGEST_KEY,
         // a "/" typed in code (`a / b`, paths, comments) is just a slash
-        allow: ({ state, editor }: { state: EditorState; editor: Editor }) => {
+        allow: ({ state, editor, isActive }: { state: EditorState; editor: Editor; isActive?: boolean }) => {
           const $from = state.selection.$from
-          return editor.isEditable && $from.parent.type.name !== 'codeBlock' && !$from.marks().some((m) => m.type.name === 'code')
+          if (!editor.isEditable || $from.parent.type.name === 'codeBlock' || $from.marks().some((m) => m.type.name === 'code')) return false
+          if (!editor.isFocused && !(isActive && isSuggestionKeyboardHidden(editor))) return false
+          return true
         },
         char: '/',
         startOfLine: false,
@@ -220,11 +224,20 @@ export const SlashCommand = Extension.create<{ allowedCommands: readonly string[
           ...(this.options.extraCommands?.(editor) ?? []),
         ]),
         command: ({ editor, range, props }: { editor: Editor; range: Range; props: Item }) => {
-          if (props.disabled) return
-          editor.chain().focus().deleteRange(range).run()
-          props.run(editor.chain().focus(), editor).run()
+          if (props.disabled || editor.isDestroyed || !editor.isEditable) return
+          const maxPos = editor.state.doc.content.size
+          const from = Math.max(0, Math.min(range.from, maxPos))
+          const to = Math.max(from, Math.min(range.to, maxPos))
+          const keepKbHidden = isSuggestionKeyboardHidden(editor)
+          if (keepKbHidden) {
+            editor.chain().deleteRange({ from, to }).run()
+            props.run(editor.chain(), editor).run()
+          } else {
+            editor.chain().focus().deleteRange({ from, to }).run()
+            props.run(editor.chain().focus(), editor).run()
+          }
         },
-        render: menuRender<Item>({ label: t('Blocks'), view: shown, preview: previewOf }),
+        render: menuRender<Item>({ label: t('Blocks'), compact: true, kind: 'slash', pluginKey: SLASH_SUGGEST_KEY, view: shown, preview: previewOf }),
       }),
     ]
   },

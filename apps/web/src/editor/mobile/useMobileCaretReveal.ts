@@ -111,9 +111,16 @@ export function useMobileCaretReveal(
         const scrollerRect = scroller.getBoundingClientRect()
         const toolbarRect = toolbar.getBoundingClientRect()
         const vpBottom = vp.offsetTop + vp.visibleHeight
-        const toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
+        let toolbarTop = Math.min(toolbarRect.height > 0 ? toolbarRect.top : (scrollerRect.bottom - 56), vpBottom - 56)
+        const suggestEl = document.querySelector<HTMLElement>('.slash-menu--compact:not([data-kb-hidden])')
+        if (suggestEl) {
+          const suggestRect = suggestEl.getBoundingClientRect()
+          if (suggestRect.height > 0 && suggestRect.top > 0) {
+            toolbarTop = Math.min(toolbarTop, suggestRect.top)
+          }
+        }
         const lineHeight = Math.max(26, Math.min(48, caret.bottom - caret.top))
-        const clearance = Math.max(48, Math.round(lineHeight * 1.8))
+        const clearance = suggestEl ? Math.max(18, Math.round(lineHeight * 0.7)) : Math.max(48, Math.round(lineHeight * 1.8))
         const bottom = Math.min(scrollerRect.bottom, toolbarTop) - clearance
         const header = root.querySelector<HTMLElement>('.mobile-page-header')
         const headerHidden = !header || header.hasAttribute('data-hidden')
