@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, MobileSheet, MobileSheetList, SwipeDeleteRow } from '../../ds'
 import { t } from '../../i18n'
 import { go } from '../../router'
@@ -13,6 +13,7 @@ import type { Workspace } from '../../workspace'
  */
 export function PwaTasks({ ws }: { ws: Workspace }) {
   const [actionTask, setActionTask] = useState<TaskItem | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const {
     setSource,
     status,
@@ -42,12 +43,19 @@ export function PwaTasks({ ws }: { ws: Workspace }) {
   const mobileList = status === 'active' ? open : status === 'done' ? done : [...open, ...done]
   const allChipActive = current.kind === 'all'
   const inboxChipActive = current.kind === 'inbox'
+  const sourceKey = current.kind === 'page' ? `page:${current.id}` : current.kind
+
+  useEffect(() => {
+    const scroller = rootRef.current?.closest<HTMLElement>('.scroller')
+    if (scroller && scroller.scrollTop > 0) scroller.scrollTop = 0
+  }, [sourceKey])
+
   const addPlaceholder = current.kind === 'page' && page
     ? t('Add a task to {page}…', { page: page.title || t('Untitled') })
     : t('Add a task to your inbox')
 
   return (
-    <div className="ios-tasks-screen" data-testid="tasks">
+    <div ref={rootRef} className="ios-tasks-screen" data-testid="tasks">
       <header className="ios-tk-header">
         <div className="ios-tk-header-copy">
           <h1>{t('Tasks')}</h1>

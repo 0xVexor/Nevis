@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function signUpAndOpenWorkspace(page: Page) {
-  await page.goto('/')
+async function signUpAndOpenWorkspace(page: Page, skipGoto = false) {
+  if (!skipGoto) await page.goto('/')
   await page.getByRole('button', { name: 'حساب ندارم' }).click()
   await page.locator('input[name=username]').fill(`sep${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`)
   await page.locator('input[name=password]').fill('correct horse battery')
@@ -48,7 +48,7 @@ test.describe('Web vs Installed PWA architectural separation', () => {
     await expect(page.locator('[data-shell="web"]')).toBeVisible()
   })
 
-  test('fresh unauthenticated mobile visitor sees install banner BEFORE login, hides during typing and sensitive auth', async ({ page }) => {
+  test('fresh unauthenticated mobile visitor sees full-screen install screen BEFORE login and can continue in browser with cooldown', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'userAgent', {
@@ -57,29 +57,24 @@ test.describe('Web vs Installed PWA architectural separation', () => {
       })
     })
     await page.goto('/')
+    // Available immediately BEFORE login as a full-screen installation experience
+    const screen = page.getByTestId('install-banner')
+    await expect(screen).toBeVisible({ timeout: 3_000 })
+    await expect(screen).toHaveAttribute('data-install-fullscreen', 'true')
+    const box = (await screen.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(388)
+    expect(box.height).toBeGreaterThanOrEqual(840)
+
+    // Tapping "Continue in browser" dismisses with 7-day cooldown and reveals the login form cleanly
+    await page.getByTestId('install-banner-dismiss').click()
+    await expect(screen).toHaveCount(0)
     await expect(page.getByTestId('auth-form')).toBeVisible()
-    // Available BEFORE login
-    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 4_000 })
+    const dismissedAt = await page.evaluate(() => Number(localStorage.getItem('nevis.install.dismissedAt')))
+    expect(dismissedAt).toBeGreaterThan(0)
 
-    // Focusing username input hides the banner so it never covers keyboard or form controls
-    await page.locator('input[name=username]').focus()
-    await expect(page.getByTestId('install-banner')).toHaveCount(0)
-
-    // Blurring restores it
-    await page.locator('input[name=username]').blur()
-    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 3_000 })
-
-    // On registration (4-field form), the banner must never overlap the primary submit button
-    await page.getByTestId('auth-switch').click()
-    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 3_000 })
-    const submitBox = (await page.getByTestId('auth-submit').boundingBox())!
-    const bannerBox = (await page.getByTestId('install-banner').boundingBox())!
-    expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(bannerBox.y)
-    await page.getByTestId('auth-switch').click()
-
-    // Sensitive auth flow (forgot/recover) suppresses the banner
+    // Sensitive auth flow (forgot/recover) stays clean without re-showing installation
     await page.getByTestId('auth-forgot').click()
-    await expect(page.getByTestId('install-banner')).toHaveCount(0)
+    await expect(screen).toHaveCount(0)
   })
 
   test('Android native prompt dismissal persists 7-day cooldown, blocks rapid double-clicks, and keeps Settings install available', async ({ page }) => {
@@ -90,7 +85,8 @@ test.describe('Web vs Installed PWA architectural separation', () => {
         configurable: true,
       })
     })
-    await signUpAndOpenWorkspace(page)
+    await page.goto('/')
+    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 5_000 })
 
     await page.evaluate(() => {
       const win = window as unknown as { __promptCalls: number; __resolveChoice?: (v: { outcome: 'accepted' | 'dismissed'; platform: string }) => void }
@@ -106,22 +102,24 @@ test.describe('Web vs Installed PWA architectural separation', () => {
       window.dispatchEvent(evt)
     })
 
-    await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 5_000 })
     // Rapid double click must invoke prompt() at most once
     await page.getByTestId('install-banner-cta').click()
     await page.getByTestId('install-banner-cta').click({ force: true }).catch(() => undefined)
     expect(await page.evaluate(() => (window as unknown as { __promptCalls: number }).__promptCalls)).toBe(1)
 
-    // User dismisses native browser prompt -> persists cooldown & hides banner
+    // User dismisses native browser prompt -> persists cooldown & reveals Web app
     await page.evaluate(() => (window as unknown as { __resolveChoice: (v: { outcome: 'dismissed'; platform: string }) => void }).__resolveChoice({ outcome: 'dismissed', platform: 'web' }))
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
     const dismissedAt = await page.evaluate(() => Number(localStorage.getItem('nevis.install.dismissedAt')))
     expect(dismissedAt).toBeGreaterThan(0)
 
+    // Sign up and enter Web workspace while cooldown stays respected
+    await signUpAndOpenWorkspace(page)
+
     // Survives reload during cooldown
     await page.reload()
     await expect(page.getByTestId('home')).toBeVisible({ timeout: 15_000 })
-    await page.waitForTimeout(1200)
+    await page.waitForTimeout(600)
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
 
     // Manual install remains available in Web Settings -> General
@@ -129,7 +127,7 @@ test.describe('Web vs Installed PWA architectural separation', () => {
     await expect(page.getByTestId('settings-install-app')).toBeVisible({ timeout: 10_000 })
   })
 
-  test('Android appinstalled hides banner and removes manual install offer', async ({ page }) => {
+  test('Android appinstalled hides full-screen invite and removes manual install offer', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'userAgent', {
@@ -137,11 +135,12 @@ test.describe('Web vs Installed PWA architectural separation', () => {
         configurable: true,
       })
     })
-    await signUpAndOpenWorkspace(page)
+    await page.goto('/')
     await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 4_000 })
 
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
+    await signUpAndOpenWorkspace(page, true)
     await page.goto('/#/settings/general')
     await expect(page.getByTestId('settings-install-app')).toHaveCount(0)
   })
@@ -168,13 +167,16 @@ test.describe('Web vs Installed PWA architectural separation', () => {
         configurable: true,
       })
     })
-    await signUpAndOpenWorkspace(page)
+    await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-app', 'web')
     await expect(page.getByTestId('install-banner')).toBeVisible({ timeout: 5_000 })
     await page.getByTestId('install-banner-cta').click()
     await expect(page.getByTestId('ios-install-guide')).toBeVisible()
     await page.getByRole('button', { name: 'متوجه شدم' }).click()
     await expect(page.getByTestId('install-sheet')).toHaveCount(0)
+    await page.getByTestId('install-banner-dismiss').click()
+    await signUpAndOpenWorkspace(page)
+    await expect(page.locator('html')).toHaveAttribute('data-app', 'web')
   })
 
   test('installed PWA opens PwaApp, hides install prompts, survives resize/rotation, and respects manual scroll + distant taps in editor', async ({ page }) => {

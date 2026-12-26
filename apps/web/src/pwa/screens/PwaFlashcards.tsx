@@ -1,18 +1,28 @@
+import { useState } from 'react'
 import type { DeckSort } from '@nevis/core'
-import { Button, ChipButton, Icon, SearchField } from '../../ds'
+import { Button, Icon } from '../../ds'
 import { locale, t } from '../../i18n'
 import { go } from '../../router'
 import { FlashcardTags } from '../../shared/components/FlashcardTags'
 import { ALL_DECKS_ID, FLASHCARD_GRADES, localizedFlashcardInterval, useFlashcardsController } from '../../shared/hooks/useFlashcardsController'
 import type { Workspace } from '../../workspace'
+import { PwaBottomSheet } from '../design-system'
+
+const DECK_SORT_OPTIONS: { value: DeckSort; label: string; icon: string }[] = [
+  { value: 'title', label: 'By title', icon: 'sort-asc' },
+  { value: 'due', label: 'Most due first', icon: 'clock' },
+  { value: 'recent', label: 'Last reviewed first', icon: 'history' },
+]
 
 /**
  * Installed PWA Flashcards presentation.
  * Owns touch-first hero study card, compact stat tiles, 14-day activity bars,
- * grouped deck list with practice mode, and tap-to-reveal review stage.
+ * native-style sort sheet, capsule tag pills, grouped deck list, and review stage.
  */
 export function PwaFlashcards({ ws }: { ws: Workspace }) {
   const fc = useFlashcardsController(ws)
+  const [sortOpen, setSortOpen] = useState(false)
+  const activeSortOption = DECK_SORT_OPTIONS.find(o => o.value === fc.sort) ?? DECK_SORT_OPTIONS[0]!
 
   if (!fc.data) {
     return (
@@ -102,25 +112,103 @@ export function PwaFlashcards({ ws }: { ws: Workspace }) {
             </section>
 
             <section className="ios-fc-decks">
-              <h3>{t('Decks')}</h3>
-              <div className="fc-deck-tools">
-                <SearchField className="fc-deck-search" value={fc.query} onChange={fc.setQuery} label={t('Find a deck')} placeholder={t('Find a deck')} clearLabel={t('Clear')} />
-                <select className="ds-command-select fc-deck-sort" aria-label={t('Sort decks')} data-testid="fc-sort" value={fc.sort} onChange={e => fc.setSort(e.target.value as DeckSort)}>
-                  <option value="title">{t('By title')}</option>
-                  <option value="due">{t('Most due first')}</option>
-                  <option value="recent">{t('Last reviewed first')}</option>
-                </select>
+              <div className="ios-fc-decks-head">
+                <h3>{t('Decks')}</h3>
+                <button
+                  type="button"
+                  className="ios-fc-sort-btn"
+                  aria-label={t('Sort decks')}
+                  aria-haspopup="dialog"
+                  aria-expanded={sortOpen}
+                  data-testid="fc-sort"
+                  data-sort-value={fc.sort}
+                  onClick={() => setSortOpen(true)}
+                >
+                  <Icon name="sort" size={14} />
+                  <span>{t(activeSortOption.label)}</span>
+                  <Icon name="chevron-down" size={13} />
+                </button>
+              </div>
+              <div className="ios-search-box ios-fc-search">
+                <Icon name="search" size={16} />
+                <input
+                  type="search"
+                  dir="auto"
+                  enterKeyHint="search"
+                  value={fc.query}
+                  placeholder={t('Find a deck')}
+                  aria-label={t('Find a deck')}
+                  onChange={e => fc.setQuery(e.target.value)}
+                />
+                {fc.query && (
+                  <button type="button" className="ios-search-clear" aria-label={t('Clear')} onClick={() => fc.setQuery('')}>
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
               </div>
               {fc.tagIds.length > 0 && (
-                <div className="fc-deck-tags" role="group" aria-label={t('Filter decks by tag')}>
-                  <ChipButton aria-pressed={!fc.activeTag} data-active={!fc.activeTag || undefined} onClick={() => fc.setTagId('')}>{t('All decks')}</ChipButton>
-                  {fc.tagIds.map(id => (
-                    <ChipButton key={id} dir="auto" aria-pressed={fc.activeTag === id} data-active={fc.activeTag === id || undefined} data-testid="fc-tag" onClick={() => fc.setTagId(fc.activeTag === id ? '' : id)}>
-                      #{fc.tagName(id)}
-                    </ChipButton>
-                  ))}
+                <div className="ios-fc-tags" role="group" aria-label={t('Filter decks by tag')}>
+                  <button
+                    type="button"
+                    className={'ios-fc-tag-pill' + (!fc.activeTag ? ' is-active' : '')}
+                    aria-pressed={!fc.activeTag}
+                    data-active={!fc.activeTag || undefined}
+                    onClick={() => fc.setTagId('')}
+                  >
+                    {t('All decks')}
+                  </button>
+                  {fc.tagIds.map(id => {
+                    const active = fc.activeTag === id
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={'ios-fc-tag-pill' + (active ? ' is-active' : '')}
+                        dir="auto"
+                        aria-pressed={active}
+                        data-active={active || undefined}
+                        data-testid="fc-tag"
+                        onClick={() => fc.setTagId(active ? '' : id)}
+                      >
+                        #{fc.tagName(id)}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
+              <PwaBottomSheet open={sortOpen} title={t('Sort decks')} onClose={() => setSortOpen(false)}>
+                <div className="ios-sheet-group" role="menu" aria-label={t('Sort decks')}>
+                  {DECK_SORT_OPTIONS.map(opt => {
+                    const selected = fc.sort === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        data-testid={`fc-sort-opt-${opt.value}`}
+                        className={'ios-sheet-row' + (selected ? ' is-selected' : '')}
+                        onClick={() => {
+                          fc.setSort(opt.value)
+                          setSortOpen(false)
+                        }}
+                      >
+                        <span className="ios-sheet-row-icon" aria-hidden="true">
+                          <Icon name={opt.icon} size={17} />
+                        </span>
+                        <span className="ios-sheet-row-text">
+                          <b>{t(opt.label)}</b>
+                        </span>
+                        {selected && (
+                          <span className="ios-sheet-row-check" aria-hidden="true">
+                            <Icon name="check" size={16} />
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </PwaBottomSheet>
               <div className="ios-grouped-card" data-testid="fc-decks">
                 {fc.rows.length === 0 && <div className="ds-empty" role="status">{t('No deck matches')}</div>}
                 {fc.rows.map(d => {

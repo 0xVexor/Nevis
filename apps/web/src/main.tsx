@@ -588,7 +588,6 @@ function Root() {
   const suppressInstall =
     route.name === 'share' ||
     Boolean(link && link.kind !== 'invite') ||
-    state === 'loading' ||
     state === 'server' ||
     state === 'unreachable' ||
     isSensitiveAuth ||

@@ -1,93 +1,56 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppRuntime, usePlatformCapabilities } from '../bootstrap/detectRuntime'
 import { Icon } from '../ds'
 import { t } from '../i18n'
+import { BrandMark } from '../shell/BrandMark'
 import { useInstall } from './InstallProvider'
-
-function isEditableElement(el: Element | null): boolean {
-  if (!(el instanceof HTMLElement)) return false
-  if (el.closest('.home-note-editor')) return false
-  return Boolean(el.closest('input, textarea, select, [contenteditable="true"], .ProseMirror'))
-}
 
 function hasBlockingOverlay(): boolean {
   return Boolean(
     document.querySelector(
-      '[role="dialog"][aria-modal="true"]:not([data-testid="install-sheet"]), .ds-modal-backdrop, .ios-sheet-backdrop, .lightbox, .drawing-modal, .palette-overlay',
+      '[role="dialog"][aria-modal="true"]:not([data-testid="install-sheet"]):not([data-testid="install-banner"]), .ds-modal-backdrop, .ios-sheet-backdrop, .lightbox, .drawing-modal, .palette-overlay',
     ),
   )
 }
 
 /**
- * Single root-level, non-blocking installation invitation for mobile and tablet Web browsers.
- * Mounted once at the Web root so it is available before login, on workspace selection,
- * and inside the authenticated Web app, while auto-hiding during sensitive auth flows,
- * public share links, typing, and modal overlays.
- * Never mounts inside installed PWA or Tauri.
+ * Full-screen mobile/tablet Browser Web installation experience.
+ * Shown immediately on initial mobile/tablet browser visits when installation
+ * eligibility is known (preventing a flash of the full Web UI behind it), while
+ * always providing a clear "Continue in browser" action backed by the 7-day cooldown.
+ * Suppressed inside installed PWA, Tauri, desktop browsers, public shares, and sensitive auth flows.
  */
 export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) {
   const runtime = useAppRuntime()
   const platform = usePlatformCapabilities()
   const { shouldShowInvitation, prompting, sheetOpen, triggerInstall, dismissInvitation } = useInstall()
-  const [settled, setSettled] = useState(false)
-  const [typing, setTyping] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
-  const bannerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (runtime !== 'web') return
-    const timer = window.setTimeout(() => setSettled(true), 900)
-    return () => window.clearTimeout(timer)
-  }, [runtime])
-
-  useEffect(() => {
-    if (runtime !== 'web') return
-    const syncFocus = () => setTyping(isEditableElement(document.activeElement))
     const syncModal = () => setModalOpen(hasBlockingOverlay())
-    const syncAll = () => { syncFocus(); syncModal() }
-    syncAll()
-    document.addEventListener('focusin', syncAll, true)
-    document.addEventListener('focusout', syncAll, true)
-    document.addEventListener('pointerup', syncAll, true)
-    window.addEventListener('keydown', syncAll, true)
-    window.addEventListener('hashchange', syncAll)
-    // Observe direct portal additions/removals on document.body (lightweight: subtree = false).
-    const obs = new MutationObserver(syncAll)
+    syncModal()
+    window.addEventListener('hashchange', syncModal)
+    const obs = new MutationObserver(syncModal)
     obs.observe(document.body, { childList: true, subtree: false })
     return () => {
-      document.removeEventListener('focusin', syncAll, true)
-      document.removeEventListener('focusout', syncAll, true)
-      document.removeEventListener('pointerup', syncAll, true)
-      window.removeEventListener('keydown', syncAll, true)
-      window.removeEventListener('hashchange', syncAll)
+      window.removeEventListener('hashchange', syncModal)
       obs.disconnect()
     }
   }, [runtime, suppressed])
 
-  const visible = runtime === 'web' && shouldShowInvitation && settled && !suppressed && !sheetOpen && !typing && !modalOpen
+  const visible = runtime === 'web' && shouldShowInvitation && !suppressed && !modalOpen
 
   useEffect(() => {
     const root = document.documentElement
     if (!visible) {
       root.removeAttribute('data-install-banner')
-      root.style.removeProperty('--nevis-install-banner-h')
       return
     }
-    const syncHeight = () => {
-      const h = bannerRef.current?.offsetHeight
-      if (h) root.style.setProperty('--nevis-install-banner-h', `${h}px`)
-    }
     root.setAttribute('data-install-banner', 'open')
-    syncHeight()
-    const ro = typeof ResizeObserver !== 'undefined' && bannerRef.current
-      ? new ResizeObserver(syncHeight)
-      : null
-    if (ro && bannerRef.current) ro.observe(bannerRef.current)
     return () => {
-      ro?.disconnect()
       root.removeAttribute('data-install-banner')
-      root.style.removeProperty('--nevis-install-banner-h')
     }
   }, [visible])
 
@@ -98,43 +61,73 @@ export function InstallBanner({ suppressed = false }: { suppressed?: boolean }) 
   const title = platform.isTablet ? t('Install Nevis on your tablet') : t('Install Nevis on your phone')
 
   return createPortal(
-    <aside ref={bannerRef} className="nevis-install-banner" role="region" aria-label={title} data-testid="install-banner">
-      <div className="nevis-install-banner-top">
-        <img src="/icon-192.png" alt="Nevis" className="nevis-install-icon" width={44} height={44} />
-        <div className="nevis-install-copy">
-          <strong className="nevis-install-title">{title}</strong>
-          <p className="nevis-install-desc">{t('Get faster access to your notes and keep working even offline.')}</p>
+    <section
+      className="nevis-install-screen"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      aria-hidden={sheetOpen || undefined}
+      data-testid="install-banner"
+      data-install-fullscreen="true"
+    >
+      <div className="nevis-install-screen-inner">
+        <header className="nevis-install-screen-brand">
+          <span className="nevis-install-brand-pill">
+            <BrandMark size={18} />
+            <span className="brand">Nevis<span className="brand-dot">.</span></span>
+          </span>
+        </header>
+
+        <div className="nevis-install-screen-body">
+          <div className="nevis-install-app-icon-wrap" aria-hidden="true">
+            <img src="/icon-192.png" alt="Nevis" className="nevis-install-app-icon" width={84} height={84} />
+          </div>
+
+          <div className="nevis-install-screen-copy">
+            <h1 className="nevis-install-screen-title">{title}</h1>
+            <p className="nevis-install-screen-desc">
+              {t('Add Nevis to your home screen for faster access to your notes and offline use.')}
+            </p>
+          </div>
+
+          <ul className="nevis-install-benefits" aria-label={t('App installation')}>
+            <li>
+              <span className="nevis-install-benefit-ic" aria-hidden="true"><Icon name="home" size={18} /></span>
+              <span>{t('Instant access from your Home Screen')}</span>
+            </li>
+            <li>
+              <span className="nevis-install-benefit-ic" aria-hidden="true"><Icon name="cloud-off" size={18} /></span>
+              <span>{t('Offline writing with automatic sync')}</span>
+            </li>
+            <li>
+              <span className="nevis-install-benefit-ic" aria-hidden="true"><Icon name="sparkles" size={18} /></span>
+              <span>{t('Dedicated full-screen app experience')}</span>
+            </li>
+          </ul>
         </div>
-        <button
-          type="button"
-          className="nevis-install-x"
-          aria-label={t('Close')}
-          onClick={dismissInvitation}
-        >
-          <Icon name="x" size={16} />
-        </button>
+
+        <footer className="nevis-install-screen-actions">
+          <button
+            type="button"
+            className="nevis-install-primary nevis-install-primary--lg"
+            data-testid="install-banner-cta"
+            disabled={prompting}
+            onClick={() => void triggerInstall()}
+          >
+            <Icon name="download" size={18} />
+            <span>{t('Install Nevis')}</span>
+          </button>
+          <button
+            type="button"
+            className="nevis-install-secondary nevis-install-secondary--lg"
+            data-testid="install-banner-dismiss"
+            onClick={dismissInvitation}
+          >
+            {t('Continue in browser')}
+          </button>
+        </footer>
       </div>
-      <div className="nevis-install-actions">
-        <button
-          type="button"
-          className="nevis-install-primary"
-          data-testid="install-banner-cta"
-          disabled={prompting}
-          onClick={() => void triggerInstall()}
-        >
-          <Icon name="download" size={16} />
-          <span>{t('Install Nevis')}</span>
-        </button>
-        <button
-          type="button"
-          className="nevis-install-secondary"
-          data-testid="install-banner-dismiss"
-          onClick={dismissInvitation}
-        >
-          {t('Not now')}
-        </button>
-      </div>
-    </aside>,
+    </section>,
     document.body,
   )
 }

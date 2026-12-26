@@ -1,6 +1,6 @@
 /* Sub-screen Header, Bottom Sheets, Loading/Empty/Confirm/Swipe, Segmented Control. */
 html[data-app="pwa"] {
-  /* iOS Sub-screen Header (solid Paper backdrop — flex: none so it never collapses over sub-screen content) */
+  /* iOS Sub-screen Header (transparent over Paper glow; flex: none so it never collapses over sub-screen content) */
   .ios-sub-header {
     position: relative;
     flex: none;
@@ -13,7 +13,7 @@ html[data-app="pwa"] {
     min-height: 52px;
     height: 52px;
     padding-inline: 16px;
-    background: var(--ds-bg);
+    background: transparent;
   }
   .ios-sub-header-spacer { flex: 1; }
   .ios-sub-header h1 {
@@ -144,6 +144,11 @@ html[data-app="pwa"] {
   .ios-sheet-row-text b { font-size: 14px; font-weight: 600; }
   .ios-sheet-row-text small { font-size: 12px; color: var(--ds-text-2); }
   .ios-sheet-row-chev { color: var(--ds-text-3); flex: none; }
+  .ios-sheet-row-check { color: var(--ds-accent); flex: none; display: inline-flex; align-items: center; }
+  .ios-sheet-row.is-selected {
+    background: color-mix(in srgb, var(--ds-accent) 7%, transparent);
+    color: var(--ds-accent);
+  }
 
 
   /* Loading & Empty States, Confirm/Prompt Sheets & SwipeDeleteRow */

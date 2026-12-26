@@ -234,12 +234,14 @@ html[data-app="pwa"] {
   }
   .ios-tk-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 10px;
   }
-  .ios-tk-header-copy h1 { margin: 0 0 3px; font-size: 30px; font-weight: 750; letter-spacing: -0.025em; }
-  .ios-tk-header-copy p { margin: 0; font-size: 12px; color: var(--ds-text-2); }
+  .ios-tk-header-copy { min-width: 0; flex: 1 1 180px; }
+  .ios-tk-header-copy h1 { margin: 0 0 3px; font-size: 30px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.2; }
+  .ios-tk-header-copy p { margin: 0; font-size: 12.5px; color: var(--ds-text-2); line-height: 1.45; }
   .ios-tk-hero {
     padding: 14px;
     border-radius: var(--ios-card-r);
@@ -381,7 +383,9 @@ html[data-app="pwa"] {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 11px 6px 11px 14px;
+    padding-block: 11px;
+    padding-inline-start: 14px;
+    padding-inline-end: 6px;
   }
   .ios-tk-check {
     width: 22px;
@@ -408,7 +412,7 @@ html[data-app="pwa"] {
     flex-direction: column;
     align-items: flex-start;
     gap: 5px;
-    padding-top: 2px;
+    padding-top: 1px;
   }
   .ios-tk-text-btn {
     border: 0;
@@ -417,9 +421,11 @@ html[data-app="pwa"] {
     font: inherit;
     font-size: 14.5px;
     font-weight: 500;
+    line-height: 1.45;
     text-align: start;
     padding: 0;
     width: 100%;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
   .ios-tk-row.is-done .ios-tk-text-btn { font-weight: 400; text-decoration: line-through; color: var(--ds-text-2); }
@@ -427,7 +433,8 @@ html[data-app="pwa"] {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 3px 7px;
+    max-width: 100%;
+    padding: 3px 8px;
     border: 0;
     border-radius: max(4px, calc(var(--ios-sm-r) * 0.55));
     background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
@@ -436,6 +443,11 @@ html[data-app="pwa"] {
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
+  }
+  .ios-tk-source-tag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* iOS FlashcardsScreen & Review Modal */
@@ -517,12 +529,123 @@ html[data-app="pwa"] {
   }
   .ios-fc-activity header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
   .ios-fc-activity header small { color: var(--ds-text-2); }
-  .ios-fc-decks h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+  .ios-fc-decks { display: flex; flex-direction: column; gap: 10px; }
+  .ios-fc-decks-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ios-fc-decks h3 { margin: 0; font-size: 17px; font-weight: 700; }
+  .ios-fc-sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding-block: 6px;
+    padding-inline: 11px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ios-sm-r);
+    background: var(--ds-raised);
+    color: var(--ds-text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.12s ease;
+  }
+  .ios-fc-sort-btn svg:first-child { color: var(--ds-accent); }
+  .ios-fc-sort-btn svg:last-child { color: var(--ds-text-3); }
+  .ios-fc-sort-btn:active { transform: scale(0.97); }
+  .ios-fc-search { margin: 0; }
+  /* Native iOS capsule tag filter pills (matches apps/ios/Sources/FlashcardsScreen.swift:394-441) */
+  .ios-fc-tags {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: 2px;
+    max-width: 100%;
+  }
+  .ios-fc-tags::-webkit-scrollbar { display: none; }
+  .ios-fc-tag-pill {
+    flex: none;
+    max-width: 220px;
+    min-height: 32px;
+    padding-block: 6px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .ios-fc-tag-pill:active { transform: scale(0.96); }
+  .ios-fc-tag-pill.is-active {
+    background: var(--ds-accent);
+    color: #fff;
+  }
+  /* iOS capsule styling for tags inside Flashcard review cards */
+  .ios-fc-review .fc-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    margin: 0;
+  }
+  .ios-fc-review .fc-card-tags .ds-tag {
+    border: 0;
+    border-radius: 999px;
+    padding-block: 4px;
+    padding-inline: 10px;
+    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+    color: var(--ds-accent);
+    font-size: 12px;
+    font-weight: 600;
+    max-width: 100%;
+  }
+  .ios-fc-review .fc-card-tag-inherited {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 4px;
+    padding-inline: 10px;
+    border-radius: 999px;
+    background: var(--ds-sunk);
+    color: var(--ds-text-2);
+    font-size: 12px;
+    font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ios-fc-review .fc-card-tag-input {
+    min-inline-size: 7em;
+    max-inline-size: 100%;
+    flex: 0 1 11em;
+    height: 30px;
+    padding-inline: 10px;
+    border: 1px dashed var(--ds-line);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 16px;
+    color: var(--ds-text);
+  }
   .ios-fc-deck { border-top: 1px solid var(--ds-line); display: flex; align-items: center; }
   .ios-fc-deck > .fc-group-toggle { flex: none; margin-inline-start: 8px; }
   .ios-fc-deck > .ios-fc-deck-main { flex: 1; min-width: 0; }
-  .ios-fc-decks .fc-deck-tools { display: flex; gap: 8px; margin-block-end: 8px; }
-  .ios-fc-decks .fc-deck-tags { margin-block-end: 8px; }
   .ios-fc-deck:first-child { border-top: 0; }
   .ios-fc-deck-main {
     width: 100%;
