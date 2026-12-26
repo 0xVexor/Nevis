@@ -158,14 +158,16 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
       if (sheet && el) {
         // the bottom edge of what is visible (the keyboard's top), less the editing toolbar when there is one
         const vv = window.visualViewport
-        const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+        const bottom = vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight
         const bar = document.querySelector('.mobile-block-wrap')?.getBoundingClientRect()
-        const edge = bar && bar.height > 0 && bar.top < bottom ? bar.top : bottom
+        const hasBar = Boolean(bar && bar.height > 0 && bar.top < bottom && bar.top > 0)
+        const edge = hasBar ? bar!.top : bottom
         el.style.left = ''
         el.style.setProperty('--sheet-room', `${Math.max(160, edge - (vv?.offsetTop ?? 0) - 72)}px`)
         // by its top edge: the same coordinates as the toolbar's rectangle, however the keyboard resized the window
         const top = Math.max(0, edge - el.offsetHeight)
         el.style.setProperty('--sheet-top', `${top}px`)
+        el.toggleAttribute('data-flush-bottom', !hasBar && bottom >= window.innerHeight - 2)
         // as in the iOS app: the line you type on stays visible above the sheet (room below the page, then a scroll)
         const scroller = document.querySelector<HTMLElement>('.app[data-mobile-page] .scroller')
         const caret = props.clientRect?.()
@@ -193,6 +195,7 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
           el.addEventListener('mousedown', (e) => e.preventDefault())
           window.visualViewport?.addEventListener('resize', onViewport)
           window.visualViewport?.addEventListener('scroll', onViewport)
+          window.addEventListener('resize', onViewport)
         }
         el.setAttribute('role', 'menu')
         document.body.append(el)
@@ -236,6 +239,7 @@ export function menuRender<T>(cfg: { label: string | (() => string); view: (i: T
         if (sheet) document.querySelector<HTMLElement>('.app[data-mobile-page] .scroller')?.style.removeProperty('padding-bottom')
         window.visualViewport?.removeEventListener('resize', onViewport)
         window.visualViewport?.removeEventListener('scroll', onViewport)
+        window.removeEventListener('resize', onViewport)
         lastProps = null
         dropPreview()
         el?.remove()

@@ -85,7 +85,7 @@ export function MobilePickerSheet({
           type="button"
           className="ios-picker-close ios-ds-icon-btn"
           aria-label={t('Close')}
-          onPointerDown={e => e.preventDefault()}
+          onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
           onClick={() => onClose(true)}
         >
           <Icon name="x" size={16} />
@@ -100,7 +100,7 @@ export function MobilePickerSheet({
               role="tab"
               aria-selected={insertTab === tab}
               aria-pressed={insertTab === tab}
-              onPointerDown={e => e.preventDefault()}
+              onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
               onClick={() => setInsertTab(tab)}
             >
               {t(tab === 'text' ? 'Text' : tab === 'lists' ? 'Lists' : 'Blocks')}
@@ -117,7 +117,7 @@ export function MobilePickerSheet({
             aria-checked={menu === 'convert' && kind === item}
             aria-label={t(item)}
             className={'ios-command-row' + (menu === 'convert' && kind === item ? ' is-active' : '')}
-            onPointerDown={e => e.preventDefault()}
+            onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
             onClick={() => onChooseKind(item, menu === 'insert')}
           >
             <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
@@ -133,7 +133,7 @@ export function MobilePickerSheet({
             aria-checked={menu === 'convert' && kind === item}
             aria-label={t(item)}
             className={'ios-command-row' + (menu === 'convert' && kind === item ? ' is-active' : '')}
-            onPointerDown={e => e.preventDefault()}
+            onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
             onClick={() => onChooseKind(item, menu === 'insert')}
           >
             <span className="ios-command-ic" aria-hidden="true">{KIND_ICONS[item] ? <Icon name={KIND_ICONS[item]!} size={18} /> : BADGES[item]}</span>
@@ -151,7 +151,7 @@ export function MobilePickerSheet({
                 aria-checked={false}
                 aria-label={t('Divider')}
                 className="ios-command-row"
-                onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
                 onClick={() => { editor.chain().focus().setHorizontalRule().run(); onClearMenu() }}
               >
                 <span className="ios-command-ic" aria-hidden="true"><Icon name="divider" size={19} /></span>
@@ -169,7 +169,7 @@ export function MobilePickerSheet({
               aria-checked={false}
               aria-label={item.title}
               className="ios-command-row"
-              onPointerDown={e => e.preventDefault()}
+              onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
               onClick={() => onInsertSlash(id)}
             >
               <span className="ios-command-ic" aria-hidden="true"><Icon name={BLOCK_ICONS[id]} size={19} /></span>
@@ -215,7 +215,7 @@ export function MobilePickerSheet({
                 type="button"
                 role="menuitem"
                 className={'ios-command-row' + (act.danger ? ' is-danger' : '')}
-                onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
                 onClick={() => { act.run(); onClearMenu() }}
               >
                 <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={17} /></span>
@@ -235,7 +235,7 @@ export function MobilePickerSheet({
                   role="menuitemradio"
                   aria-checked={activeLang}
                   className={'ios-command-row' + (activeLang ? ' is-active' : '')}
-                  onPointerDown={e => e.preventDefault()}
+                  onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
                   onClick={() => { editor.chain().focus().updateAttributes('codeBlock', { language: lang.id }).run(); onClearMenu() }}
                 >
                   <span className="ios-command-ic" aria-hidden="true"><Icon name="code" size={17} /></span>
@@ -258,7 +258,7 @@ export function MobilePickerSheet({
                 key={act.value}
                 type="button"
                 className={'ios-command-row' + (curDir === act.value ? ' is-active' : '')}
-                onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
                 onClick={() => onSetDir(act.value, true)}
               >
                 <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={17} /></span>
@@ -270,10 +270,10 @@ export function MobilePickerSheet({
               <>
                 <h3 className="ios-picker-sub">{t('Alignment')}</h3>
                 <div className="ios-align-grid">
-                  <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={alignPressed('left')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('left').run(); onClearMenu() }}><Icon name="align-left" size={18} /></button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={alignPressed('center')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('center').run(); onClearMenu() }}><Icon name="align-center" size={18} /></button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={alignPressed('right')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('right').run(); onClearMenu() }}><Icon name="align-right" size={18} /></button>
-                  <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={alignPressed('justify')} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('justify').run(); onClearMenu() }}><Icon name="align-justify" size={18} /></button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Align left')} aria-pressed={alignPressed('left')} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('left').run(); onClearMenu() }}><Icon name="align-left" size={18} /></button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Align center')} aria-pressed={alignPressed('center')} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('center').run(); onClearMenu() }}><Icon name="align-center" size={18} /></button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Align right')} aria-pressed={alignPressed('right')} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('right').run(); onClearMenu() }}><Icon name="align-right" size={18} /></button>
+                  <button type="button" className="ios-align-chip" aria-label={t('Justify')} aria-pressed={alignPressed('justify')} onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()} onClick={() => { editor.chain().focus().setTextAlign('justify').run(); onClearMenu() }}><Icon name="align-justify" size={18} /></button>
                 </div>
                 <h3 className="ios-picker-sub">{t('Text')}</h3>
                 {[
@@ -290,7 +290,7 @@ export function MobilePickerSheet({
                     type="button"
                     disabled={act.disabled}
                     className={'ios-command-row' + (act.active ? ' is-active' : '')}
-                    onPointerDown={e => e.preventDefault()}
+                    onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
                     onClick={() => { act.run(); onClearMenu() }}
                   >
                     <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={17} /></span>

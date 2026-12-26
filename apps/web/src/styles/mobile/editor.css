@@ -5,7 +5,7 @@ html[data-app="pwa"] {
     position: fixed;
     inset-inline: 0;
     top: var(--mobile-visible-top, 0px);
-    height: var(--mobile-visible-height, 100dvh);
+    height: var(--mobile-visible-height, 100%);
     padding-top: env(safe-area-inset-top);
     display: flex;
     flex-direction: column;
@@ -504,6 +504,11 @@ html[data-app="pwa"] .slash-menu--sheet.ds-menu--command {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+html[data-app="pwa"] .slash-menu--sheet.ds-menu--command[data-flush-bottom] {
+  top: auto !important;
+  bottom: 0 !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 html[data-app="pwa"] .slash-menu--sheet.ds-menu--command::before {
   content: '';

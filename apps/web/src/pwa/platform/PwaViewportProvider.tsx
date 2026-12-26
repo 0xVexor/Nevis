@@ -126,7 +126,8 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       const keyboardHeight = keyboardOpen ? Math.max(0, Math.round(Math.max(visualDrop, layoutDrop))) : 0
 
       // Keep the PWA page shell pinned to the visual viewport so opening the iOS keyboard
-      // never pushes the editor header or viewport off-screen.
+      // never pushes the editor header or viewport off-screen; clear stale editor vars on non-page routes.
+      const appRoot = document.querySelector<HTMLElement>('.app.pwa-app')
       const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
       if (pageRoot) {
         pageRoot.toggleAttribute('data-keyboard', keyboardOpen)
@@ -138,8 +139,15 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
           pageRoot.style.setProperty('--mobile-visible-height', `${vh}px`)
           pageRoot.style.setProperty('--mobile-visible-top', `${offsetTop}px`)
         }
-      } else if ((window.scrollX || window.scrollY) && lh - vh < 120) {
-        window.scrollTo(0, 0)
+      } else {
+        if (appRoot) {
+          appRoot.removeAttribute('data-keyboard')
+          appRoot.style.removeProperty('--mobile-visible-height')
+          appRoot.style.removeProperty('--mobile-visible-top')
+        }
+        if ((window.scrollX || window.scrollY) && lh - vh < 120) {
+          window.scrollTo(0, 0)
+        }
       }
 
       const orientation: 'portrait' | 'landscape' = lw > lh ? 'landscape' : 'portrait'
@@ -210,7 +218,13 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         sync(!isEditableElement(document.activeElement))
+        scheduleWithSettle()
       }
+    }
+
+    const onPageShow = () => {
+      sync(!isEditableElement(document.activeElement))
+      scheduleWithSettle()
     }
 
     vv?.addEventListener('resize', scheduleWithSettle)
@@ -218,10 +232,13 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
     window.addEventListener('resize', scheduleImmediate, { passive: true })
     window.addEventListener('scroll', scheduleImmediate, { passive: true })
     window.addEventListener('orientationchange', onOrientation, { passive: true })
+    window.addEventListener('pageshow', onPageShow)
     document.addEventListener('focusin', scheduleWithSettle)
     document.addEventListener('focusout', scheduleWithSettle)
     document.addEventListener('visibilitychange', onVisibility)
     sync(true)
+    // iOS Safari standalone cold-launch can establish final viewport geometry after first paint.
+    scheduleWithSettle()
 
     return () => {
       cancelAnimationFrame(frame)
@@ -231,14 +248,15 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       window.removeEventListener('resize', scheduleImmediate)
       window.removeEventListener('scroll', scheduleImmediate)
       window.removeEventListener('orientationchange', onOrientation)
+      window.removeEventListener('pageshow', onPageShow)
       document.removeEventListener('focusin', scheduleWithSettle)
       document.removeEventListener('focusout', scheduleWithSettle)
       document.removeEventListener('visibilitychange', onVisibility)
-      const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
-      if (pageRoot) {
-        pageRoot.removeAttribute('data-keyboard')
-        pageRoot.style.removeProperty('--mobile-visible-height')
-        pageRoot.style.removeProperty('--mobile-visible-top')
+      const appRoot = document.querySelector<HTMLElement>('.app.pwa-app')
+      if (appRoot) {
+        appRoot.removeAttribute('data-keyboard')
+        appRoot.style.removeProperty('--mobile-visible-height')
+        appRoot.style.removeProperty('--mobile-visible-top')
       }
     }
   }, [onPage, viewport, platform, input.coarsePointer, input.touch])

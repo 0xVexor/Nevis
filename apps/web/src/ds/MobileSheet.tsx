@@ -257,7 +257,8 @@ export function SwipeDeleteRow({
     if (!node || !enabled || !onDelete) return
     const onNativeMove = (e: TouchEvent) => {
       const s = start.current
-      if (!s || e.touches.length !== 1) return
+      if (!s) return
+      if (e.touches.length !== 1) { clearHold(); return }
       const touch = e.touches[0]!
       const dx = touch.clientX - s.x
       const dy = touch.clientY - s.y
@@ -293,22 +294,31 @@ export function SwipeDeleteRow({
       ref={rowRef}
       data-swiping={dragging && Math.abs(offset) > 2 ? '' : undefined}
       className={'ios-swipe-row ' + className}
+      onContextMenu={(e) => {
+        if (onLongPress) e.preventDefault()
+      }}
       onTouchStart={(e) => {
-        if (e.touches.length !== 1) return
+        if (e.touches.length !== 1) {
+          clearHold()
+          start.current = null
+          return
+        }
         holdFired.current = false
         justSwiped.current = false
         const touch = e.touches[0]!
-        const timer = onLongPress ? window.setTimeout(() => {
+        const onActionBtn = e.target instanceof Element && Boolean(e.target.closest('.ios-page-row-more, .ios-folder-tile-more, .ios-swipe-del'))
+        const timer = onLongPress && !onActionBtn ? window.setTimeout(() => {
           holdFired.current = true
           onLongPress()
-        }, 420) : null
+        }, 400) : null
         start.current = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: performance.now(), vx: 0, axis: 'none', timer }
         setDragging(true)
       }}
       onTouchMove={(e) => {
+        if (e.touches.length !== 1) { clearHold(); return }
         if (enabled && onDelete) return
         const s = start.current
-        if (!s || e.touches.length !== 1) return
+        if (!s) return
         const touch = e.touches[0]!
         if (Math.abs(touch.clientX - s.x) > 6 || Math.abs(touch.clientY - s.y) > 6) clearHold()
       }}
@@ -317,6 +327,9 @@ export function SwipeDeleteRow({
         const s = start.current
         start.current = null
         setDragging(false)
+        if (holdFired.current && e.cancelable) {
+          e.preventDefault()
+        }
         if (!enabled || !onDelete || !s || s.axis !== 'x') {
           if (snapped.current !== 0 && !s?.axis) closeRow()
           return

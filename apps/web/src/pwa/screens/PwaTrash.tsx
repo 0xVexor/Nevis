@@ -49,7 +49,9 @@ export function PwaTrash({
         <div className="ios-grouped-card">
           {filtered.map(page => (
             <div key={page.id} className="ios-trash-row" dir={dirOf(page.title)}>
-              <span className="ios-page-row-ic">{iconNode(page.icon, 18, <Icon name={page.kind === 'folder' ? 'folder' : 'file'} />)}</span>
+              <span className="ios-page-row-ic">
+                {page.kind === 'folder' ? <Icon name="folder" size={16} /> : iconNode(page.icon, 18, <Icon name="file" />)}
+              </span>
               <span className="ios-page-row-body">
                 <span className="ios-page-row-title" dir="auto">{page.title || (page.kind === 'folder' ? t('Untitled folder') : t('Untitled'))}</span>
                 <small className="ios-page-row-meta">{t('Deleted {when}', { when: ago(page.deletedAt!) })}</small>

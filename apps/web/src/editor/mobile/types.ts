@@ -93,8 +93,23 @@ export function activeKind(editor: Editor): Kind {
   return 'Text'
 }
 
-export function applyKind(editor: Editor, kind: Kind) {
-  const chain = editor.chain().focus()
+export function applyKind(editor: Editor, kind: Kind, sel?: { from: number; to: number }) {
+  const maxPos = editor.state.doc.content.size
+  let chain = editor.chain().focus()
+  if (sel) {
+    const from = Math.max(0, Math.min(sel.from, maxPos))
+    const to = Math.max(0, Math.min(sel.to, maxPos))
+    chain = chain.setTextSelection({ from, to })
+  }
+
+  // Exit conflicting container/block types before applying the target kind so converting
+  // between ANY two block types (e.g., list <-> heading <-> quote <-> code <-> text) works reliably.
+  if (editor.isActive('codeBlock') && kind !== 'Code block') chain = chain.toggleCodeBlock()
+  if (editor.isActive('blockquote') && kind !== 'Quote') chain = chain.toggleBlockquote()
+  if (editor.isActive('taskList') && kind !== 'Checklist') chain = chain.toggleTaskList()
+  if (editor.isActive('bulletList') && kind !== 'Bulleted list') chain = chain.toggleBulletList()
+  if (editor.isActive('orderedList') && kind !== 'Numbered list') chain = chain.toggleOrderedList()
+
   switch (kind) {
     case 'Text': return chain.setParagraph().run()
     case 'Heading 1': return chain.setHeading({ level: 1 }).run()

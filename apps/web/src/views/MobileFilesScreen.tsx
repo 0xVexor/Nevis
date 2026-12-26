@@ -1,11 +1,40 @@
 import { useMemo, useState } from 'react'
 import { Icon, MobileConfirmSheet, MobilePromptSheet, MobileSheet, MobileSheetList, SwipeDeleteRow, type MobileSheetItem } from '../ds'
 import { t } from '../i18n'
+import { useLongPress } from '../shared/hooks/useLongPress'
 import { ago } from '../shell/ago'
 import { pageExcerpt } from '../shell/docNode'
 import type { FileOps } from '../shell/Explorer'
 import type { Page } from '../shell/model'
 import { PageIcon } from '../shell/PageIcon'
+
+function FolderTile({
+  folder,
+  kids,
+  onOpen,
+  onActions,
+}: {
+  folder: Page
+  kids: number
+  onOpen: () => void
+  onActions: () => void
+}) {
+  const longPress = useLongPress(onActions)
+  return (
+    <div className="ios-folder-tile" data-testid="folder-tile" {...longPress}>
+      <button type="button" className="ios-folder-tile-main" onClick={onOpen}>
+        <span className="ios-folder-tile-ic">
+          <PageIcon page={folder} standardFolderIcon />
+        </span>
+        <b dir={folder.titleDir ?? 'auto'}>{folder.title || t('Untitled folder')}</b>
+        <small>{kids === 0 ? t('Empty') : t('{n} items', { n: kids })}</small>
+      </button>
+      <button type="button" className="ios-folder-tile-more" aria-label={t('Page actions')} onClick={onActions}>
+        <Icon name="more-horizontal" size={16} />
+      </button>
+    </div>
+  )
+}
 
 export function MobileFilesScreen({
   pages,
@@ -131,7 +160,7 @@ export function MobileFilesScreen({
         <div className="fx-item ios-file-row">
           <button type="button" className="ios-file-row-main" onClick={() => openNode(p)}>
             <span className="ios-page-row-ic">
-              <PageIcon page={p} />
+              <PageIcon page={p} standardFolderIcon />
             </span>
             <span className="ios-page-row-body">
               <span className="fx-t ios-page-row-title" dir={p.titleDir ?? 'auto'}>
@@ -219,23 +248,15 @@ export function MobileFilesScreen({
             <section className="ios-files-section">
               <div className="fx-head ios-files-sec-head">{t('Folders')}</div>
               <div className="ios-folders-grid">
-                {folders.map(folder => {
-                  const kids = childrenCount.get(folder.id) ?? 0
-                  return (
-                    <div key={folder.id} className="ios-folder-tile">
-                      <button type="button" className="ios-folder-tile-main" onClick={() => openNode(folder)}>
-                        <span className="ios-folder-tile-ic">
-                          <PageIcon page={folder} />
-                        </span>
-                        <b dir={folder.titleDir ?? 'auto'}>{folder.title || t('Untitled folder')}</b>
-                        <small>{t('{n} items', { n: kids })}</small>
-                      </button>
-                      <button type="button" className="ios-folder-tile-more" aria-label={t('Page actions')} onClick={() => setActionPage(folder)}>
-                        <Icon name="more-horizontal" size={15} />
-                      </button>
-                    </div>
-                  )
-                })}
+                {folders.map(folder => (
+                  <FolderTile
+                    key={folder.id}
+                    folder={folder}
+                    kids={childrenCount.get(folder.id) ?? 0}
+                    onOpen={() => openNode(folder)}
+                    onActions={() => setActionPage(folder)}
+                  />
+                ))}
               </div>
             </section>
           )}

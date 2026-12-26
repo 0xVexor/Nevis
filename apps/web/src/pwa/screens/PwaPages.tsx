@@ -109,7 +109,7 @@ export function PwaPages({ ws, pages, onOpen, onDelete }: PwaPagesProps) {
                   <div className="ios-page-row" data-testid="all-pages-row">
                     <button type="button" className="ios-page-row-main" onClick={() => onOpen(p.id)}>
                       <span className="ios-page-row-ic">
-                        <PageIcon page={settings.showIcons ? p : { ...p, icon: undefined }} />
+                        <PageIcon page={settings.showIcons ? p : { ...p, icon: undefined }} standardFolderIcon />
                       </span>
                       <span className="ios-page-row-body">
                         <span className="pt-title ios-page-row-title" dir={p.titleDir ?? 'auto'}>{p.title || t('Untitled')}</span>

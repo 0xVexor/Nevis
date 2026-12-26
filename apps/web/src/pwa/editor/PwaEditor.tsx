@@ -82,6 +82,10 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   useEffect(() => {
     const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
     if (!scroller) return
+    if (editing) {
+      setBarHidden(false)
+      return
+    }
     let last = scroller.scrollTop
     let travel = 0
     let touching = false
@@ -111,7 +115,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
       scroller.removeEventListener('touchend', up)
       scroller.removeEventListener('touchcancel', up)
     }
-  }, [doc.state])
+  }, [doc.state, editing])
 
   const q = tagDraft.trim().replace(/^#+/, '').toLowerCase()
   const suggestions = q ? ws.data.tags.map(x => x.name).filter(n => n.toLowerCase().includes(q) && !(doc.meta?.tags ?? []).includes(n)).slice(0, 6) : []

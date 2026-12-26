@@ -59,8 +59,15 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
   const ctrl = useWorkspaceController(ws, onWorkspaceDeleted, prewarmPwaChunks)
   const { route, selected, page, status, lastPageId, palette, setPalette, history, setHistory, toast, setToast, select, createPage } = ctrl
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; label: string; onConfirm: () => void } | null>(null)
+  const [pendingVoice, setPendingVoice] = useState(0)
   const unsupported = getPwaUnsupportedRoute(ws, route)
   const onPage = route.name === 'page' && !!page && !ws.isFolder(page.id) && !unsupported
+
+  const requestQuickVoice = () => {
+    setPendingVoice(seq => seq + 1)
+    if (route.name !== 'home') go({ name: 'home' })
+  }
+  const consumeQuickVoice = () => setPendingVoice(0)
 
   const routeLoading = (
     <div className="ios-route-loading" role="status" aria-live="polite">
@@ -189,6 +196,8 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         ws={ws}
         workspaceName={workspaceName}
         online={status?.online ?? navigator.onLine}
+        pendingVoice={pendingVoice}
+        onConsumeVoice={consumeQuickVoice}
         onOpen={select}
         onNewPage={() => void createPage('')}
         onWorkspaces={onWorkspaces}
@@ -207,6 +216,7 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
         onCloseSearch={() => setPalette(false)}
         onNewPage={parent => void createPage(parent)}
         onNewTodo={() => void ws.newTodoList(t('To-do')).then(select).catch(() => ws.notify(t('Could not complete the action. Please try again.')))}
+        onQuickVoice={requestQuickVoice}
         onOpen={select}
         onSignOut={onSignOut}
         onWorkspaces={onWorkspaces}

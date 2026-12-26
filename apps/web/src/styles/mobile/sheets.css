@@ -1,14 +1,16 @@
 /* Sub-screen Header, Bottom Sheets, Loading/Empty/Confirm/Swipe, Segmented Control. */
 html[data-app="pwa"] {
-  /* iOS Sub-screen Header (solid Paper backdrop — zero blur haze) */
+  /* iOS Sub-screen Header (solid Paper backdrop — flex: none so it never collapses over sub-screen content) */
   .ios-sub-header {
-    position: sticky;
-    top: 0;
+    position: relative;
+    flex: none;
+    flex-shrink: 0;
     z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    min-height: 52px;
     height: 52px;
     padding-inline: 16px;
     background: var(--ds-bg);
@@ -25,7 +27,7 @@ html[data-app="pwa"] {
     white-space: nowrap;
   }
   .ios-sub-header-end { width: 36px; display: flex; justify-content: flex-end; }
-  .ios-tab-stage { will-change: transform; min-height: 100%; }
+  .ios-tab-stage { min-height: 100%; }
   .ios-prefs-tabs {
     display: flex;
     gap: 8px;

@@ -45,7 +45,13 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
   }, [])
 
   useEffect(() => {
-    const update = () => { setKind(activeKind(editor)); refresh(value => value + 1) }
+    const update = () => {
+      setKind(activeKind(editor))
+      if (editor.isFocused || editor.view.dom.contains(document.activeElement)) {
+        selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
+      }
+      refresh(value => value + 1)
+    }
     editor.on('selectionUpdate', update)
     editor.on('transaction', update)
     return () => { editor.off('selectionUpdate', update); editor.off('transaction', update) }
@@ -99,19 +105,21 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
       blurTimer = window.setTimeout(() => {
         const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
         const activeEl = document.activeElement
-        if (editor.isFocused || activeEl === titleEl || bar.current?.contains(activeEl) || menuRef.current) return
+        if (editor.isFocused || dom.contains(activeEl) || activeEl === titleEl || bar.current?.contains(activeEl) || menuRef.current) return
         setDockVisible(false)
       }, 110)
     }
     const dom = editor.view.dom
     const titleEl = document.querySelector<HTMLElement>('.app[data-mobile-page] .pg-title')
+    editor.on('focus', showDock)
     dom.addEventListener('focusin', showDock)
     dom.addEventListener('focusout', scheduleBlur)
     titleEl?.addEventListener('focusin', showDock)
     titleEl?.addEventListener('focusout', scheduleBlur)
-    if (editor.isFocused || document.activeElement === titleEl) showDock()
+    if (editor.isFocused || dom.contains(document.activeElement) || document.activeElement === titleEl) showDock()
     return () => {
       window.clearTimeout(blurTimer)
+      editor.off('focus', showDock)
       dom.removeEventListener('focusin', showDock)
       dom.removeEventListener('focusout', scheduleBlur)
       titleEl?.removeEventListener('focusin', showDock)
@@ -166,14 +174,18 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
   const chooseKind = (item: Kind, asInsert: boolean) => {
     runSerialized(() => {
       if (editor.isDestroyed || !editor.isEditable) return
-      const { from, to } = selection.current
-      editor.chain().focus().setTextSelection({ from, to }).run()
+      const maxPos = editor.state.doc.content.size
+      const from = Math.max(0, Math.min(selection.current.from, maxPos))
+      const to = Math.max(0, Math.min(selection.current.to, maxPos))
       if (asInsert) {
+        editor.chain().focus().setTextSelection({ from, to }).run()
         const { $from } = editor.state.selection
         const at = $from.depth ? $from.after(1) : editor.state.doc.content.size
         if (!editor.chain().focus().insertContentAt(at, { type: 'paragraph' }).setTextSelection(at + 1).run()) return
         if (item !== 'Text') applyKind(editor, item)
-      } else if (item !== activeKind(editor)) applyKind(editor, item)
+      } else {
+        applyKind(editor, item, { from, to })
+      }
       setMenu(null)
     })
   }

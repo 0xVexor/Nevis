@@ -53,7 +53,12 @@ export function referenceEditorExtensions(pages: () => PageRef[]) {
     addProseMirrorPlugins() {
       return [Suggestion<PageRef>({
         editor: this.editor, char: '[[', pluginKey: new PluginKey('referencePageLinks'), allowSpaces: true,
-        allow: ({ editor, state }) => editor.isEditable && state.selection.$from.parent.type.name !== 'codeBlock',
+        allow: ({ editor, state, range }) => {
+          if (!editor.isEditable || !editor.isFocused || state.selection.$from.parent.type.name === 'codeBlock') return false
+          const text = state.doc.textBetween(range.from, range.to, '\n', '\0')
+          if (text.includes(']]')) return false
+          return true
+        },
         items: ({ query }) => {
           const title = query.trim(), normalized = normalizeFa(title)
           const hits = pages().filter(p => normalizeFa(p.title).includes(normalized)).slice(0, 29)

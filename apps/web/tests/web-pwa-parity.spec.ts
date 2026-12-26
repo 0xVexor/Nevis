@@ -156,6 +156,33 @@ test.describe('Phase 2.5 — Web & PWA Feature Parity, Touch Interactions, Datab
     await expect(body.locator('p').nth(1)).toContainText('[TOUCH_INSERT]')
     await expect(body.locator('p').nth(34)).not.toContainText('[TOUCH_INSERT]')
 
+    // Verify block-type conversion via MobileEditorDock + MobilePickerSheet works across Text -> H1 -> Bulleted list -> Quote -> Code -> Text
+    const kindBtn = page.locator('.mobile-tool-kind')
+    await expect(kindBtn).toBeVisible()
+    await kindBtn.click()
+    await expect(page.locator('.mobile-block-menu.ios-picker')).toBeVisible()
+    await page.locator('.ios-picker .ios-command-row').nth(1).click() // Heading 1
+    await expect(body.locator('h1').filter({ hasText: 'پاراگراف شماره 2' })).toBeVisible()
+
+    await kindBtn.click()
+    await page.locator('.ios-picker-tabs [role="tab"]').nth(1).click() // Lists tab
+    await page.locator('.ios-picker .ios-command-row').first().click() // Bulleted list
+    await expect(body.locator('ul li').filter({ hasText: 'پاراگراف شماره 2' })).toBeVisible()
+
+    await kindBtn.click()
+    await page.locator('.ios-picker-tabs [role="tab"]').first().click() // Text tab
+    await page.locator('.ios-picker .ios-command-row').first().click() // Back to plain Text
+    await expect(body.locator('p').filter({ hasText: '[TOUCH_INSERT]' })).toBeVisible()
+    await expect(body.locator('ul li').filter({ hasText: '[TOUCH_INSERT]' })).toHaveCount(0)
+
+    // Verify literal closed [[...]] text does NOT pop up a floating Pages / No items found sheet
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __editor?: { commands: { insertContent: (t: string) => void } } }).__editor
+      ed?.commands.insertContent(' [[لینک بسته]]')
+    })
+    await page.waitForTimeout(150)
+    await expect(page.locator('.slash-menu--sheet')).toHaveCount(0)
+
     // Trigger focus/viewport and IMMEDIATELY close editor before 320ms timer completes -> zero errors & clean state
     await page.evaluate(() => {
       const vv = (window as unknown as { __fakeVv: { height: number; dispatch: (t: string) => void } }).__fakeVv

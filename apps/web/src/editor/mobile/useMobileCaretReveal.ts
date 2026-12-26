@@ -50,6 +50,8 @@ export function useMobileCaretReveal(
     let touchDragging = false
     let prevKeyboardOpen = viewportSource?.getSnapshot().keyboardOpen ?? false
     let expectedProgrammaticScrollTop: number | null = null
+    let lastTypingAt = 0
+    let lastScrollTop = root.querySelector<HTMLElement>('.scroller')?.scrollTop ?? 0
 
     const cancelScheduled = () => {
       cancelAnimationFrame(rafId)
@@ -121,10 +123,12 @@ export function useMobileCaretReveal(
           const nextTop = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + (caret.bottom - bottom)))
           expectedProgrammaticScrollTop = nextTop
           scroller.scrollTop = nextTop
+          lastScrollTop = scroller.scrollTop
         } else if (caret.top < scrollerRect.top + 8 && reason === 'viewport' && scroller.scrollTop > 0) {
           const nextTop = Math.max(0, scroller.scrollTop - (top - caret.top))
           expectedProgrammaticScrollTop = nextTop
           scroller.scrollTop = nextTop
+          lastScrollTop = scroller.scrollTop
         }
       } catch { /* ignore unmounted caret coordinates */ }
     }
@@ -174,13 +178,29 @@ export function useMobileCaretReveal(
       markUserScroll()
     }
     const onScroll = () => {
+      if (!scroller) return
+      const curTop = scroller.scrollTop
       // Distinguish our own programmatic scrollTop write from any user-driven scroll
       // (finger drag, touch momentum, trackpad inertia, wheel, or scrollbar drag).
-      if (scroller && expectedProgrammaticScrollTop !== null && Math.abs(scroller.scrollTop - expectedProgrammaticScrollTop) <= 2) {
+      if (expectedProgrammaticScrollTop !== null && Math.abs(curTop - expectedProgrammaticScrollTop) <= 4) {
         expectedProgrammaticScrollTop = null
+        lastScrollTop = curTop
         return
       }
       expectedProgrammaticScrollTop = null
+      // Ignore small downward browser caret auto-scroll immediately triggered by typing/Enter when
+      // the user is not dragging, so an async native caret scroll right before a keyboard resize
+      // never cancels viewport reveal — while any intentional scroll (especially upward or large)
+      // still marks userScrolling immediately.
+      const delta = curTop - lastScrollTop
+      if (!touchDragging && delta > 0 && delta <= 80 && performance.now() - lastTypingAt < 140) {
+        lastScrollTop = curTop
+        return
+      }
+      if (Math.abs(delta) < 1 && !touchDragging) {
+        return
+      }
+      lastScrollTop = curTop
       markUserScroll()
     }
 
@@ -190,6 +210,7 @@ export function useMobileCaretReveal(
       scheduleReveal('selection')
     }
     const onUpdate = () => {
+      lastTypingAt = performance.now()
       userScrolling = false
       scheduleReveal('typing')
     }

@@ -1,3 +1,8 @@
+import 'katex/dist/katex.min.css'
+import '@nevis/editor/editor.css'
+import './app.css'
+import './ds/commands.css'
+import './style.css'
 import { importNotes, prepareImport } from './markdownImport'
 import type { ReactNode } from 'react'
 import { t } from './i18n'
@@ -26,11 +31,6 @@ import { Button, Icon } from './ds'
 import { registerServiceWorker } from './pwa'
 import { DesktopUpdates } from './DesktopUpdates'
 import { UpdatePrompt } from './UpdatePrompt'
-import 'katex/dist/katex.min.css'
-import '@nevis/editor/editor.css'
-import './app.css'
-import './ds/commands.css'
-import './style.css'
 
 installTranslator()
 applyDeviceSettings()

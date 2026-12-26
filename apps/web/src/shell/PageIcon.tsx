@@ -13,7 +13,14 @@ const hash = (s: string) => {
 export const toneOf = (id: string) => TONES[hash(id) % TONES.length]
 
 /** Sidebar/panel icon: an old emoji as-is, an outline glyph on a tinted tile, else a default page/folder glyph on a tile (colour derived from the id). */
-export function PageIcon({ page }: { page: Pick<Page, 'id' | 'icon' | 'kind'> }) {
+export function PageIcon({ page, standardFolderIcon = false }: { page: Pick<Page, 'id' | 'icon' | 'kind'>; standardFolderIcon?: boolean }) {
+  if (standardFolderIcon && page.kind === 'folder') {
+    return (
+      <span className="pg-ic tile" data-folder-icon="standard" style={{ ['--tone' as string]: toneOf(page.id) }}>
+        <Icon name="folder" size={14} />
+      </span>
+    )
+  }
   // a glyph name the app does not know would draw an empty tile: show the page's default icon instead
   const icon = page.icon && isGlyph(page.icon) && !Object.hasOwn(GLYPHS, parseIcon(page.icon).name ?? '') ? undefined : page.icon
   if (icon && !isGlyph(icon)) return <span className="pg-ic emoji">{iconNode(icon, 15)}</span>

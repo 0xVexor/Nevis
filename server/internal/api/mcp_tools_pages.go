@@ -346,16 +346,46 @@ func (s *Server) mcpUpdatePageMeta(ctx context.Context, p *store.Principal, args
 	if !envelope.ValidWorkspace(pageID) {
 		return "", fmt.Errorf("invalid pageId")
 	}
-	if _, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true); err != nil {
+	kind, hasKind := args["kind"].(string)
+	if hasKind && kind != "" && kind != "doc" && kind != "folder" && kind != "todo" && kind != "board" {
+		return "", fmt.Errorf("kind must be doc, folder, todo, or board")
+	}
+	ops, err := s.loadWorkspaceOpsForMCP(ctx, p.AccountID, wsID, true)
+	if err != nil {
 		return "", err
 	}
+
+	// Evaluate the effective resulting entity kind before writing anything so custom icons
+	// cannot be assigned to existing folders OR smuggled in alongside kind="folder".
+	iconVal, hasIcon := args["icon"].(string)
+	if hasIcon && strings.TrimSpace(iconVal) != "" {
+		effectiveKind := ""
+		if hasKind && kind != "" {
+			effectiveKind = kind
+		} else {
+			pages, err := s.mcp.ListPages(ops, wsID)
+			if err != nil {
+				return "", err
+			}
+			for _, pg := range pages {
+				if pg.ID == pageID {
+					effectiveKind = pg.Kind
+					break
+				}
+			}
+		}
+		if effectiveKind == "folder" {
+			return "", fmt.Errorf("folders always use the standard folder icon and cannot be assigned a custom icon")
+		}
+	}
+
 	hlc, err := s.nextHLC(ctx, p.AccountID)
 	if err != nil {
 		return "", err
 	}
 	pageFields := map[string]any{}
-	if v, ok := args["icon"].(string); ok {
-		pageFields["icon"] = v
+	if hasIcon {
+		pageFields["icon"] = iconVal
 	}
 	if v, ok := args["parentId"].(string); ok {
 		pageFields["parent"] = v
@@ -369,10 +399,7 @@ func (s *Server) mcpUpdatePageMeta(ctx context.Context, p *store.Principal, args
 			return "", err
 		}
 	}
-	if kind, ok := args["kind"].(string); ok && kind != "" {
-		if kind != "doc" && kind != "folder" && kind != "todo" && kind != "board" {
-			return "", fmt.Errorf("kind must be doc, folder, todo, or board")
-		}
+	if hasKind && kind != "" {
 		wsRec, err := s.mcp.EncodeRec("", hlc, map[string]any{
 			"folder:" + pageID: kind == "folder",
 			"list:" + pageID:   kind == "todo",

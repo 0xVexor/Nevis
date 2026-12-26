@@ -50,6 +50,34 @@ html[data-app="pwa"] {
   .app[data-mobile-page] :is(button, a) {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Scoped native-app selection suppression on non-editable interactive PWA chrome only.
+     Never applied globally or to editor content, inputs, textareas, code blocks, or copyable text. */
+  :is(
+    .mhs-header,
+    .mhs-navigation,
+    .mhs-dock,
+    .mhs-card,
+    .mhs-tile,
+    .mhs-row,
+    .ios-page-row,
+    .ios-file-row,
+    .ios-folder-tile,
+    .ios-tk-row,
+    .ios-tk-chip,
+    .ios-tk-status-pill,
+    .ios-fc-deck,
+    .ios-sub-header,
+    .ios-seg-tabs,
+    .ios-ds-icon-btn,
+    .ios-page-row-more,
+    .ios-folder-tile-more,
+    .ios-sheet-row,
+    .ios-swipe-row
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
   .ios-page-row-main:active,
   .mhs-row:active,
   .ios-file-row-main:active,
@@ -101,6 +129,18 @@ html[data-app="pwa"] {
     font-size: 16px !important;
   }
 
+  /* Lock ALL authenticated PWA screens to the physical installed window (prevents iOS standalone 100dvh bottom clipping). */
+  &:has(.app),
+  &:has(.app) body,
+  &:has(.app) #root {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   .app[data-mobile-dock],
   .app[data-mobile-sub],
   .app[data-mobile-page] {
@@ -111,7 +151,7 @@ html[data-app="pwa"] {
     --ds-raised: #ffffff;
     --ds-line: #e7e4db;
     --ds-sunk: #efece4;
-    height: 100dvh;
+    height: 100%;
     background-color: var(--ds-bg);
     background-image: radial-gradient(
       circle at 12% 0%,
@@ -120,6 +160,15 @@ html[data-app="pwa"] {
       transparent 66%
     );
     background-repeat: no-repeat;
+  }
+  .app[data-mobile-dock],
+  .app[data-mobile-sub] {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
   &[data-theme='dark'] .app[data-mobile-dock],
   &[data-theme='dark'] .app[data-mobile-sub],

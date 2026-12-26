@@ -31,6 +31,7 @@ export interface PwaShellProps {
   onCloseSearch: () => void
   onNewPage: (parent: string) => void
   onNewTodo?: () => void
+  onQuickVoice?: () => void
   onOpen: (id: string) => void
   onSignOut?: () => void
   onWorkspaces?: () => void
@@ -55,6 +56,7 @@ export function PwaShell({
   onCloseSearch,
   onNewPage,
   onNewTodo,
+  onQuickVoice,
   onOpen,
   onSignOut,
   onWorkspaces,
@@ -291,6 +293,14 @@ export function PwaShell({
     return list
   }
 
+  const handleReselectTab = useCallback(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const reduceMotion = document.documentElement.dataset.motion === 'reduce'
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    scroller.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
+  }, [])
+
   return (
     <div
       data-shell="pwa"
@@ -312,7 +322,11 @@ export function PwaShell({
           onNew={() => onNewPage('')}
           onNewTodo={newTodo}
           onDailyNote={() => void openDailyNote(ws).then(open)}
-          onQuickVoice={() => window.dispatchEvent(new CustomEvent('nevis:quick-voice'))}
+          onQuickVoice={() => {
+            if (onQuickVoice) onQuickVoice()
+            else window.dispatchEvent(new CustomEvent('nevis:quick-voice'))
+          }}
+          onReselectTab={handleReselectTab}
           onSyncNow={() => void ws.rt.engine.cycle().catch(() => undefined)}
           onWorkspaces={onWorkspaces}
           onSignOut={onSignOut}
@@ -326,6 +340,7 @@ export function PwaShell({
               className="ios-tab-stage"
               style={{
                 transform: tabDragX ? `translate3d(${tabDragX}px, 0, 0)` : undefined,
+                willChange: tabDragging ? 'transform' : undefined,
                 transition: tabDragging ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
