@@ -129,16 +129,41 @@ html[data-app="pwa"] {
     font-size: 16px !important;
   }
 
-  /* Lock ALL authenticated PWA screens to the physical installed window (prevents iOS standalone 100dvh bottom clipping). */
-  &:has(.app),
-  &:has(.app) body,
+  /* Single-owner full-screen PWA viewport root:
+     Avoid nested position: fixed on html/body/#root/.app, which in iOS standalone mode
+     (black-translucent + viewport-fit=cover) locks onto WebKit's shortened fixed ICB
+     (screenHeight - safe-area-inset-top) on cold launch, resume, or after keyboard dismissal.
+     100vh spans the full physical standalone window, and every child inherits height: 100%. */
+  --ios-root-bg: #f6f4ef;
+  &[data-theme='dark'] {
+    --ios-root-bg: #131619;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not([data-theme='light']) {
+      --ios-root-bg: #131619;
+    }
+  }
+  &:has(.app) {
+    position: static;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  &:has(.app) body {
+    position: static;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--ios-root-bg);
+  }
   &:has(.app) #root {
-    position: fixed;
-    inset: 0;
+    position: static;
     width: 100%;
     height: 100%;
     overflow: hidden;
-    overscroll-behavior: none;
   }
 
   .app[data-mobile-dock],
@@ -151,7 +176,11 @@ html[data-app="pwa"] {
     --ds-raised: #ffffff;
     --ds-line: #e7e4db;
     --ds-sunk: #efece4;
+    position: relative;
+    width: 100%;
     height: 100%;
+    display: flex;
+    flex-direction: column;
     background-color: var(--ds-bg);
     background-image: radial-gradient(
       circle at 12% 0%,
@@ -160,15 +189,6 @@ html[data-app="pwa"] {
       transparent 66%
     );
     background-repeat: no-repeat;
-  }
-  .app[data-mobile-dock],
-  .app[data-mobile-sub] {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
   }
   &[data-theme='dark'] .app[data-mobile-dock],
   &[data-theme='dark'] .app[data-mobile-sub],

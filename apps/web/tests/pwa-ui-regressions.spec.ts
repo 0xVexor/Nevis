@@ -3,15 +3,23 @@ import { pressMod } from './shell-helpers'
 
 const PW = 'correct horse battery'
 
-async function openPwa(browser: Browser, viewport = { width: 390, height: 844 }) {
+async function openPwa(
+  browser: Browser,
+  viewport = { width: 390, height: 844 },
+  opts: { deviceScaleFactor?: number; lang?: 'fa' | 'en'; theme?: 'light' | 'dark' } = {},
+) {
   const browserName = browser.browserType().name()
+  const lang = opts.lang ?? 'fa'
+  const settings: Record<string, string> = { lang }
+  if (opts.theme) settings.theme = opts.theme
   const ctx = await browser.newContext({
     viewport,
+    deviceScaleFactor: opts.deviceScaleFactor,
     hasTouch: true,
     isMobile: browserName === 'chromium' ? true : undefined,
     storageState: {
       cookies: [],
-      origins: [{ origin: 'http://localhost:5174', localStorage: [{ name: 'nevis.device', value: '{"lang":"fa"}' }] }],
+      origins: [{ origin: 'http://localhost:5174', localStorage: [{ name: 'nevis.device', value: JSON.stringify(settings) }] }],
     },
   })
   await ctx.addInitScript(() => {
@@ -19,7 +27,7 @@ async function openPwa(browser: Browser, viewport = { width: 390, height: 844 })
   })
   const page = await ctx.newPage()
   await page.goto('/')
-  await page.getByRole('button', { name: 'حساب ندارم' }).click()
+  await page.getByRole('button', { name: lang === 'fa' ? 'حساب ندارم' : 'I have no account' }).click()
   await page.locator('input[name=username]').fill(`reg${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`)
   await page.locator('input[name=password]').fill(PW)
   await page.getByTestId('auth-submit').click()
@@ -27,6 +35,100 @@ async function openPwa(browser: Browser, viewport = { width: 390, height: 844 })
   await page.getByTestId('ws-new').click()
   await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 20_000 })
   return { ctx, page }
+}
+
+async function assertStrictFullViewport(page: Page, label: string, expectedH: number) {
+  const metrics = await page.evaluate(() => {
+    const html = document.documentElement
+    const body = document.body
+    const root = document.getElementById('root')
+    const app = document.querySelector<HTMLElement>('.app.pwa-app')
+    const main = document.querySelector<HTMLElement>('.app.pwa-app .main')
+    const scroller = document.querySelector<HTMLElement>('.app.pwa-app .scroller')
+    const nav = document.querySelector<HTMLElement>('.mhs-navigation')
+    const dock = document.querySelector<HTMLElement>('.mhs-dock')
+    const navStyle = nav ? getComputedStyle(nav) : null
+    const dockStyle = dock ? getComputedStyle(dock) : null
+    const htmlStyle = getComputedStyle(html)
+    const bodyStyle = getComputedStyle(body)
+    const rootStyle = root ? getComputedStyle(root) : null
+    const appStyle = app ? getComputedStyle(app) : null
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)'
+    document.body.appendChild(probe)
+    const safeBottom = parseFloat(getComputedStyle(probe).paddingBottom) || 0
+    probe.remove()
+
+    return {
+      innerW: window.innerWidth,
+      innerH: window.innerHeight,
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      scrollW: html.scrollWidth,
+      docScrollH: html.scrollHeight,
+      safeBottom,
+      htmlRect: html.getBoundingClientRect().toJSON(),
+      htmlPos: htmlStyle.position,
+      bodyRect: body.getBoundingClientRect().toJSON(),
+      bodyPos: bodyStyle.position,
+      rootRect: root?.getBoundingClientRect().toJSON() ?? null,
+      rootPos: rootStyle?.position ?? null,
+      appRect: app?.getBoundingClientRect().toJSON() ?? null,
+      appPos: appStyle?.position ?? null,
+      mainRect: main?.getBoundingClientRect().toJSON() ?? null,
+      scrollerRect: scroller?.getBoundingClientRect().toJSON() ?? null,
+      hasKb: app?.hasAttribute('data-keyboard') ?? false,
+      visH: app?.style.getPropertyValue('--mobile-visible-height') ?? '',
+      visTop: app?.style.getPropertyValue('--mobile-visible-top') ?? '',
+      navRect: nav?.getBoundingClientRect().toJSON() ?? null,
+      navPos: navStyle?.position ?? null,
+      navPadBottom: navStyle ? parseFloat(navStyle.paddingBottom) || 0 : 0,
+      dockRect: dock?.getBoundingClientRect().toJSON() ?? null,
+      dockMarginBottom: dockStyle ? parseFloat(dockStyle.marginBottom) || 0 : 0,
+    }
+  })
+
+  // 1-4. Root, body, #root, .app, .main, and .scroller geometry (both top & bottom bounds)
+  expect(metrics.scrollX, `${label}: unintended horizontal window scroll`).toBe(0)
+  expect(metrics.scrollY, `${label}: unintended vertical window scroll`).toBe(0)
+  expect(metrics.scrollW, `${label}: horizontal overflow`).toBeLessThanOrEqual(metrics.innerW + 1)
+  expect(metrics.docScrollH, `${label}: document vertical overflow`).toBeLessThanOrEqual(expectedH + 2)
+  expect(metrics.htmlPos, `${label}: html must not be position:fixed`).not.toBe('fixed')
+  expect(metrics.bodyPos, `${label}: body must not be position:fixed`).not.toBe('fixed')
+  expect(metrics.rootPos, `${label}: #root must not be position:fixed`).not.toBe('fixed')
+  expect(Math.abs(metrics.htmlRect.height - expectedH), `${label}: html height ${metrics.htmlRect.height} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(Math.abs(metrics.htmlRect.bottom - expectedH), `${label}: html bottom ${metrics.htmlRect.bottom} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(metrics.rootRect, `${label}: #root missing`).not.toBeNull()
+  expect(Math.abs(metrics.rootRect!.height - expectedH), `${label}: #root height ${metrics.rootRect!.height} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(Math.abs(metrics.rootRect!.bottom - expectedH), `${label}: #root bottom ${metrics.rootRect!.bottom} vs ${expectedH}`).toBeLessThanOrEqual(2)
+
+  expect(metrics.appRect, `${label}: .app missing`).not.toBeNull()
+  expect(metrics.appPos, `${label}: .app must not be position:fixed while keyboard is closed`).not.toBe('fixed')
+  expect(Math.abs(metrics.appRect!.top), `${label}: .app top ${metrics.appRect!.top}`).toBeLessThanOrEqual(1)
+  expect(Math.abs(metrics.appRect!.height - expectedH), `${label}: .app height ${metrics.appRect!.height} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(Math.abs(metrics.appRect!.bottom - expectedH), `${label}: .app bottom ${metrics.appRect!.bottom} vs ${expectedH}`).toBeLessThanOrEqual(2)
+
+  expect(metrics.mainRect, `${label}: .main missing`).not.toBeNull()
+  expect(Math.abs(metrics.mainRect!.bottom - expectedH), `${label}: .main bottom ${metrics.mainRect!.bottom} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(metrics.scrollerRect, `${label}: .scroller missing`).not.toBeNull()
+  expect(Math.abs(metrics.scrollerRect!.bottom - expectedH), `${label}: .scroller bottom ${metrics.scrollerRect!.bottom} vs ${expectedH}`).toBeLessThanOrEqual(2)
+  expect(metrics.scrollerRect!.height, `${label}: .scroller collapsed`).toBeGreaterThan(200)
+
+  // 9. No stale keyboard attributes or viewport variables
+  expect(metrics.hasKb, `${label}: stale data-keyboard`).toBe(false)
+  expect(metrics.visH, `${label}: stale --mobile-visible-height`).toBe('')
+  expect(metrics.visTop, `${label}: stale --mobile-visible-top`).toBe('')
+
+  // 5-7 & 11. Outer navigation wrapper anchored to exact bottom; inner visible dock has exact safe-area clearance (no double safe-area, no elevated bottom gap)
+  if (metrics.navRect && metrics.dockRect) {
+    expect(metrics.navPos, `${label}: .mhs-navigation must anchor to .app (absolute)`).toBe('absolute')
+    expect(Math.abs(metrics.navRect.bottom - expectedH), `${label}: .mhs-navigation bottom ${metrics.navRect.bottom} drifted from ${expectedH}`).toBeLessThanOrEqual(2)
+    expect(Math.abs(metrics.navRect.bottom - metrics.appRect!.bottom), `${label}: .mhs-navigation detached from .app bottom`).toBeLessThanOrEqual(1.5)
+    const expectedClearance = Math.max(10, metrics.safeBottom)
+    expect(Math.abs(metrics.navPadBottom - expectedClearance), `${label}: double or invalid safe-area padding ${metrics.navPadBottom} vs ${expectedClearance}`).toBeLessThanOrEqual(1.5)
+    const actualDockGap = expectedH - metrics.dockRect.bottom
+    expect(Math.abs(actualDockGap - (expectedClearance + metrics.dockMarginBottom)), `${label}: visible dock gap ${actualDockGap}px deviates from expected clearance ${expectedClearance}px`).toBeLessThanOrEqual(2)
+  }
 }
 
 async function seedRichWorkspace(page: Page) {
@@ -64,65 +166,51 @@ async function seedRichWorkspace(page: Page) {
 }
 
 test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
-  test('15-iteration navigation, keyboard, orientation, and resume framing stress test', async ({ browser }) => {
+  test('20-cycle navigation, 10-cycle editor/keyboard/sheet, orientation, and resume strict framing stress test', async ({ browser }) => {
     const { ctx, page } = await openPwa(browser, { width: 390, height: 844 })
     await seedRichWorkspace(page)
 
-    const assertFullViewport = async (label: string, expectedH: number) => {
-      const metrics = await page.evaluate(() => {
-        const app = document.querySelector<HTMLElement>('.app.pwa-app')
-        const dock = document.querySelector<HTMLElement>('.mhs-navigation')
-        return {
-          innerW: window.innerWidth,
-          innerH: window.innerHeight,
-          scrollW: document.documentElement.scrollWidth,
-          appRect: app?.getBoundingClientRect().toJSON() ?? null,
-          hasKb: app?.hasAttribute('data-keyboard') ?? false,
-          visH: app?.style.getPropertyValue('--mobile-visible-height') ?? '',
-          dockRect: dock?.getBoundingClientRect().toJSON() ?? null,
-        }
-      })
-      expect(metrics.scrollW, `${label}: horizontal overflow`).toBeLessThanOrEqual(metrics.innerW + 1)
-      expect(metrics.appRect, `${label}: .app missing`).not.toBeNull()
-      expect(Math.abs(metrics.appRect!.height - expectedH), `${label}: .app height ${metrics.appRect!.height} vs ${expectedH}`).toBeLessThanOrEqual(2)
-      expect(metrics.hasKb, `${label}: stale data-keyboard`).toBe(false)
-      expect(metrics.visH, `${label}: stale --mobile-visible-height`).toBe('')
-      if (metrics.dockRect) {
-        expect(metrics.dockRect.bottom, `${label}: dock clipped`).toBeLessThanOrEqual(expectedH + 2)
-      }
-    }
+    // Cold launch & reload verification
+    await assertStrictFullViewport(page, 'cold-home', 844)
+    await page.reload()
+    await expect(page.getByTestId('mobile-home-study')).toBeVisible({ timeout: 15_000 })
+    await assertStrictFullViewport(page, 'reloaded-home', 844)
 
-    for (let iter = 0; iter < 15; iter++) {
+    // 20 complete navigation cycles: Home -> Pages -> Files -> Home (plus sub-screens & 10 editor/keyboard/sheet cycles)
+    for (let iter = 0; iter < 20; iter++) {
       await page.goto('/#/home')
       await expect(page.getByTestId('mobile-home-study')).toBeVisible()
-      await assertFullViewport(`iter-${iter}-home`, 844)
+      await assertStrictFullViewport(page, `iter-${iter}-home`, 844)
 
       await page.getByTestId('nav-all').click()
       await expect(page.getByTestId('all-pages')).toBeVisible()
-      await assertFullViewport(`iter-${iter}-pages`, 844)
+      await assertStrictFullViewport(page, `iter-${iter}-pages`, 844)
 
       await page.getByTestId('nav-files').click()
       await expect(page.getByTestId('files')).toBeVisible()
-      await assertFullViewport(`iter-${iter}-files`, 844)
+      await assertStrictFullViewport(page, `iter-${iter}-files`, 844)
 
-      if (iter % 3 === 0) {
+      await page.getByTestId('nav-home').click()
+      await expect(page.getByTestId('mobile-home-study')).toBeVisible()
+      await assertStrictFullViewport(page, `iter-${iter}-home-return`, 844)
+
+      if (iter % 6 === 0) {
         await page.goto('/#/tasks')
         await expect(page.getByTestId('tasks')).toBeVisible()
-        await assertFullViewport(`iter-${iter}-tasks`, 844)
+        await assertStrictFullViewport(page, `iter-${iter}-tasks`, 844)
         await page.locator('.ios-sub-header').getByRole('button', { name: 'عقب' }).click()
-        await expect(page.getByTestId('files')).toBeVisible()
-      } else if (iter % 3 === 1) {
+      } else if (iter % 6 === 2) {
         await page.goto('/#/cards')
         await expect(page.getByTestId('flashcards')).toBeVisible()
-        await assertFullViewport(`iter-${iter}-cards`, 844)
-      } else {
+        await assertStrictFullViewport(page, `iter-${iter}-cards`, 844)
+      } else if (iter % 6 === 4) {
         await page.goto('/#/settings/sync')
         await expect(page.getByTestId('settings')).toBeVisible()
-        await assertFullViewport(`iter-${iter}-settings`, 844)
+        await assertStrictFullViewport(page, `iter-${iter}-settings`, 844)
       }
 
-      // Open editor -> trigger simulated keyboard -> navigate straight back to Home -> zero stale keyboard height
-      if (iter % 5 === 0) {
+      // 10 complete Editor -> Edit -> Keyboard shrink -> Sheet open/close -> Blur -> Home cycles
+      if (iter < 10) {
         await page.goto('/#/home')
         await expect(page.getByTestId('mobile-home-study')).toBeVisible()
         await page.locator('.mhs-card').click()
@@ -135,25 +223,90 @@ test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
           Object.defineProperty(vv, 'height', { configurable: true, value: 440 })
           vv.dispatchEvent(new Event('resize'))
         })
-        await page.waitForTimeout(80)
+        await expect(page.locator('.app[data-mobile-page]')).toHaveAttribute('data-keyboard', '')
+        // Open and close editor Insert sheet while keyboard was active
+        const insertBtn = page.locator('.mobile-block-bar button').first()
+        if (await insertBtn.isVisible()) {
+          await insertBtn.click()
+          await page.waitForTimeout(60)
+          await page.keyboard.press('Escape')
+        }
         await page.evaluate(() => {
           const vv = window.visualViewport as unknown as Record<string, unknown> | undefined
           if (vv) { delete vv.height; window.visualViewport?.dispatchEvent(new Event('resize')) }
         })
         await page.locator('.mobile-page-header').getByRole('button', { name: 'عقب' }).click()
         await expect(page.getByTestId('mobile-home-study')).toBeVisible()
-        await assertFullViewport(`iter-${iter}-post-editor-home`, 844)
+        await assertStrictFullViewport(page, `iter-${iter}-post-editor-home`, 844)
       }
     }
 
-    // Orientation switch Portrait -> Landscape -> Portrait + pageshow resume
+    // Last Home content item must remain completely reachable above the floating dock
+    const scroller = page.locator('.app[data-mobile-dock] .scroller')
+    await scroller.evaluate(el => { el.scrollTop = el.scrollHeight })
+    const lastRowReachable = await page.evaluate(() => {
+      const rows = document.querySelectorAll<HTMLElement>('.mhs-row')
+      const last = rows[rows.length - 1]
+      const dock = document.querySelector<HTMLElement>('.mhs-dock')
+      if (!last || !dock) return false
+      return last.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top + 2
+    })
+    expect(lastRowReachable, 'Last Recent pages row must be reachable above the floating dock').toBe(true)
+
+    // Orientation switch Portrait -> Landscape -> Portrait + visibilitychange & pageshow resume
     await page.setViewportSize({ width: 844, height: 390 })
     await page.waitForTimeout(100)
-    await assertFullViewport('landscape-home', 390)
+    await assertStrictFullViewport(page, 'landscape-home', 390)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
     await page.waitForTimeout(100)
-    await assertFullViewport('portrait-resumed-home', 844)
+    await assertStrictFullViewport(page, 'portrait-resumed-home', 844)
+
+    await ctx.close()
+  })
+
+  test('primary physical iPhone 16 Pro Max profile (440x956 DPR 3 dark EN) and full viewport matrix maintain exact bottom dock anchoring', async ({ browser }) => {
+    const { ctx, page } = await openPwa(
+      browser,
+      { width: 440, height: 956 },
+      { deviceScaleFactor: 3, lang: 'en', theme: 'dark' },
+    )
+    await seedRichWorkspace(page)
+
+    // Primary reported profile: 440x956 DPR 3 dark English standalone Home + scrolled bottom
+    await assertStrictFullViewport(page, 'iphone16pm-440x956-top', 956)
+    await page.locator('.app[data-mobile-dock] .scroller').evaluate(el => { el.scrollTop = el.scrollHeight })
+    await assertStrictFullViewport(page, 'iphone16pm-440x956-bottom', 956)
+    const lastVisibleAboveDock = await page.evaluate(() => {
+      const rows = document.querySelectorAll<HTMLElement>('.mhs-row')
+      const last = rows[rows.length - 1]
+      const dock = document.querySelector<HTMLElement>('.mhs-dock')
+      if (!last || !dock) return false
+      return last.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top + 2
+    })
+    expect(lastVisibleAboveDock, 'Last Recent row must clear the dock at 440x956').toBe(true)
+
+    // Full required CSS viewport matrix
+    const matrix: [number, number][] = [
+      [320, 568],
+      [375, 812],
+      [390, 844],
+      [393, 852],
+      [402, 874],
+      [430, 932],
+      [440, 956],
+      [956, 440],
+      [844, 390],
+      [820, 1180],
+    ]
+    for (const [w, h] of matrix) {
+      await page.setViewportSize({ width: w, height: h })
+      await page.waitForTimeout(60)
+      await assertStrictFullViewport(page, `matrix-${w}x${h}`, h)
+    }
 
     await ctx.close()
   })

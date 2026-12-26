@@ -443,9 +443,11 @@ html[data-app="pwa"] {
   }
   .mhs-row-chev { color: var(--ds-text-3); flex: none; }
 
-  /* Floating Glass iOS Dock */
+  /* Floating Glass iOS Dock — anchored directly to .app[data-mobile-dock]'s bottom edge
+     (same containing block as .mhs-header) so iOS WebKit's standalone fixed-ICB shortfall
+     cannot detach the dock upward from the application bottom. */
   .mhs-navigation {
-    position: fixed;
+    position: absolute;
     inset-inline: 0;
     bottom: 0;
     z-index: 15;

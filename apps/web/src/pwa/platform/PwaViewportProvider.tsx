@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useInputCapabilities, usePlatformCapabilities, useViewportLayout, type PlatformCapabilities, type ViewportLayout } from '../../bootstrap/detectRuntime'
 
 export interface PwaViewportState {
@@ -125,27 +126,28 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
         (visualDrop > 40 || (canResizeLayoutForKeyboard && layoutDrop > 120))
       const keyboardHeight = keyboardOpen ? Math.max(0, Math.round(Math.max(visualDrop, layoutDrop))) : 0
 
-      // Keep the PWA page shell pinned to the visual viewport so opening the iOS keyboard
-      // never pushes the editor header or viewport off-screen; clear stale editor vars on non-page routes.
+      // Pin the PWA editor shell to visualViewport while the keyboard is open OR while
+      // visualViewport is still contracted during keyboard dismissal (so tapping toolbar buttons
+      // never teleports the bar away between mousedown/blur and click). When idle or on non-page
+      // routes, remove all JS viewport overrides so CSS 100vh/100% owns full standalone height.
       const appRoot = document.querySelector<HTMLElement>('.app.pwa-app')
       const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
-      if (pageRoot) {
+      const viewportPinned = Boolean(pageRoot) && scale === 1 && (keyboardOpen || visualDrop > 40)
+      if (pageRoot && viewportPinned) {
         pageRoot.toggleAttribute('data-keyboard', keyboardOpen)
-        if (scale !== 1) {
-          pageRoot.style.removeProperty('--mobile-visible-height')
-          pageRoot.style.removeProperty('--mobile-visible-top')
-        } else {
-          if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
-          pageRoot.style.setProperty('--mobile-visible-height', `${vh}px`)
-          pageRoot.style.setProperty('--mobile-visible-top', `${offsetTop}px`)
-        }
+        pageRoot.setAttribute('data-viewport-pinned', '')
+        if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
+        pageRoot.style.setProperty('--mobile-visible-height', `${vh}px`)
+        pageRoot.style.setProperty('--mobile-visible-top', `${offsetTop}px`)
       } else {
-        if (appRoot) {
-          appRoot.removeAttribute('data-keyboard')
-          appRoot.style.removeProperty('--mobile-visible-height')
-          appRoot.style.removeProperty('--mobile-visible-top')
+        const target = pageRoot ?? appRoot
+        if (target) {
+          target.removeAttribute('data-keyboard')
+          target.removeAttribute('data-viewport-pinned')
+          target.style.removeProperty('--mobile-visible-height')
+          target.style.removeProperty('--mobile-visible-top')
         }
-        if ((window.scrollX || window.scrollY) && lh - vh < 120) {
+        if (!keyboardOpen && (window.scrollX || window.scrollY)) {
           window.scrollTo(0, 0)
         }
       }
@@ -255,6 +257,7 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       const appRoot = document.querySelector<HTMLElement>('.app.pwa-app')
       if (appRoot) {
         appRoot.removeAttribute('data-keyboard')
+        appRoot.removeAttribute('data-viewport-pinned')
         appRoot.style.removeProperty('--mobile-visible-height')
         appRoot.style.removeProperty('--mobile-visible-top')
       }
@@ -263,8 +266,120 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
 
   return (
     <PwaViewportHandleContext.Provider value={handle}>
-      <PwaViewportContext.Provider value={state}>{children}</PwaViewportContext.Provider>
+      <PwaViewportContext.Provider value={state}>
+        {children}
+        <OptInViewportDiagnostics />
+      </PwaViewportContext.Provider>
     </PwaViewportHandleContext.Provider>
+  )
+}
+
+function isViewportDiagEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('vpdiag') === '1') return true
+    if (window.location.hash.includes('vpdiag=1')) return true
+    return localStorage.getItem('nevis.vp.diag') === '1'
+  } catch {
+    return false
+  }
+}
+
+function readViewportDiagnostics() {
+  const rect = (sel: string | Element | null) => {
+    const el = typeof sel === 'string' ? document.querySelector(sel) : sel
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    return { t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height), pos: cs.position, pb: cs.paddingBottom }
+  }
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)'
+  document.body.appendChild(probe)
+  const pStyle = getComputedStyle(probe)
+  const safeTop = pStyle.paddingTop
+  const safeBottom = pStyle.paddingBottom
+  probe.remove()
+  const vv = window.visualViewport
+  const app = document.querySelector<HTMLElement>('.app.pwa-app')
+  return {
+    inner: [window.innerWidth, window.innerHeight],
+    screen: [screen.width, screen.height, window.devicePixelRatio],
+    doc: [document.documentElement.clientHeight, document.documentElement.scrollHeight, document.body.clientHeight],
+    scroll: [window.scrollX, window.scrollY],
+    vv: vv ? [Math.round(vv.width), Math.round(vv.height), Math.round(vv.offsetTop), vv.scale] : null,
+    safe: [safeTop, safeBottom],
+    kb: app?.hasAttribute('data-keyboard') ?? false,
+    visH: app?.style.getPropertyValue('--mobile-visible-height') ?? '',
+    html: rect(document.documentElement),
+    app: rect('.app.pwa-app'),
+    main: rect('.app.pwa-app .main'),
+    scroller: rect('.app.pwa-app .scroller'),
+    nav: rect('.mhs-navigation'),
+    dock: rect('.mhs-dock'),
+    mode: window.matchMedia('(display-mode: standalone)').matches ? 'standalone' : ((navigator as Navigator & { standalone?: boolean }).standalone ? 'ios-standalone' : 'browser'),
+  }
+}
+
+/**
+ * Disabled-by-default, read-only viewport diagnostic badge for physical iPhone troubleshooting.
+ * Activated ONLY when `?vpdiag=1` or `localStorage['nevis.vp.diag']='1'` is explicitly set.
+ * Never alters viewport sizing, never logs document/account data, and renders null by default.
+ */
+function OptInViewportDiagnostics() {
+  const [enabled] = useState(isViewportDiagEnabled)
+  const [text, setText] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!enabled) return
+    const update = () => setText(JSON.stringify(readViewportDiagnostics()))
+    update()
+    window.addEventListener('resize', update, { passive: true })
+    window.addEventListener('orientationchange', update, { passive: true })
+    window.addEventListener('hashchange', update)
+    window.visualViewport?.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('orientationchange', update)
+      window.removeEventListener('hashchange', update)
+      window.visualViewport?.removeEventListener('resize', update)
+    }
+  }, [enabled])
+
+  if (!enabled || typeof document === 'undefined') return null
+
+  return createPortal(
+    <div
+      data-testid="vp-diag"
+      style={{
+        position: 'fixed',
+        top: 'calc(env(safe-area-inset-top, 0px) + 56px)',
+        left: 8,
+        right: 8,
+        zIndex: 9999,
+        padding: '6px 8px',
+        borderRadius: 8,
+        background: 'rgba(0,0,0,0.82)',
+        color: '#86efac',
+        font: '11px/1.35 ui-monospace, Menlo, monospace',
+        wordBreak: 'break-all',
+        pointerEvents: 'auto',
+      }}
+    >
+      <div>{text}</div>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => undefined)
+        }}
+        style={{ marginTop: 4, padding: '2px 8px', borderRadius: 6, border: '1px solid #86efac', background: 'transparent', color: '#86efac', font: 'inherit' }}
+      >
+        {copied ? 'Copied' : 'Copy viewport JSON'}
+      </button>
+    </div>,
+    document.body,
   )
 }
 

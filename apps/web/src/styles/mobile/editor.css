@@ -1,14 +1,22 @@
 /* Document surface, Editor Dock & Picker, Slash Menu Sheet, Keyboard rules, Table Pill, Code & Mermaid. */
 html[data-app="pwa"] {
-  /* Document Surface (Phones & Tablets) — flex column exactly like apps/ios/Engine/editor.css:50-52 */
+  /* Document Surface (Phones & Tablets) — flex column exactly like apps/ios/Engine/editor.css:50-52.
+     Inherits full standalone height (100% of #root -> 100vh) while keyboard is closed,
+     and pins to visualViewport ONLY while [data-keyboard] is active. */
   .app[data-mobile-page] {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding-top: env(safe-area-inset-top);
+    display: flex;
+    flex-direction: column;
+  }
+  .app[data-mobile-page][data-keyboard],
+  .app[data-mobile-page][data-viewport-pinned] {
     position: fixed;
     inset-inline: 0;
     top: var(--mobile-visible-top, 0px);
     height: var(--mobile-visible-height, 100%);
-    padding-top: env(safe-area-inset-top);
-    display: flex;
-    flex-direction: column;
   }
   .app[data-mobile-page] .page-cols {
     display: block;
@@ -608,10 +616,7 @@ html[data-app="pwa"] {
 }
 
 html[data-app="pwa"] {
-  /* the document itself never scrolls on phones (only the page's scroller does), and the page does not bounce: the bounce
-     at the top made the hide-on-scroll bar flicker */
-  &:has(.app[data-mobile-page]),
-  &:has(.app[data-mobile-page]) body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  /* Only the page's inner scroller scrolls; root overflow lock is owned centrally by tokens.css. */
   .app[data-mobile-page] .scroller { overscroll-behavior-y: none; position: relative; }
 
   /* Exact iOS floating 3-dot pill above focused table (matches apps/ios/Engine/editor.css:151-153) with generous touch hit-area */
