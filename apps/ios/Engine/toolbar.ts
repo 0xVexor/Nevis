@@ -2,6 +2,7 @@ import { LANGS } from '../../../packages/editor/src/blocks/code'
 import { editLink } from '../../web/src/editor/linkPrompt'
 import { iconSvg } from '../../web/src/editor/menuIcons'
 import { paletteItems, shownItem, type CommandItem } from '../../web/src/editor/slash'
+import { dismissActiveSuggestion, isSuggestionActive, setSuggestionKeyboardHidden } from '../../web/src/editor/suggestionSession'
 import { t } from '../../web/src/i18n'
 import type { WorkspaceEditor } from './types'
 
@@ -91,6 +92,9 @@ export interface TitleDirectionTarget {
 let editor: WorkspaceEditor | null = null
 let titleTarget: TitleDirectionTarget | null = null
 let sheetOnTitle = false
+let sheetHadFocus = false
+let userDismissedKeyboard = false
+let savedSelection: { from: number; to: number } = { from: 1, to: 1 }
 let panel: PanelMode | null = null
 let container: HTMLElement | null = null
 let detachViewport: (() => void) | null = null
@@ -246,18 +250,30 @@ function syncViewport(): void {
 }
 
 function dismissSlashMenus(): void {
+  if (editor && dismissActiveSuggestion(editor)) return
   for (const m of document.querySelectorAll('.ds-menu--command, .floating-menu')) m.remove()
   editor?.view?.dom?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+}
+
+function runOnSavedSelection(fn: (ed: WorkspaceEditor, range: { from: number; to: number }) => void): void {
+  command(ed => {
+    const maxPos = ed.state.doc.content.size
+    const from = Math.max(0, Math.min(savedSelection.from, maxPos))
+    const to = Math.max(from, Math.min(savedSelection.to, maxPos))
+    fn(ed, { from, to })
+  })
 }
 
 function show(mode: PanelMode): void {
   haptic('selection')
   if (panel === mode) { closePanel(); return }
   closePanel()
-  dismissSlashMenus()
-  panel = mode
   const ed = editor
   if (!ed) return
+  sheetHadFocus = ed.isFocused || !!titleTarget?.isActive()
+  savedSelection = { from: ed.state.selection.from, to: ed.state.selection.to }
+  dismissSlashMenus()
+  panel = mode
   ed.commands.blur()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   if (container) container.hidden = true
@@ -266,6 +282,7 @@ function show(mode: PanelMode): void {
 
   const box = el('section', 'picker')
   box.id = 'picker'
+  box.dataset.sheet = mode
   const grabber = el('div', 'picker-grabber')
   const heading = el('header', 'picker-header')
   const fa = document.documentElement.lang === 'fa'
@@ -281,9 +298,21 @@ function show(mode: PanelMode): void {
   const closeBtn = button(t('Close'), svgs.close, () => {
     const active = editor
     const wasTitle = sheetOnTitle
+    const shouldRefocus = sheetHadFocus && !userDismissedKeyboard
+    const mainHost = document.querySelector<HTMLElement>('main')
+    const savedScroll = mainHost?.scrollTop ?? 0
     closePanel()
-    if (wasTitle) document.getElementById('title')?.focus()
-    else active?.commands.focus()
+    if (!shouldRefocus) return
+    if (wasTitle) {
+      document.getElementById('title')?.focus({ preventScroll: true })
+    } else if (active && !active.isDestroyed && active.isEditable) {
+      const maxPos = active.state.doc.content.size
+      const from = Math.max(0, Math.min(savedSelection.from, maxPos))
+      const to = Math.max(from, Math.min(savedSelection.to, maxPos))
+      try { active.commands.setTextSelection({ from, to }) } catch {}
+      ;(active.view.dom as HTMLElement).focus({ preventScroll: true })
+      if (mainHost && Math.abs(mainHost.scrollTop - savedScroll) > 4) mainHost.scrollTop = savedScroll
+    }
   }, true)
   closeBtn.className = 'picker-close'
   heading.append(closeBtn)
@@ -302,7 +331,7 @@ function show(mode: PanelMode): void {
       const label = id ? rawLabel : 'Auto'
       const desc = id ? id : 'Plain text / Automatic'
       const active = curLang === id
-      const row = sheetRow(label, () => command(e => e.chain().focus().updateAttributes('codeBlock', { language: id }).run()))
+      const row = sheetRow(label, () => runOnSavedSelection((e, range) => e.chain().setTextSelection(range).updateAttributes('codeBlock', { language: id }).run()))
       row.className = active ? 'command-row is-active' : 'command-row'
       const icon = el('span', 'command-icon')
       icon.innerHTML = svgs.code
@@ -322,18 +351,18 @@ function show(mode: PanelMode): void {
   }
 
   if (mode === 'table') {
-    const actions: { title: string; desc: string; svg: string; danger?: boolean; run: (e: WorkspaceEditor) => boolean }[] = [
-      { title: fa ? 'افزودن ردیف بالا' : 'Add row above', desc: fa ? 'درج یک سطر جدید بالای سطر فعلی' : 'Insert a row above', svg: svgs.rowAbove, run: e => e.chain().focus().addRowBefore().run() },
-      { title: fa ? 'افزودن ردیف پایین' : 'Add row below', desc: fa ? 'درج یک سطر جدید پایین سطر فعلی' : 'Insert a row below', svg: svgs.rowBelow, run: e => e.chain().focus().addRowAfter().run() },
-      { title: fa ? 'افزودن ستون قبل' : 'Add column before', desc: fa ? 'درج ستون جدید در کنار ستون فعلی' : 'Insert column before', svg: svgs.colBefore, run: e => e.chain().focus().addColumnBefore().run() },
-      { title: fa ? 'افزودن ستون بعد' : 'Add column after', desc: fa ? 'درج ستون جدید بعد از ستون فعلی' : 'Insert column after', svg: svgs.colAfter, run: e => e.chain().focus().addColumnAfter().run() },
-      { title: fa ? 'سرتیتر ردیف' : 'Toggle header row', desc: fa ? 'تغییر وضعیت ردیف اول به سرتیتر' : 'Toggle table header row', svg: svgs.headRow, run: e => e.chain().focus().toggleHeaderRow().run() },
-      { title: fa ? 'حذف ردیف' : 'Delete row', desc: fa ? 'پاک کردن سطر انتخاب‌شده' : 'Remove current row', svg: svgs.trash, run: e => e.chain().focus().deleteRow().run() },
-      { title: fa ? 'حذف ستون' : 'Delete column', desc: fa ? 'پاک کردن ستون انتخاب‌شده' : 'Remove current column', svg: svgs.trash, run: e => e.chain().focus().deleteColumn().run() },
-      { title: fa ? 'حذف جدول' : 'Delete table', desc: fa ? 'پاک کردن کل جدول از صفحه' : 'Remove entire table', svg: svgs.trash, danger: true, run: e => e.chain().focus().deleteTable().run() },
+    const actions: { title: string; desc: string; svg: string; danger?: boolean; run: (e: WorkspaceEditor, range: { from: number; to: number }) => boolean }[] = [
+      { title: fa ? 'افزودن ردیف بالا' : 'Add row above', desc: fa ? 'درج یک سطر جدید بالای سطر فعلی' : 'Insert a row above', svg: svgs.rowAbove, run: (e, r) => e.chain().setTextSelection(r).addRowBefore().run() },
+      { title: fa ? 'افزودن ردیف پایین' : 'Add row below', desc: fa ? 'درج یک سطر جدید پایین سطر فعلی' : 'Insert a row below', svg: svgs.rowBelow, run: (e, r) => e.chain().setTextSelection(r).addRowAfter().run() },
+      { title: fa ? 'افزودن ستون قبل' : 'Add column before', desc: fa ? 'درج ستون جدید در کنار ستون فعلی' : 'Insert column before', svg: svgs.colBefore, run: (e, r) => e.chain().setTextSelection(r).addColumnBefore().run() },
+      { title: fa ? 'افزودن ستون بعد' : 'Add column after', desc: fa ? 'درج ستون جدید بعد از ستون فعلی' : 'Insert column after', svg: svgs.colAfter, run: (e, r) => e.chain().setTextSelection(r).addColumnAfter().run() },
+      { title: fa ? 'سرتیتر ردیف' : 'Toggle header row', desc: fa ? 'تغییر وضعیت ردیف اول به سرتیتر' : 'Toggle table header row', svg: svgs.headRow, run: (e, r) => e.chain().setTextSelection(r).toggleHeaderRow().run() },
+      { title: fa ? 'حذف ردیف' : 'Delete row', desc: fa ? 'پاک کردن سطر انتخاب‌شده' : 'Remove current row', svg: svgs.trash, run: (e, r) => e.chain().setTextSelection(r).deleteRow().run() },
+      { title: fa ? 'حذف ستون' : 'Delete column', desc: fa ? 'پاک کردن ستون انتخاب‌شده' : 'Remove current column', svg: svgs.trash, run: (e, r) => e.chain().setTextSelection(r).deleteColumn().run() },
+      { title: fa ? 'حذف جدول' : 'Delete table', desc: fa ? 'پاک کردن کل جدول از صفحه' : 'Remove entire table', svg: svgs.trash, danger: true, run: (e, r) => e.chain().setTextSelection(r).deleteTable().run() },
     ]
     for (const act of actions) {
-      const row = sheetRow(act.title, () => command(act.run))
+      const row = sheetRow(act.title, () => runOnSavedSelection(act.run))
       row.className = act.danger ? 'command-row is-danger' : 'command-row'
       const icon = el('span', 'command-icon')
       icon.innerHTML = act.svg
@@ -557,6 +586,7 @@ export const toolbar = {
     let blurTimer: ReturnType<typeof setTimeout> | undefined
     const showDock = () => {
       clearTimeout(blurTimer)
+      userDismissedKeyboard = false
       if (!container || ed.isDestroyed || !ed.isEditable) return
       container.hidden = false
       document.body.classList.add('editing-kb')
@@ -583,6 +613,10 @@ export const toolbar = {
     strip.append(insert, convert, lineUp, lineDown, bold, italic, link, check, voiceBtn, rtlBtn, ltrBtn, moreBtn)
     const hide = button(t('Hide keyboard'), svgs.kb, () => {
       haptic('selection')
+      userDismissedKeyboard = true
+      if (isSuggestionActive(ed)) {
+        setSuggestionKeyboardHidden(ed, true)
+      }
       ed.commands.blur()
       titleEl?.blur()
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -639,7 +673,12 @@ export const toolbar = {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (ed.isDestroyed || !ed.isFocused || !container || container.hidden || !main || panel) return
-        const bottom = container.getBoundingClientRect().top - 12
+        let bottom = container.getBoundingClientRect().top - 12
+        const suggestEl = document.querySelector<HTMLElement>('.slash-menu--compact:not([data-kb-hidden])')
+        if (suggestEl) {
+          const sr = suggestEl.getBoundingClientRect()
+          if (sr.height > 0 && sr.top > 0) bottom = Math.min(bottom, sr.top - 12)
+        }
         if (bottom <= 40) return
         const rect = ed.view.coordsAtPos(ed.state.selection.head)
         if (rect.bottom > bottom) main.scrollBy(0, rect.bottom - bottom)
@@ -660,10 +699,9 @@ export const toolbar = {
       if (codeEl) {
         try {
           const pos = ed.view.posAtDOM(codeEl, 0)
-          ed.chain().focus().setTextSelection(pos).run()
-        } catch { ed.commands.focus() }
+          ed.commands.setTextSelection(pos)
+        } catch { /* keep current selection */ }
       }
-      showDock()
       show('lang')
     }
     const onDocPointerDown = (e: Event) => {
@@ -695,7 +733,7 @@ export const toolbar = {
       }
       if (activeSlash instanceof HTMLElement) {
         if (panel) closePanel()
-        ensureTargetAbove(activeSlash)
+        if (!activeSlash.classList.contains('slash-menu--compact')) ensureTargetAbove(activeSlash)
       } else {
         resetMainPadding()
       }

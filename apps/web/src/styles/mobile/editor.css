@@ -316,7 +316,8 @@ html[data-app="pwa"] {
     inset: auto 0 0;
     max-width: 560px;
     margin-inline: auto;
-    max-height: min(64vh, 480px);
+    max-height: min(80vh, calc(100vh - env(safe-area-inset-top, 0px) - 24px));
+    max-height: min(80dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 24px));
     display: flex;
     flex-direction: column;
     border: 0;
@@ -324,7 +325,7 @@ html[data-app="pwa"] {
     border-radius: 20px 20px 0 0;
     background: var(--ds-raised);
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
-    padding: 0 0 max(12px, env(safe-area-inset-bottom));
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
     overflow: hidden;
     overscroll-behavior: contain;
     pointer-events: auto;
@@ -430,7 +431,7 @@ html[data-app="pwa"] {
     overscroll-behavior: contain;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
-    padding: 0 10px 6px;
+    padding: 0 10px 14px;
   }
   .ios-command-row {
     display: flex;
@@ -667,7 +668,7 @@ html[data-app="pwa"] {
     background: linear-gradient(to top, var(--ds-bg) 0%, var(--ds-bg) 78%, transparent 100%);
   }
   .app[data-mobile-page][data-keyboard] .mobile-block-menu.ios-picker {
-    max-height: max(180px, min(64dvh, calc(var(--mobile-visible-height, 100dvh) - env(safe-area-inset-top) - 16px)));
+    max-height: max(180px, min(80dvh, calc(var(--mobile-visible-height, 100dvh) - env(safe-area-inset-top, 0px) - 16px)));
   }
   .app[data-mobile-page][data-keyboard] .scroller {
     scroll-padding-top: 64px;

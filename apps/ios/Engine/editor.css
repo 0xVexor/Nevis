@@ -105,7 +105,7 @@ main {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-w
 .hide-kb:active {background:var(--ds-sunk)}
 
 @keyframes pickerIn {from {opacity:0;transform:translateY(12px)} to {opacity:1;transform:translateY(0)}}
-.picker {position:fixed;inset:auto 0 0;z-index:105;margin:0 auto;max-width:560px;max-height:min(64vh,480px);display:flex;flex-direction:column;background:var(--ds-raised);border-top:.5px solid var(--ds-line);border-radius:var(--ds-r-lg,20px) var(--ds-r-lg,20px) 0 0;padding-bottom:10px;overflow:hidden;box-shadow:0 -8px 32px rgba(0,0,0,.16);animation:pickerIn .16s cubic-bezier(.22,1,.36,1)}
+.picker {position:fixed;inset:auto 0 0;z-index:105;margin:0 auto;max-width:560px;max-height:min(80vh,calc(100vh - env(safe-area-inset-top,0px) - 24px));max-height:min(80dvh,calc(100dvh - env(safe-area-inset-top,0px) - 24px));display:flex;flex-direction:column;background:var(--ds-raised);border-top:.5px solid var(--ds-line);border-radius:var(--ds-r-lg,20px) var(--ds-r-lg,20px) 0 0;padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;box-shadow:0 -8px 32px rgba(0,0,0,.16);animation:pickerIn .16s cubic-bezier(.22,1,.36,1)}
 .picker-grabber {flex:none;width:36px;height:4px;border-radius:99px;background:var(--ds-line-strong);margin:8px auto 2px}
 .picker-header {flex:none;padding:2px 16px 8px;display:flex;align-items:center;justify-content:space-between}
 .picker-title {font-size:15px;font-weight:700;color:var(--ds-text)}

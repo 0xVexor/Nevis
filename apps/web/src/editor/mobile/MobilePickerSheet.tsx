@@ -36,6 +36,7 @@ interface MobilePickerSheetProps {
   onInsertSlash: (id: string) => void
   onApplyLink: () => void
   onSetDir: (next: 'auto' | 'rtl' | 'ltr', fromSheet?: boolean) => void
+  onRunAction: (action: (chain: ReturnType<Editor['chain']>) => void, focusAfter?: boolean) => void
   onClearMenu: () => void
 }
 
@@ -58,6 +59,7 @@ export function MobilePickerSheet({
   onInsertSlash,
   onApplyLink,
   onSetDir,
+  onRunAction,
   onClearMenu,
 }: MobilePickerSheetProps) {
   const pickerTitle =
@@ -201,14 +203,14 @@ export function MobilePickerSheet({
         {menu === 'table' && (
           <>
             {[
-              { label: 'Add row above', desc: 'Insert a row above', icon: 'row-above', run: () => editor.chain().focus().addRowBefore().run() },
-              { label: 'Add row below', desc: 'Insert a row below', icon: 'row-below', run: () => editor.chain().focus().addRowAfter().run() },
-              { label: 'Add column before', desc: 'Insert column before', icon: 'col-left', run: () => editor.chain().focus().addColumnBefore().run() },
-              { label: 'Add column after', desc: 'Insert column after', icon: 'col-right', run: () => editor.chain().focus().addColumnAfter().run() },
-              { label: 'Toggle header row', desc: 'Toggle table header row', icon: 'head-row', run: () => editor.chain().focus().toggleHeaderRow().run() },
-              { label: 'Delete row', desc: 'Remove current row', icon: 'trash', run: () => editor.chain().focus().deleteRow().run() },
-              { label: 'Delete column', desc: 'Remove current column', icon: 'trash', run: () => editor.chain().focus().deleteColumn().run() },
-              { label: 'Delete table', desc: 'Remove entire table', icon: 'trash', danger: true, run: () => editor.chain().focus().deleteTable().run() },
+              { label: 'Add row above', desc: 'Insert a row above', icon: 'row-above', run: (c: ReturnType<Editor['chain']>) => c.addRowBefore().run() },
+              { label: 'Add row below', desc: 'Insert a row below', icon: 'row-below', run: (c: ReturnType<Editor['chain']>) => c.addRowAfter().run() },
+              { label: 'Add column before', desc: 'Insert column before', icon: 'col-left', run: (c: ReturnType<Editor['chain']>) => c.addColumnBefore().run() },
+              { label: 'Add column after', desc: 'Insert column after', icon: 'col-right', run: (c: ReturnType<Editor['chain']>) => c.addColumnAfter().run() },
+              { label: 'Toggle header row', desc: 'Toggle table header row', icon: 'head-row', run: (c: ReturnType<Editor['chain']>) => c.toggleHeaderRow().run() },
+              { label: 'Delete row', desc: 'Remove current row', icon: 'trash', run: (c: ReturnType<Editor['chain']>) => c.deleteRow().run() },
+              { label: 'Delete column', desc: 'Remove current column', icon: 'trash', run: (c: ReturnType<Editor['chain']>) => c.deleteColumn().run() },
+              { label: 'Delete table', desc: 'Remove entire table', icon: 'trash', danger: true, run: (c: ReturnType<Editor['chain']>) => c.deleteTable().run() },
             ].map(act => (
               <button
                 key={act.label}
@@ -216,7 +218,7 @@ export function MobilePickerSheet({
                 role="menuitem"
                 className={'ios-command-row' + (act.danger ? ' is-danger' : '')}
                 onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
-                onClick={() => { act.run(); onClearMenu() }}
+                onClick={() => onRunAction(act.run, false)}
               >
                 <span className="ios-command-ic" aria-hidden="true"><Icon name={act.icon} size={17} /></span>
                 <span className="ios-command-copy"><strong>{t(act.label)}</strong><small>{t(act.desc)}</small></span>
@@ -236,7 +238,7 @@ export function MobilePickerSheet({
                   aria-checked={activeLang}
                   className={'ios-command-row' + (activeLang ? ' is-active' : '')}
                   onMouseDown={e => e.preventDefault()} onPointerDown={e => e.preventDefault()}
-                  onClick={() => { editor.chain().focus().updateAttributes('codeBlock', { language: lang.id }).run(); onClearMenu() }}
+                  onClick={() => onRunAction(c => c.updateAttributes('codeBlock', { language: lang.id }).run(), false)}
                 >
                   <span className="ios-command-ic" aria-hidden="true"><Icon name="code" size={17} /></span>
                   <span className="ios-command-copy"><strong>{lang.name}</strong><small>{lang.id || lang.alias}</small></span>

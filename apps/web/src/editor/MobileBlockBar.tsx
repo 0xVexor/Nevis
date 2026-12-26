@@ -10,6 +10,7 @@ import { MobilePickerSheet } from './mobile/MobilePickerSheet'
 import { activeDir, activeKind, applyKind, LIST_KINDS, type InsertTab, type Kind, type MenuKind } from './mobile/types'
 import { useMobileCaretReveal, type CaretViewportSource } from './mobile/useMobileCaretReveal'
 import { useTableActionPill } from './mobile/useTableActionPill'
+import { dismissActiveSuggestion, isSuggestionActive, setSuggestionKeyboardHidden } from './suggestionSession'
 
 export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Editor; titleTarget?: TitleDirectionTarget; viewport?: CaretViewportSource | null }) {
   const [menu, setMenu] = useState<MenuKind | null>(null)
@@ -28,6 +29,8 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
   const onTitleRef = useRef(onTitle)
   onTitleRef.current = onTitle
   const lastFocusZone = useRef<'title' | 'body'>('body')
+  const userDismissedKeyboardRef = useRef(false)
+  const sheetHadFocusRef = useRef(false)
 
   useEffect(() => {
     if (onTitle) lastFocusZone.current = 'title'
@@ -37,8 +40,13 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
     const onFocusIn = (e: FocusEvent) => {
       const target = e.target
       if (!(target instanceof HTMLElement)) return
-      if (target.classList.contains('pg-title')) lastFocusZone.current = 'title'
-      else if (target.closest('.ProseMirror')) lastFocusZone.current = 'body'
+      if (target.classList.contains('pg-title')) {
+        lastFocusZone.current = 'title'
+        userDismissedKeyboardRef.current = false
+      } else if (target.closest('.ProseMirror')) {
+        lastFocusZone.current = 'body'
+        userDismissedKeyboardRef.current = false
+      }
     }
     document.addEventListener('focusin', onFocusIn, true)
     return () => document.removeEventListener('focusin', onFocusIn, true)
@@ -134,11 +142,22 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
       if (bar.current?.contains(event.target) || sheetRef.current?.contains(event.target) || event.target.closest('.table-action-pill')) return
       setMenu(null)
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setMenu(null)
+    }
     document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
   }, [menu])
 
   const capturedZoneRef = useRef<'title' | 'body' | null>(null)
+  const capturedHadFocusRef = useRef<boolean | null>(null)
   const sheetOpeningRef = useRef(false)
   const sheetOpeningTimerRef = useRef(0)
 
@@ -163,6 +182,7 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
     const titleFocused =
       onTitleRef.current ||
       (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
+    capturedHadFocusRef.current = titleFocused || editor.isFocused || editor.view.dom.contains(document.activeElement)
     capturedZoneRef.current = titleFocused ? 'title' : lastFocusZone.current
     if (!editor.isDestroyed) {
       selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
@@ -182,7 +202,15 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
     sheetOpeningRef.current = false
     window.clearTimeout(sheetOpeningTimerRef.current)
     const zone = capturedZoneRef.current
+    const capturedFocus = capturedHadFocusRef.current
     capturedZoneRef.current = null
+    capturedHadFocusRef.current = null
+    const currentlyFocused =
+      onTitleRef.current ||
+      editor.isFocused ||
+      editor.view.dom.contains(document.activeElement) ||
+      (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('pg-title'))
+    sheetHadFocusRef.current = capturedFocus ?? currentlyFocused
     sheetOnTitle.current =
       zone === 'title' ||
       onTitleRef.current ||
@@ -191,6 +219,7 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
     if (!editor.isDestroyed) {
       selection.current = { from: editor.state.selection.from, to: editor.state.selection.to }
     }
+    dismissActiveSuggestion(editor)
     if (which === 'insert') setInsertTab('text')
     if (which === 'convert') setInsertTab(LIST_KINDS.includes(activeKind(editor)) ? 'lists' : 'text')
     if (which === 'link') setLinkDraft(String(editor.getAttributes('link').href ?? 'https://'))
@@ -203,16 +232,32 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
 
   const closeSheet = (refocus = false) => {
     setMenu(null)
-    if (!refocus) return
+    if (!refocus || !sheetHadFocusRef.current || userDismissedKeyboardRef.current) return
+    const scroller = document.querySelector<HTMLElement>('.app[data-mobile-page] .scroller')
+    const savedScroll = scroller?.scrollTop ?? 0
     requestAnimationFrame(() => {
       if (sheetOnTitle.current) {
         const titleEl = document.querySelector<HTMLTextAreaElement>('.app[data-mobile-page] .pg-title')
-        titleEl?.focus()
+        titleEl?.focus({ preventScroll: true })
       } else if (!editor.isDestroyed && editor.isEditable) {
-        const { from, to } = selection.current
-        try { editor.chain().focus().setTextSelection({ from, to }).run() } catch { editor.commands.focus() }
+        const maxPos = editor.state.doc.content.size
+        const from = Math.max(0, Math.min(selection.current.from, maxPos))
+        const to = Math.max(0, Math.min(selection.current.to, maxPos))
+        try { editor.commands.setTextSelection({ from, to }) } catch { /* ignore */ }
+        ;(editor.view.dom as HTMLElement).focus({ preventScroll: true })
+        if (scroller && Math.abs(scroller.scrollTop - savedScroll) > 4) scroller.scrollTop = savedScroll
       }
     })
+  }
+
+  const runOnSavedSelection = (action: (chain: ReturnType<Editor['chain']>) => void, focusAfter = false) => {
+    if (editor.isDestroyed || !editor.isEditable) return
+    const maxPos = editor.state.doc.content.size
+    const from = Math.max(0, Math.min(selection.current.from, maxPos))
+    const to = Math.max(from, Math.min(selection.current.to, maxPos))
+    const chain = focusAfter ? editor.chain().focus().setTextSelection({ from, to }) : editor.chain().setTextSelection({ from, to })
+    action(chain)
+    setMenu(null)
   }
 
   const runSerialized = (fn: () => void) => {
@@ -330,6 +375,7 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
             onInsertSlash={insertSlash}
             onApplyLink={applyLink}
             onSetDir={setDir}
+            onRunAction={runOnSavedSelection}
             onClearMenu={() => setMenu(null)}
           />
         )}
@@ -345,8 +391,12 @@ export function MobileBlockBar({ editor, titleTarget, viewport }: { editor: Edit
           onToggleLink={toggleLink}
           onSetDir={setDir}
           onHideKeyboard={() => {
+            userDismissedKeyboardRef.current = true
             setMenu(null)
             setDockVisible(false)
+            if (isSuggestionActive(editor)) {
+              setSuggestionKeyboardHidden(editor, true)
+            }
             dismissKeyboard()
           }}
         />
