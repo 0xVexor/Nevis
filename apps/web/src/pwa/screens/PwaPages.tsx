@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useEffect, useMemo } from 'react'
 import { useSettings } from '../../deviceSettings'
 import { Button, Icon, SwipeDeleteRow } from '../../ds'
 import { locale, t } from '../../i18n'
@@ -11,6 +11,7 @@ import { PageContextMenu } from '../../shell/pageContextMenu'
 import { PageIcon } from '../../shell/PageIcon'
 import type { Workspace } from '../../workspace'
 import { filterPwaSupportedPages } from '../featurePolicy'
+import { getPwaWorkspaceContext } from '../navigation/pwaNavigation'
 
 export interface PwaPagesProps {
   ws?: Workspace
@@ -35,6 +36,7 @@ export function PwaPages({ ws, pages, tagFilter = '', onClearTagFilter, onOpen, 
     if (!needle) return base
     return base.filter(p => (p.tags ?? []).some(tag => tag.toLocaleLowerCase() === needle))
   }, [pages, ws, ws?.data, tagFilter]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saved = ws ? getPwaWorkspaceContext(ws.ws).pages : undefined
   const {
     q,
     setQ,
@@ -44,7 +46,17 @@ export function PwaPages({ ws, pages, tagFilter = '', onClearTagFilter, onOpen, 
     setSort,
     rows,
     clear,
-  } = usePagesController(supported, { excludeDatabases: true })
+  } = usePagesController(supported, {
+    excludeDatabases: true,
+    initialQ: saved?.q,
+    initialSort: saved?.sort,
+    initialCap: saved?.cap,
+  })
+
+  useEffect(() => {
+    if (!ws) return
+    getPwaWorkspaceContext(ws.ws).pages = { q, sort, cap }
+  }, [ws, q, sort, cap])
 
   const mobileSorted = sort.key === 'title' ? 'title' : 'updatedAt'
   const toggleMobileSort = () => setSort(s => (s.key === 'title' ? { key: 'updatedAt', dir: -1 } : { key: 'title', dir: 1 }))

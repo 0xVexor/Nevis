@@ -5,10 +5,10 @@ import type { Workspace } from '../../workspace'
 
 /** Shared data hook for both WebHome and PwaHome (zero duplicated data queries). */
 export function useHomeData(ws: Workspace) {
-  const allProjected = useMemo(() => projectWorkspacePages(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const allProjected = useMemo(() => projectWorkspacePages(ws), [ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => allProjected.filter(page => !ws.data.databases.has(page.id)), [allProjected, ws.data.databases])
   const [focusFirstNote] = useState(() => !pages.some(page => !page.deletedAt && page.kind !== 'folder'))
-  const tasks = useMemo(() => projectWorkspaceTasks(ws), [ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tasks = useMemo(() => projectWorkspaceTasks(ws), [ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const [due, setDue] = useState<number | null>(null)
   const [totalCards, setTotalCards] = useState(0)
   const [reviewTimes, setReviewTimes] = useState<number[]>([])
@@ -30,7 +30,7 @@ export function useHomeData(ws: Workspace) {
       setReviewTimes(d.times)
     })
     return () => { live = false }
-  }, [ws, ws.data, ws.search.ready, ws.search.progress.done])
+  }, [ws, ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done])
 
   return {
     allProjected,

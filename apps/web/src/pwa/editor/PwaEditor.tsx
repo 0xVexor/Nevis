@@ -17,6 +17,7 @@ import { Backlinks } from '../../views/Backlinks'
 import type { Workspace } from '../../workspace'
 import { PwaBottomSheet } from '../design-system'
 import { isPwaUnsupportedId, isPwaUnsupportedPage } from '../featurePolicy'
+import { useEdgeSwipeBack } from '../navigation/useEdgeSwipeBack'
 import { usePwaViewportHandle } from '../platform/PwaViewportProvider'
 
 /**
@@ -50,43 +51,27 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   const [addingTag, setAddingTag] = useState(false)
   const tagInput = useRef<HTMLInputElement>(null)
   const pageColsRef = useRef<HTMLDivElement>(null)
+  const backedRef = useRef(false)
+  useEffect(() => { backedRef.current = false }, [id])
 
-  const [edgeSwipeX, setEdgeSwipeX] = useState(0)
-  const [edgeDragging, setEdgeDragging] = useState(false)
-  const edgeSwipeRef = useRef(0)
-  const edgeGesture = useRef<{ x: number; y: number; lastX: number; lastT: number; vx: number; side: 'left' | 'right'; active: boolean } | null>(null)
+  const goBack = () => {
+    if (backedRef.current) return
+    backedRef.current = true
+    dismissEditorKeyboard()
+    void ws.flushAll()
+    window.dispatchEvent(new Event('nevis:mobile-back'))
+  }
+
+  const edgeSwipe = useEdgeSwipeBack(pageColsRef, {
+    enabled: true,
+    resetKey: id,
+    editing,
+    onBack: goBack,
+  })
 
   useEffect(() => {
     doc.editor?.setEditable(!doc.diverged && editing && !reader)
   }, [doc.editor, doc.diverged, editing, reader])
-
-  useEffect(() => {
-    const el = pageColsRef.current
-    if (!el) return
-    const onMove = (e: TouchEvent) => {
-      const g = edgeGesture.current
-      if (!g || e.touches.length !== 1) return
-      const touch = e.touches[0]!
-      const dx = touch.clientX - g.x
-      const dy = touch.clientY - g.y
-      if (!g.active) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-        if (Math.abs(dx) < Math.abs(dy) * 1.15) { edgeGesture.current = null; setEdgeDragging(false); return }
-        g.active = true
-      }
-      if (e.cancelable) e.preventDefault()
-      const now = performance.now()
-      const dt = Math.max(1, now - g.lastT)
-      g.vx = ((touch.clientX - g.lastX) / dt) * 1000
-      g.lastX = touch.clientX
-      g.lastT = now
-      const raw = g.side === 'left' ? Math.max(0, dx) : Math.min(0, dx)
-      edgeSwipeRef.current = raw
-      setEdgeSwipeX(raw)
-    }
-    el.addEventListener('touchmove', onMove, { passive: false })
-    return () => el.removeEventListener('touchmove', onMove)
-  }, [])
 
   const [barHidden, setBarHidden] = useState(false)
   useEffect(() => { setBarHidden(false) }, [id, editing, doc.titleFocused])
@@ -146,11 +131,6 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
       </nav>
     )}
   </>, slot), [slot, doc.heads, doc.editor])
-
-  const goBack = () => {
-    void ws.flushAll()
-    window.dispatchEvent(new Event('nevis:mobile-back'))
-  }
 
   if (doc.state === 'needs-update') {
     return (
@@ -250,21 +230,19 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
     })
   }
 
-  const edgeDragFraction = edgeSwipeX ? Math.min(1, Math.abs(edgeSwipeX) / Math.max(window.innerWidth, 320)) : 1
-
   return (
     <>
-      {edgeSwipeX !== 0 && createPortal(
+      {edgeSwipe.dragX !== 0 && createPortal(
         <div
           aria-hidden="true"
           style={{
             position: 'fixed',
             inset: 0,
             background: '#000',
-            opacity: 0.2 * (1 - edgeDragFraction),
+            opacity: 0.2 * (1 - edgeSwipe.fraction),
             pointerEvents: 'none',
             zIndex: 18,
-            transition: edgeDragging ? 'none' : 'opacity 0.24s ease',
+            transition: edgeSwipe.dragging ? 'none' : 'opacity 0.24s ease',
           }}
         />,
         document.body,
@@ -276,34 +254,12 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
         data-mobile-editing={editing ? '' : undefined}
         data-mobile-reader={reader ? '' : undefined}
         style={{
-          transform: edgeSwipeX ? `translate3d(${edgeSwipeX}px, 0, 0)` : undefined,
-          borderRadius: edgeSwipeX ? '44px' : undefined,
-          boxShadow: edgeSwipeX ? '0 14px 40px rgba(0, 0, 0, 0.22)' : undefined,
-          willChange: edgeDragging ? 'transform' : undefined,
-          transition: edgeDragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease',
+          transform: edgeSwipe.dragX ? `translate3d(${edgeSwipe.dragX}px, 0, 0)` : undefined,
+          borderRadius: edgeSwipe.dragX ? '44px' : undefined,
+          boxShadow: edgeSwipe.dragX ? '0 14px 40px rgba(0, 0, 0, 0.22)' : undefined,
+          willChange: edgeSwipe.dragging ? 'transform' : undefined,
+          transition: edgeSwipe.dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease',
         }}
-        onTouchStart={e => {
-          if (e.touches.length !== 1) return
-          const touch = e.touches[0]!
-          const x = touch.clientX
-          if (x > 44 && x < window.innerWidth - 44) return
-          edgeGesture.current = { x, y: touch.clientY, lastX: x, lastT: performance.now(), vx: 0, side: x <= 44 ? 'left' : 'right', active: false }
-          setEdgeDragging(true)
-        }}
-        onTouchEnd={() => {
-          const g = edgeGesture.current
-          edgeGesture.current = null
-          setEdgeDragging(false)
-          if (!g?.active) { edgeSwipeRef.current = 0; setEdgeSwipeX(0); return }
-          const raw = edgeSwipeRef.current
-          const dist = Math.abs(raw)
-          const expectedDir = g.side === 'left' ? 1 : -1
-          const fast = Math.abs(g.vx) > 380 && Math.sign(g.vx) === expectedDir
-          edgeSwipeRef.current = 0
-          setEdgeSwipeX(0)
-          if (dist > window.innerWidth * 0.26 || (dist > 34 && fast)) goBack()
-        }}
-        onTouchCancel={() => { edgeGesture.current = null; edgeSwipeRef.current = 0; setEdgeDragging(false); setEdgeSwipeX(0) }}
       >
         <header className="mobile-page-header" data-hidden={barHidden ? '' : undefined}>
           <button type="button" className="ios-ds-icon-btn" aria-label={t('Back')} onClick={goBack}>

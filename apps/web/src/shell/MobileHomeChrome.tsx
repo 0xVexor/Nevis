@@ -121,7 +121,7 @@ export function MobileHomeChrome({
       id: 'settings',
       label: t('Settings'),
       icon: 'settings',
-      onSelect: () => go({ name: 'settings', tab: 'sync' }),
+      onSelect: () => go({ name: 'settings' }),
     },
     ...(onSignOut ? [{
       id: 'signout',
@@ -197,7 +197,7 @@ export function MobileHomeChrome({
           <button type="button" className="ios-ds-icon-btn" aria-label={t('Search')} onClick={() => go({ name: 'all' })}>
             <Icon name="search" size={17} />
           </button>
-          <button type="button" className="ios-ds-icon-btn" data-testid="nav-settings" aria-label={t('Settings')} onClick={() => go({ name: 'settings', tab: 'sync' })}>
+          <button type="button" className="ios-ds-icon-btn" data-testid="nav-settings" aria-label={t('Settings')} onClick={() => go({ name: 'settings' })}>
             <Icon name="settings" size={17} />
           </button>
         </div>
@@ -316,6 +316,6 @@ export function MobileHomeChrome({
   )
 }
 
-export function isDockTabRoute(route: Route): route is { name: 'home' | 'all' | 'files' } {
+export function isDockTabRoute(route: Route): route is { name: 'home' | 'all' } | { name: 'files'; folder?: string } {
   return route.name === 'home' || route.name === 'all' || route.name === 'files'
 }

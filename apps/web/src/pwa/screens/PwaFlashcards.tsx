@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { DeckSort } from '@nevis/core'
 import { Button, Icon } from '../../ds'
 import { locale, t } from '../../i18n'
@@ -7,6 +7,7 @@ import { FlashcardTags } from '../../shared/components/FlashcardTags'
 import { ALL_DECKS_ID, FLASHCARD_GRADES, localizedFlashcardInterval, useFlashcardsController } from '../../shared/hooks/useFlashcardsController'
 import type { Workspace } from '../../workspace'
 import { PwaBottomSheet } from '../design-system'
+import { getPwaWorkspaceContext } from '../navigation/pwaNavigation'
 
 const DECK_SORT_OPTIONS: { value: DeckSort; label: string; icon: string }[] = [
   { value: 'title', label: 'By title', icon: 'sort-asc' },
@@ -20,9 +21,14 @@ const DECK_SORT_OPTIONS: { value: DeckSort; label: string; icon: string }[] = [
  * native-style sort sheet, capsule tag pills, grouped deck list, and review stage.
  */
 export function PwaFlashcards({ ws }: { ws: Workspace }) {
-  const fc = useFlashcardsController(ws)
+  const saved = getPwaWorkspaceContext(ws.ws).flashcards
+  const fc = useFlashcardsController(ws, { query: saved.query, tagId: saved.tagId })
   const [sortOpen, setSortOpen] = useState(false)
   const activeSortOption = DECK_SORT_OPTIONS.find(o => o.value === fc.sort) ?? DECK_SORT_OPTIONS[0]!
+
+  useEffect(() => {
+    getPwaWorkspaceContext(ws.ws).flashcards = { query: fc.query, tagId: fc.activeTag }
+  }, [ws.ws, fc.query, fc.activeTag])
 
   if (!fc.data) {
     return (

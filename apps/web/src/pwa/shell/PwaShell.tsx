@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon, type MenuItem } from '../../ds'
 import { isDark, updateSettings, useSettings } from '../../deviceSettings'
 import { openDailyNote } from '../../dailyNote'
@@ -15,12 +16,13 @@ import { PageChrome } from '../../shell/pageChrome'
 import { PageContextMenu } from '../../shell/pageContextMenu'
 import { PagePanel } from '../../shell/PagePanel'
 import { PanelHost } from '../../shell/panelHost'
-import { useNavHistory } from '../../shell/useNavHistory'
 import { usePageActions } from '../../shell/usePageActions'
 import { Palette, type SearchCommand } from '../../views/Palette'
 import type { Workspace, WsStatus } from '../../workspace'
 import { PwaActionSheet, PwaBottomSheet, PwaSubHeader, type PwaActionSheetItem } from '../design-system'
 import { filterPwaSupportedPages, getPwaUnsupportedRoute, isPwaUnsupportedId, PWA_FEATURES } from '../featurePolicy'
+import { clearPwaWorkspaceContext, pwaScrollKey, readPwaScroll, savePwaScroll, usePwaNavigation } from '../navigation/pwaNavigation'
+import { useEdgeSwipeBack } from '../navigation/useEdgeSwipeBack'
 import type { Editor } from '@tiptap/core'
 
 export interface PwaShellProps {
@@ -75,24 +77,30 @@ export function PwaShell({
   const [reader, setReader] = useState(false)
 
   const currentId = route.name === 'page' ? route.id : ''
-  const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws), ws), [ws, ws.data, ws.search.ready, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => filterPwaSupportedPages(projectWorkspacePages(ws), ws), [ws, ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done]) // eslint-disable-line react-hooks/exhaustive-deps
   const visibleTrashCount = useMemo(() => ws.tree.trash.filter(p => !isPwaUnsupportedId(ws, p.id)).length, [ws, ws.data]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const current = byId.get(currentId) ?? null
   const unsupportedRoute = getPwaUnsupportedRoute(ws, route)
   const onPage = route.name === 'page' && !!current && current.kind !== 'folder' && !unsupportedRoute
 
-  const nav = useNavHistory(href(route), useCallback((h: string) => { location.hash = h }, []))
+  const nav = usePwaNavigation(ws, route)
   const mobileBack = useCallback(() => {
-    if (nav.canBack) nav.back()
-    else go({ name: 'home' })
-  }, [nav])
+    nav.back()
+  }, [nav.back]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const f = () => mobileBack()
     window.addEventListener('nevis:mobile-back', f)
     return () => window.removeEventListener('nevis:mobile-back', f)
   }, [mobileBack])
+
+  const handleSignOut = onSignOut
+    ? () => {
+      clearPwaWorkspaceContext()
+      onSignOut()
+    }
+    : undefined
 
   useEffect(() => {
     const f = (e: Event) => setShareMenu((e as CustomEvent<{ id: string; rect: DOMRect }>).detail)
@@ -112,7 +120,7 @@ export function PwaShell({
     }
     if (commandMatches(e, 'Open Settings')) {
       e.preventDefault()
-      go({ name: 'settings', tab: 'sync' })
+      go({ name: 'settings' })
       return
     }
     if (e.key === 'Escape' && drawerOpen && !document.querySelector('.pg-find, .lightbox, .palette-overlay, .ds-pop, .ds-menu, [role="dialog"]')) {
@@ -193,6 +201,7 @@ export function PwaShell({
   }
 
   const dockTab = isDockTabRoute(route) ? route.name : null
+  const inNestedFolder = route.name === 'files' && Boolean(route.folder)
   const hasEditorHeader = onPage
   const isSubScreen = !dockTab && !onPage
   const showMobileSubHeader = !dockTab && !hasEditorHeader
@@ -202,16 +211,118 @@ export function PwaShell({
       return unsupportedRoute === 'board' || unsupportedRoute === 'boards-index' ? t('Board') : t('Database')
     }
     if (route.name === 'page' && current) return current.title || t('Untitled')
+    if (route.name === 'settings') {
+      const tabTitles: Record<string, string> = {
+        appearance: 'Appearance',
+        editor: 'Editor & typography',
+        language: 'Language & layout',
+        database: 'Language & layout',
+        sync: 'Sync & storage',
+        data: 'Data & backup',
+        connections: 'AI & MCP',
+        admin: 'Invitations & waitlist',
+      }
+      return t((route.tab && tabTitles[route.tab]) || 'Settings')
+    }
     // Match native iOS DSNavigationBar: screens with their own large title header omit duplicate nav bar titles.
     if (route.name === 'tasks' || route.name === 'cards' || route.name === 'templates' || route.name === 'trash') return ''
     const map: Record<string, string> = {
-      graph: 'Graph', settings: 'Settings',
+      graph: 'Graph',
     }
     return t(map[route.name] ?? 'Nevis')
   })()
 
-  // Interactive horizontal touch swipe across the 3 primary dock tabs (Home <-> Pages <-> Files).
+  // Interactive horizontal touch swipe across the 3 primary dock tabs (Home <-> Pages <-> Files),
+  // plus direction-aware leading-edge swipe-back on sub-screens and nested folders.
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const subStageRef = useRef<HTMLDivElement>(null)
+  const routeKey = pwaScrollKey(route)
+  const routeRef = useRef(route)
+  routeRef.current = route
+  const restoringScrollRef = useRef(false)
+
+  const subEdgeSwipe = useEdgeSwipeBack(subStageRef, {
+    enabled: isSubScreen || inNestedFolder,
+    resetKey: href(route),
+    onBack: mobileBack,
+  })
+
+  // Save per-route scroll position continuously on passive scroll events and right before pointer interaction.
+  // Avoid reading scroller.scrollTop inside useEffect cleanup, because React commits the next (potentially shorter)
+  // screen into the shared .scroller BEFORE effect cleanup runs, which would clamp scrollTop to 0.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const capturedRoute = route
+    const record = () => {
+      if (restoringScrollRef.current) return
+      savePwaScroll(ws.ws, capturedRoute, scroller.scrollTop)
+    }
+    scroller.addEventListener('scroll', record, { passive: true })
+    scroller.addEventListener('pointerdown', record, { passive: true, capture: true })
+    scroller.addEventListener('click', record, { passive: true, capture: true })
+    return () => {
+      scroller.removeEventListener('scroll', record)
+      scroller.removeEventListener('pointerdown', record, true)
+      scroller.removeEventListener('click', record, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws.ws, routeKey])
+
+  // Restore saved scroll position when returning via Back (or returning to a dock tab),
+  // waiting for content layout via ResizeObserver rather than arbitrary timeouts.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const shouldRestore = nav.isBackTransition || Boolean(dockTab)
+    const targetTop = shouldRestore ? (readPwaScroll(ws.ws, route) ?? 0) : 0
+    if (targetTop <= 0) {
+      restoringScrollRef.current = false
+      scroller.scrollTop = 0
+      return
+    }
+
+    let done = false
+    let raf = 0
+    let obs: ResizeObserver | null = null
+    restoringScrollRef.current = true
+
+    const stop = () => {
+      if (done) return
+      done = true
+      restoringScrollRef.current = false
+      cancelAnimationFrame(raf)
+      obs?.disconnect()
+      scroller.removeEventListener('touchstart', stop)
+      scroller.removeEventListener('wheel', stop)
+      scroller.removeEventListener('pointerdown', stop)
+    }
+
+    const tryApply = () => {
+      if (done) return
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      if (maxScroll >= targetTop - 8) {
+        scroller.scrollTop = Math.min(targetTop, maxScroll)
+        stop()
+      }
+    }
+
+    scroller.addEventListener('touchstart', stop, { passive: true })
+    scroller.addEventListener('wheel', stop, { passive: true })
+    scroller.addEventListener('pointerdown', stop, { passive: true })
+    tryApply()
+    if (!done) {
+      raf = requestAnimationFrame(tryApply)
+      if (typeof ResizeObserver !== 'undefined') {
+        obs = new ResizeObserver(tryApply)
+        obs.observe(scroller)
+        if (scroller.firstElementChild) obs.observe(scroller.firstElementChild)
+      }
+    }
+    return stop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws.ws, routeKey])
+
   const [tabDragX, setTabDragX] = useState(0)
   const [tabDragging, setTabDragging] = useState(false)
   const tabDragRef = useRef(0)
@@ -223,14 +334,24 @@ export function PwaShell({
     tabDragRef.current = 0
     setTabDragging(false)
     dockSwipe.current = null
-  }, [dockTab])
+  }, [dockTab, inNestedFolder])
 
   useEffect(() => {
     const el = scrollerRef.current
-    if (!el || !dockTab) return
+    if (!el || !dockTab || inNestedFolder) return
     const idx = dockOrder.indexOf(dockTab)
+    const cancelDockSwipe = () => {
+      dockSwipe.current = null
+      tabDragRef.current = 0
+      setTabDragging(false)
+      setTabDragX(0)
+    }
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return
+      if (e.touches.length !== 1) {
+        cancelDockSwipe()
+        return
+      }
+      if (document.querySelector('.ios-sheet-backdrop, .mobile-sheet-backdrop, .mobile-block-menu, .slash-menu--sheet, .palette-overlay, .ds-modal-layer, [role="dialog"]')) return
       const target = e.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable], .ProseMirror, .ios-swipe-row, [data-swiping], .ios-tk-chips, .ios-files-crumbs, .ios-prefs-tabs')) return
       const touch = e.touches[0]!
@@ -239,7 +360,11 @@ export function PwaShell({
     }
     const onMove = (e: TouchEvent) => {
       const s = dockSwipe.current
-      if (!s || e.touches.length !== 1) return
+      if (!s) return
+      if (e.touches.length !== 1) {
+        cancelDockSwipe()
+        return
+      }
       const touch = e.touches[0]!
       const dx = touch.clientX - s.x
       const dy = touch.clientY - s.y
@@ -263,34 +388,28 @@ export function PwaShell({
     }
     const onEnd = () => {
       const s = dockSwipe.current
-      dockSwipe.current = null
-      setTabDragging(false)
-      if (!s || s.axis !== 'x') {
-        tabDragRef.current = 0
-        setTabDragX(0)
-        return
-      }
       const dx = tabDragRef.current
+      cancelDockSwipe()
+      if (!s || s.axis !== 'x') return
+      if (document.querySelector('.ios-sheet-backdrop, .mobile-sheet-backdrop, .mobile-block-menu, .slash-menu--sheet, .palette-overlay, .ds-modal-layer, [role="dialog"]')) return
       const dist = Math.abs(dx)
       const fast = Math.abs(s.vx) > 380
       const rtl = document.documentElement.dir === 'rtl'
       const step = rtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1)
       const next = dockOrder[idx + step]
-      tabDragRef.current = 0
-      setTabDragX(0)
       if (next && (dist > 64 || (fast && dist > 26))) go({ name: next })
     }
     el.addEventListener('touchstart', onStart, { passive: true })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd, { passive: true })
-    el.addEventListener('touchcancel', onEnd, { passive: true })
+    el.addEventListener('touchcancel', cancelDockSwipe, { passive: true })
     return () => {
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
-      el.removeEventListener('touchcancel', onEnd)
+      el.removeEventListener('touchcancel', cancelDockSwipe)
     }
-  }, [dockTab])
+  }, [dockTab, inNestedFolder])
 
   const newTodo = onNewTodo ?? (() => void ws.newTodoList(t('New list')).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))))
 
@@ -372,10 +491,37 @@ export function PwaShell({
           onReselectTab={handleReselectTab}
           onSyncNow={() => void ws.rt.engine.cycle().catch(() => undefined)}
           onWorkspaces={onWorkspaces}
-          onSignOut={onSignOut}
+          onSignOut={handleSignOut}
         />
       )}
-      <main className={'main' + (drawerOpen && onPage ? ' drawer-open' : '')}>
+      {subEdgeSwipe.dragX !== 0 && createPortal(
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: '#000',
+            opacity: 0.2 * (1 - subEdgeSwipe.fraction),
+            pointerEvents: 'none',
+            zIndex: 18,
+            transition: subEdgeSwipe.dragging ? 'none' : 'opacity 0.24s ease',
+          }}
+        />,
+        document.body,
+      )}
+      <main
+        ref={subStageRef}
+        className={'main' + (drawerOpen && onPage ? ' drawer-open' : '')}
+        style={
+          (isSubScreen || inNestedFolder) && subEdgeSwipe.dragX
+            ? {
+              transform: `translate3d(${subEdgeSwipe.dragX}px, 0, 0)`,
+              willChange: subEdgeSwipe.dragging ? 'transform' : undefined,
+              transition: subEdgeSwipe.dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+            }
+            : undefined
+        }
+      >
         {showMobileSubHeader && <PwaSubHeader title={subTitle} onBack={mobileBack} />}
         <div ref={scrollerRef} className="scroller">
           {dockTab ? (

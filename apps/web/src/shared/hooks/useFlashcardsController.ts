@@ -60,12 +60,15 @@ function writeSort(v: DeckSort) {
  * Owns spaced-repetition scheduling, review queue, rating persistence, deck filtering/sorting,
  * review statistics, and keyboard review shortcuts (supporting both desktop Web and hardware-keyboard PWA).
  */
-export function useFlashcardsController(ws: Workspace) {
+export function useFlashcardsController(
+  ws: Workspace,
+  initial?: { query?: string; tagId?: string },
+) {
   const [data, setData] = useState<{ recs: Map<string, Rec>; times: number[] } | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [deck, setDeck] = useState<string | null>(null)
-  const [tagId, setTagId] = useState('')
-  const [query, setQuery] = useState('')
+  const [tagId, setTagId] = useState(initial?.tagId ?? '')
+  const [query, setQuery] = useState(initial?.query ?? '')
   const [sort, setSortState] = useState<DeckSort>(() => readSort())
   const [closed, setClosed] = useState<Set<string>>(() => readClosed())
   const [queue, setQueue] = useState<RawCard[]>([])

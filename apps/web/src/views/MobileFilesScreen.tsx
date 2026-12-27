@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon, MobileConfirmSheet, MobilePromptSheet, MobileSheet, MobileSheetList, SwipeDeleteRow, type MobileSheetItem } from '../ds'
 import { t } from '../i18n'
 import { useLongPress } from '../shared/hooks/useLongPress'
@@ -39,19 +39,27 @@ function FolderTile({
 export function MobileFilesScreen({
   pages,
   initialFolder = '',
+  initialShowAll = false,
+  initialQuery = '',
   ops,
   onOpen,
+  onNavigateFolder,
+  onStateChange,
   onToast,
 }: {
   pages: Page[]
   initialFolder?: string
+  initialShowAll?: boolean
+  initialQuery?: string
   ops: FileOps
   onOpen: (id: string) => void
+  onNavigateFolder?: (folderId: string) => void
+  onStateChange?: (state: { folderId: string; showAll: boolean; query: string }) => void
   onToast?: (msg: string, undo?: () => void) => void
 }) {
   const [folderId, setFolderId] = useState(initialFolder)
-  const [showAll, setShowAll] = useState(false)
-  const [query, setQuery] = useState('')
+  const [showAll, setShowAll] = useState(initialShowAll)
+  const [query, setQuery] = useState(initialQuery)
   const [addSheet, setAddSheet] = useState(false)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [actionPage, setActionPage] = useState<Page | null>(null)
@@ -60,6 +68,21 @@ export function MobileFilesScreen({
   const [moveTarget, setMoveTarget] = useState<Page | null>(null)
   const [copyMode, setCopyMode] = useState(false)
   const [moveQuery, setMoveQuery] = useState('')
+
+  useEffect(() => {
+    setFolderId(initialFolder)
+  }, [initialFolder])
+
+  useEffect(() => {
+    onStateChange?.({ folderId, showAll, query })
+  }, [folderId, showAll, query, onStateChange])
+
+  const selectFolder = (nextId: string) => {
+    setShowAll(false)
+    setQuery('')
+    if (onNavigateFolder) onNavigateFolder(nextId)
+    else setFolderId(nextId)
+  }
 
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const childrenCount = useMemo(() => {
@@ -100,9 +123,7 @@ export function MobileFilesScreen({
 
   const openNode = (p: Page) => {
     if (p.kind === 'folder') {
-      setShowAll(false)
-      setQuery('')
-      setFolderId(p.id)
+      selectFolder(p.id)
     } else {
       onOpen(p.id)
     }
@@ -110,7 +131,7 @@ export function MobileFilesScreen({
 
   const trashPage = (p: Page) => {
     ops.remove(p.id)
-    if (p.id === folderId) setFolderId(p.parentId ?? '')
+    if (p.id === folderId) selectFolder(p.parentId ?? '')
     onToast?.(t('Moved to trash'), () => ops.restore(p.id))
   }
 
@@ -194,7 +215,7 @@ export function MobileFilesScreen({
               type="button"
               className="ios-ds-icon-btn"
               aria-label={t('Back')}
-              onClick={() => setFolderId(stack.length > 1 ? stack[stack.length - 2]!.id : '')}
+              onClick={() => selectFolder(stack.length > 1 ? stack[stack.length - 2]!.id : '')}
             >
               <Icon name="chevron-left" size={18} className="ds-flip" />
             </button>
@@ -207,14 +228,14 @@ export function MobileFilesScreen({
       </header>
 
       <div className="fx-path ios-files-crumbs" aria-label={t('Path')}>
-        <button type="button" className={!currentParent ? 'is-current' : ''} onClick={() => setFolderId('')}>
+        <button type="button" className={!currentParent ? 'is-current' : ''} onClick={() => selectFolder('')}>
           <Icon name="folder" size={13} />
           <span>{t('Files')}</span>
         </button>
         {stack.map((node, i) => (
           <span key={node.id} className="ios-files-crumb-seg">
             <Icon name="chevron-right" size={12} className="ds-flip" />
-            <button type="button" className={i === stack.length - 1 ? 'is-current' : ''} onClick={() => setFolderId(node.id)}>
+            <button type="button" className={i === stack.length - 1 ? 'is-current' : ''} onClick={() => selectFolder(node.id)}>
               {node.title || t('Untitled folder')}
             </button>
           </span>

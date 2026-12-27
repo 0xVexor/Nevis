@@ -19,13 +19,21 @@ export interface PageRowModel {
  * Shared business logic controller for page listing, filtering, tag matching,
  * path derivation, word count, sorting, and incremental pagination.
  */
-export function usePagesController(pages: Page[], options?: { excludeDatabases?: boolean }) {
+export function usePagesController(
+  pages: Page[],
+  options?: {
+    excludeDatabases?: boolean
+    initialQ?: string
+    initialSort?: { key: PagesSortKey; dir: 1 | -1 }
+    initialCap?: number
+  },
+) {
   const excludeDatabases = options?.excludeDatabases ?? false
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(options?.initialQ ?? '')
   const [tags, setTags] = useState<string[]>([])
   const [status, setStatus] = useState<PagesStatusFilter>('')
-  const [cap, setCap] = useState(100)
-  const [sort, setSort] = useState<{ key: PagesSortKey; dir: 1 | -1 }>({ key: 'updatedAt', dir: -1 })
+  const [cap, setCap] = useState(options?.initialCap ?? 100)
+  const [sort, setSort] = useState<{ key: PagesSortKey; dir: 1 | -1 }>(options?.initialSort ?? { key: 'updatedAt', dir: -1 })
 
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const real = useMemo(

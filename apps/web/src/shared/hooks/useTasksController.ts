@@ -27,9 +27,12 @@ const SETTLE_MS = 700
  * Owns checklist derivation, inbox/page filtering, completion settling, task creation,
  * deletion, and new to-do list creation without duplicating persistence logic.
  */
-export function useTasksController(ws: Workspace) {
-  const [source, setSource] = useState<TaskSource>(ALL_TASKS_SOURCE)
-  const [status, setStatus] = useState<TaskStatusFilter>('all')
+export function useTasksController(
+  ws: Workspace,
+  initial?: { source?: TaskSource; status?: TaskStatusFilter },
+) {
+  const [source, setSource] = useState<TaskSource>(initial?.source ?? ALL_TASKS_SOURCE)
+  const [status, setStatus] = useState<TaskStatusFilter>(initial?.status ?? 'all')
   const [settling, setSettling] = useState<string[]>([])
   const [draft, setDraft] = useState('')
   const addingRef = useRef(false)
@@ -43,7 +46,7 @@ export function useTasksController(ws: Workspace) {
 
   const pages = useMemo(
     () => new Map(projectWorkspacePages(ws, false).map(p => [p.id, p])),
-    [ws.data, ws.search.ready, ws.search.progress.done], // eslint-disable-line react-hooks/exhaustive-deps
+    [ws.data, ws.search.ready, ws.search.revision, ws.search.progress.done], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   const raw = ws.search.tasks()

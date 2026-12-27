@@ -5,6 +5,7 @@ import { go } from '../../router'
 import { ALL_TASKS_SOURCE, useTasksController, type TaskItem } from '../../shared/hooks/useTasksController'
 import { PageIcon } from '../../shell/PageIcon'
 import type { Workspace } from '../../workspace'
+import { getPwaWorkspaceContext } from '../navigation/pwaNavigation'
 
 /**
  * Installed PWA Tasks presentation.
@@ -14,7 +15,9 @@ import type { Workspace } from '../../workspace'
 export function PwaTasks({ ws }: { ws: Workspace }) {
   const [actionTask, setActionTask] = useState<TaskItem | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const saved = getPwaWorkspaceContext(ws.ws).tasks
   const {
+    source,
     setSource,
     status,
     setStatus,
@@ -38,14 +41,21 @@ export function PwaTasks({ ws }: { ws: Workspace }) {
     newList,
     toggle,
     removeTask,
-  } = useTasksController(ws)
+  } = useTasksController(ws, { source: saved.source, status: saved.status })
+
+  useEffect(() => {
+    getPwaWorkspaceContext(ws.ws).tasks = { source, status }
+  }, [ws.ws, source, status])
 
   const mobileList = status === 'active' ? open : status === 'done' ? done : [...open, ...done]
   const allChipActive = current.kind === 'all'
   const inboxChipActive = current.kind === 'inbox'
   const sourceKey = current.kind === 'page' ? `page:${current.id}` : current.kind
+  const prevSourceKeyRef = useRef(sourceKey)
 
   useEffect(() => {
+    if (prevSourceKeyRef.current === sourceKey) return
+    prevSourceKeyRef.current = sourceKey
     const scroller = rootRef.current?.closest<HTMLElement>('.scroller')
     if (scroller && scroller.scrollTop > 0) scroller.scrollTop = 0
   }, [sourceKey])
