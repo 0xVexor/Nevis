@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Toast } from '../ds'
+import { Button, Icon, Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
 import { useWorkspaceController } from '../shared/hooks/useWorkspaceController'
@@ -107,9 +107,25 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       if (!page) {
         const trashed = ws.data.pages.some(p => p.id === selected)
         if (!trashed && (!status || (status.online && !status.lastSyncAt))) return routeLoading
-        return <p className="small screen">{trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
+        return (
+          <div className="ios-unsupported-screen" data-testid={trashed ? 'page-trashed-fallback' : 'page-missing-fallback'}>
+            <div className="ios-empty-card" role="status">
+              <span className="ios-empty-ic"><Icon name={trashed ? 'trash' : 'file'} size={26} /></span>
+              <b>{trashed ? t('This page is in the trash') : t('Page not found')}</b>
+              <p>{trashed ? t('This page is in the trash (restore it from the trash screen).') : t('Page not found.')}</p>
+              <div className="ios-unsupported-acts">
+                <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new Event('nevis:mobile-back'))}>{t('Back')}</Button>
+                {trashed ? (
+                  <Button size="sm" onClick={() => go({ name: 'trash' })}>{t('Trash')}</Button>
+                ) : (
+                  <Button size="sm" onClick={() => go({ name: 'home' })}>{t('Home')}</Button>
+                )}
+              </div>
+            </div>
+          </div>
+        )
       }
-      if (ws.isFolder(page.id)) return <PwaFiles ws={ws} initialFolder={page.id} />
+      if (ws.isFolder(page.id)) return <PwaFiles ws={ws} initialFolder={page.id} routeMode="page" />
       return (
         <Suspense fallback={routeLoading}>
           <PwaEditor key={`${page.id}:${ws.reopenCount(page.id)}`} ws={ws} id={page.id} title={page.title} />
@@ -131,8 +147,21 @@ export function PwaApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
       )
     }
     if (route.name === 'templates') return <Suspense fallback={routeLoading}><PwaTemplates ws={ws} /></Suspense>
-    if (route.name === 'settings') return <Suspense fallback={routeLoading}><PwaSettings ws={ws} onWorkspaces={onWorkspaces} /></Suspense>
-    if (route.name === 'files') return <PwaFiles ws={ws} />
+    if (route.name === 'settings') {
+      return (
+        <Suspense fallback={routeLoading}>
+          <PwaSettings
+            ws={ws}
+            tab={route.tab}
+            workspaceName={workspaceName}
+            online={status?.online ?? navigator.onLine}
+            syncing={(status?.unsaved ?? 0) > 0 || (status?.outbox ?? 0) > 0}
+            onWorkspaces={onWorkspaces}
+          />
+        </Suspense>
+      )
+    }
+    if (route.name === 'files') return <PwaFiles ws={ws} initialFolder={route.folder ?? ''} routeMode="files" />
     if (route.name === 'graph') return <Suspense fallback={routeLoading}><PwaGraph ws={ws} currentId={lastPageId} /></Suspense>
     if (route.name === 'cards') return <Suspense fallback={routeLoading}><PwaFlashcards ws={ws} /></Suspense>
     if (route.name === 'tasks') return <PwaTasks ws={ws} />
