@@ -187,13 +187,18 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
     )
   }
 
+  const canMutateReadOnly = !doc.diverged && !doc.locked && doc.state === 'ready'
+
   const handleReadClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (editing || doc.diverged) return
-    handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, () => { void ws.flushAll() })
+    if (editing) return
+    handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, {
+      canMutate: canMutateReadOnly,
+      onMutate: () => { void ws.flushAll() },
+    })
   }
 
   const handleReadDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (editing || doc.diverged || !doc.editor) return
+    if (editing || reader || !canMutateReadOnly || !doc.editor) return
     const target = event.target as HTMLElement | null
     if (target?.closest('a, button, input, label, select')) return
     const coords = doc.editor.view.posAtCoords({ left: event.clientX, top: event.clientY })

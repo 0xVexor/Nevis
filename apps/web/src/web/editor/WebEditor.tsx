@@ -235,8 +235,11 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           data-testid="editor"
           ref={doc.hostRef}
           onClickCapture={event => {
-            if (!reader || doc.diverged) return
-            handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, () => { void ws.flushAll() })
+            if (!reader) return
+            handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, {
+              canMutate: !doc.diverged && !doc.locked && doc.state === 'ready',
+              onMutate: () => { void ws.flushAll() },
+            })
           }}
         />
         {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><WebImageBubble editor={doc.editor} /></>}
