@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { DocHandle } from '@nevis/core'
 import { closeCommandPalette } from '../../editor/commandPalette'
@@ -55,6 +55,9 @@ export function useWorkspaceDocument(
   options?: { filterLinkPage?: (page: { id: string; title: string }) => boolean },
 ): WorkspaceDocumentState {
   const hostRef = useRef<HTMLDivElement | null>(null)
+  const deferredOpenRef = useRef(false)
+  const [hostMounted, setHostMounted] = useState(0)
+  const reqGenRef = useRef(0)
   const [state, setState] = useState<'loading' | 'ready' | 'needs-update' | 'error'>('loading')
   const [retryTick, setRetryTick] = useState(0)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -68,6 +71,8 @@ export function useWorkspaceDocument(
   const [pinErr, setPinErr] = useState(false)
   const [bioReady, setBioReady] = useState(false)
   const [bioEnrolled, setBioEnrolled] = useState(() => hasBiometricEnrolled())
+  const filterLinkPageRef = useRef(options?.filterLinkPage)
+  filterLinkPageRef.current = options?.filterLinkPage
 
   usePageLockState()
   const locked = isPageCurrentlyLocked(ws, id)
@@ -77,18 +82,36 @@ export function useWorkspaceDocument(
     if (document.activeElement !== titleInput.current) setName(title)
   }, [id, title])
 
+  // Re-trigger mount effect only when a previous open attempt was deferred because hostRef was unmounted (e.g. error retry).
   useEffect(() => {
-    if (locked || !hostRef.current) return
+    if (deferredOpenRef.current && !locked && state === 'loading' && hostRef.current) {
+      deferredOpenRef.current = false
+      setHostMounted(n => n + 1)
+    }
+  }, [locked, state])
+
+  useEffect(() => {
+    if (locked) return
+    if (!hostRef.current) {
+      deferredOpenRef.current = true
+      return
+    }
+    deferredOpenRef.current = false
+    const gen = ++reqGenRef.current
+    const hostEl = hostRef.current
     let ed: Editor | null = null
     let handle: DocHandle | null = null
     let dead = false
     setState('loading')
     setEditor(null)
     void ws.openDoc(id).then(h => {
-      if (dead || !hostRef.current) { void ws.closeDoc(id); return }
+      if (dead || gen !== reqGenRef.current || !hostEl.isConnected || h.isClosed) {
+        void ws.closeDoc(id)
+        return
+      }
       handle = h
       if (h.needsUpdate) { setState('needs-update'); return }
-      const filterLinkPage = options?.filterLinkPage
+      const filterLinkPage = filterLinkPageRef.current
       const editorHost = filterLinkPage
         ? {
           rt: ws.rt,
@@ -98,21 +121,32 @@ export function useWorkspaceDocument(
           onOpenPage: ws.onOpenPage,
         }
         : ws
-      ed = createWorkspaceEditor(editorHost, h.ydoc, hostRef.current, true, () => setVoiceOpen(true))
+      ed = createWorkspaceEditor(editorHost, h.ydoc, hostEl, true, () => setVoiceOpen(true))
       const tpl = ws.takeTemplate(id)
       if (tpl && ed.isEmpty) ed.commands.setContent(tpl as never)
       ;(window as unknown as { __editor?: Editor }).__editor = ed
       setEditor(ed)
       setState('ready')
     }).catch(() => {
-      if (!dead) setState('error')
+      if (!dead && gen === reqGenRef.current) setState('error')
     })
     return () => {
       dead = true
-      if (ed) { closeCommandPalette(ed); ed.destroy() }
+      if (ed) {
+        closeCommandPalette(ed)
+        if ((window as unknown as { __editor?: Editor }).__editor === ed) {
+          delete (window as unknown as { __editor?: Editor }).__editor
+        }
+        ed.destroy()
+      }
       if (handle) void ws.closeDoc(id)
     }
-  }, [ws, id, locked, retryTick])
+  }, [ws, id, locked, retryTick, hostMounted])
+
+  const retry = useCallback(() => {
+    setState('loading')
+    setRetryTick(n => n + 1)
+  }, [])
 
   const meta = projectWorkspacePages(ws).find(p => p.id === id)
   const setCover = (c: Cover | undefined) => void ws.setMeta(id, { cover: c ? JSON.stringify(c) : null })
@@ -179,7 +213,7 @@ export function useWorkspaceDocument(
   return {
     hostRef,
     state,
-    retry: () => setRetryTick(n => n + 1),
+    retry,
     editor,
     meta,
     name,
