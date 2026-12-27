@@ -7,6 +7,7 @@ import { VoiceRecorder } from '../../editor/VoiceRecorder'
 import { t } from '../../i18n'
 import { WebImageBubble } from './WebImageBubble'
 import { LayoutControls } from '../../LayoutControls'
+import { handleReadOnlyEditorClick } from '../../shared/editor/readOnlyInteractions'
 import { useWorkspaceDocument } from '../../shared/editor/useWorkspaceDocument'
 import { ago } from '../../shell/ago'
 import { CoverBanner, CoverPicker } from '../../shell/Cover'
@@ -229,7 +230,15 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
             <span>{t('Opening…')}</span>
           </div>
         )}
-        <div className="ec editor" data-testid="editor" ref={doc.hostRef} />
+        <div
+          className="ec editor"
+          data-testid="editor"
+          ref={doc.hostRef}
+          onClickCapture={event => {
+            if (!reader || doc.diverged) return
+            handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, () => { void ws.flushAll() })
+          }}
+        />
         {doc.editor && !reader && !doc.diverged && <><TableBubble editor={doc.editor} /><WebImageBubble editor={doc.editor} /></>}
         <Backlinks ws={ws} id={id} />
       </div>

@@ -7,6 +7,7 @@ import { MobileBlockBar } from '../../editor/MobileBlockBar'
 import { VoiceRecorder } from '../../editor/VoiceRecorder'
 import { t } from '../../i18n'
 import { PwaImageBubble } from './PwaImageBubble'
+import { handleReadOnlyEditorClick } from '../../shared/editor/readOnlyInteractions'
 import { useWorkspaceDocument } from '../../shared/editor/useWorkspaceDocument'
 import { ago } from '../../shell/ago'
 import { CoverBanner, CoverPicker } from '../../shell/Cover'
@@ -186,35 +187,9 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
     )
   }
 
-  const handleReadClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (editing || doc.diverged || !doc.editor || !doc.hostRef.current) return
-    const target = event.target as HTMLElement | null
-    const taskLi = target?.closest<HTMLElement>('li[data-type="taskItem"]')
-    const check = target?.closest('input[type="checkbox"], li[data-type="taskItem"] > label')
-    if (taskLi && check) {
-      event.preventDefault()
-      const all = [...doc.hostRef.current.querySelectorAll('li[data-type="taskItem"]')]
-      const targetIdx = all.indexOf(taskLi)
-      if (targetIdx < 0) return
-      let seen = 0
-      doc.editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'taskItem') {
-          if (seen === targetIdx) {
-            doc.editor!.view.dispatch(doc.editor!.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
-            return false
-          }
-          seen++
-        }
-        return true
-      })
-      return
-    }
-    const toggleEl = target?.closest('.toggle')
-    if (toggleEl && (target?.closest('.toggle-btn') || target?.closest('.toggle-body > :first-child'))) {
-      event.preventDefault()
-      event.stopPropagation()
-      toggleEl.classList.toggle('open')
-    }
+  const handleReadClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (editing || doc.diverged) return
+    handleReadOnlyEditorClick(event, doc.editor, doc.hostRef.current, () => { void ws.flushAll() })
   }
 
   const handleReadDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -471,7 +446,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
               <span>{t('Opening…')}</span>
             </div>
           )}
-          <div className="ec editor" data-testid="editor" ref={doc.hostRef} onClick={handleReadClick} onDoubleClick={handleReadDoubleClick} />
+          <div className="ec editor" data-testid="editor" ref={doc.hostRef} onClickCapture={handleReadClickCapture} onDoubleClick={handleReadDoubleClick} />
           {doc.editor && !doc.diverged && <PwaImageBubble editor={doc.editor} />}
           <Backlinks ws={ws} id={id} filterPage={p => !isPwaUnsupportedPage(p, ws)} />
         </div>

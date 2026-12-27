@@ -602,6 +602,43 @@ test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
     await expect(page.getByTestId('leave-reader')).toHaveCount(0)
     await expect(page.locator('.mobile-page-header .ios-edit-pill')).toBeVisible()
 
+    // 1b. Todo checkboxes toggle cleanly in BOTH default reading view (!editing) and explicit Reader Mode
+    await page.locator('.mobile-page-header .ios-edit-pill').click()
+    await page.evaluate(() => {
+      const ed = (window as unknown as { __editor?: { commands: { setContent: (html: string) => void } } }).__editor
+      ed?.commands.setContent(
+        '<ul data-type="taskList">' +
+          '<li data-type="taskItem" data-checked="false"><p>کار اول</p></li>' +
+          '<li data-type="taskItem" data-checked="true"><p>کار دوم</p></li>' +
+        '</ul>',
+      )
+    })
+    await page.locator('.mobile-page-header .ios-done-pill').click()
+    const taskItems = page.locator('[data-testid="editor"] ul[data-type="taskList"] > li')
+    await expect(taskItems).toHaveCount(2)
+    await expect(taskItems.nth(0)).toHaveAttribute('data-checked', 'false')
+    await expect(taskItems.nth(1)).toHaveAttribute('data-checked', 'true')
+
+    // Click checkbox in default non-editing reading view -> toggles without entering edit mode
+    await taskItems.nth(0).locator('input[type="checkbox"]').click()
+    await expect(taskItems.nth(0)).toHaveAttribute('data-checked', 'true')
+    await expect(taskItems.nth(0).locator('input[type="checkbox"]')).toBeChecked()
+    await expect(page.locator('.mobile-page-header .ios-edit-pill')).toBeVisible()
+
+    // Click label in explicit Reader Mode -> toggles second item to unchecked
+    await page.evaluate(() => window.dispatchEvent(new Event('toggle-reader')))
+    await expect(page.getByTestId('leave-reader')).toBeVisible()
+    await taskItems.nth(1).locator(':scope > label').click()
+    await expect(taskItems.nth(1)).toHaveAttribute('data-checked', 'false')
+    await expect(taskItems.nth(1).locator('input[type="checkbox"]')).not.toBeChecked()
+
+    // Reload and verify both read-only toggles persisted to storage
+    await page.waitForTimeout(400)
+    await page.reload()
+    await expect(page.getByTestId('title')).toBeVisible()
+    await expect(taskItems.nth(0)).toHaveAttribute('data-checked', 'true')
+    await expect(taskItems.nth(1)).toHaveAttribute('data-checked', 'false')
+
     // 2. Edit-mode delayed scroll protection: enter Edit at scrollTop 0, simulate delayed browser jump to 370 -> restored to 0
     await page.locator('.mobile-page-header .ios-edit-pill').click()
     const body = page.getByTestId('editor').locator('.ProseMirror')
