@@ -170,7 +170,8 @@ html[data-app="pwa"] {
     width: 100% !important;
     min-width: 0 !important;
   }
-  /* Standalone page/file icon tiles on mobile match iOS (single borderless accent-tinted rounded square).
+  /* Standalone page/file icon tiles on mobile match iOS (single borderless tinted rounded square).
+     Explicit user-selected icon colors are preserved via --tone; automatic icons follow --ds-accent.
      Nested .pg-ic.tile inside outer icon containers stay transparent with zero duplicate background/border/shadow. */
   .pg-ic.tile {
     border: 0;
@@ -178,6 +179,10 @@ html[data-app="pwa"] {
     box-shadow: none;
     background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
     color: var(--ds-accent);
+  }
+  .pg-ic.tile[data-icon-color='explicit'] {
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    color: var(--tone);
   }
   .pg-ic.tile svg {
     color: inherit;

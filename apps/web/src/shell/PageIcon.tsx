@@ -22,10 +22,16 @@ export function PageIcon({ page, standardFolderIcon = false }: { page: Pick<Page
     )
   }
   // a glyph name the app does not know would draw an empty tile: show the page's default icon instead
-  const icon = page.icon && isGlyph(page.icon) && !Object.hasOwn(GLYPHS, parseIcon(page.icon).name ?? '') ? undefined : page.icon
+  const parsed = page.icon && isGlyph(page.icon) ? parseIcon(page.icon) : null
+  const icon = page.icon && isGlyph(page.icon) && !Object.hasOwn(GLYPHS, parsed?.name ?? '') ? undefined : page.icon
   if (icon && !isGlyph(icon)) return <span className="pg-ic emoji">{iconNode(icon, 15)}</span>
+  const explicitColor = icon && parsed?.color ? parsed.color : undefined
   return (
-    <span className="pg-ic tile" style={{ ['--tone' as string]: (icon && isGlyph(icon) && parseIcon(icon).color) || toneOf(page.id) }}>
+    <span
+      className="pg-ic tile"
+      data-icon-color={explicitColor ? 'explicit' : 'auto'}
+      style={{ ['--tone' as string]: explicitColor || toneOf(page.id) }}
+    >
       {icon ? (
         iconNode(icon, 14)
       ) : page.kind === 'folder' ? (
