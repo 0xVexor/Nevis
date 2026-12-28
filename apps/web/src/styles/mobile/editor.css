@@ -34,27 +34,39 @@ html[data-app="pwa"] {
     margin-inline: auto;
     padding: 60px 20px calc(120px + env(safe-area-inset-bottom));
   }
-  .app[data-mobile-page] .pg-head { padding-top: 0; }
+  .app[data-mobile-page] .cover {
+    block-size: 164px;
+    border-radius: var(--ios-card-r, 16px);
+    margin-block-end: 12px;
+  }
+  .app[data-mobile-page] .pg-head {
+    padding-top: 0;
+    gap: 10px;
+  }
+  .app[data-mobile-page] .page-cols.has-cover .pg-head {
+    padding-top: 4px;
+  }
+  .app[data-mobile-page] .page-cols.has-cover .pg-head:has(.pg-icon) {
+    padding-top: 38px;
+  }
   .app[data-mobile-page] .pg-add {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 8px;
+    margin: 0;
+    opacity: 1;
   }
   .app[data-mobile-page] .pg-add button {
-    border: 0;
-    background: var(--ds-sunk);
+    border: 1px solid var(--ds-line);
+    background: var(--ds-raised);
     color: var(--ds-text-2);
     font-size: 13px;
     font-weight: 500;
-    padding: 6px 11px;
-    border-radius: var(--ios-sm-r);
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
   }
   .app[data-mobile-page]:not([data-mobile-editing]) .pg-add { display: none; }
-  .app[data-mobile-page][data-mobile-editing] .cover-acts {
-    opacity: 1;
-    pointer-events: auto;
-  }
   .app[data-mobile-page] .pg-icon {
     min-width: 44px;
     width: 44px;
@@ -63,12 +75,45 @@ html[data-app="pwa"] {
     outline: 0;
     box-shadow: none;
     border-radius: var(--ios-tile-r);
-    background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
-    color: var(--ds-accent);
+    background: color-mix(in srgb, var(--icon-tone, var(--ds-accent)) 13%, transparent);
+    color: var(--icon-tone, var(--ds-accent));
     display: grid;
     place-items: center;
     padding: 0;
     flex-shrink: 0;
+  }
+  .app[data-mobile-page] .pg-icon .pg-icon-glyph {
+    font-size: 26px;
+    line-height: 1;
+  }
+  /* With a cover, the page icon sits cleanly on the cover's lower edge with an opaque cutout ring
+     so it stays 100% legible over any bright or dark cover and never overlaps the title. */
+  .app[data-mobile-page] .page-cols.has-cover .pg-icon {
+    position: absolute;
+    inset-block-start: -38px;
+    inset-inline-start: 14px;
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: var(--ds-raised);
+    border: 1px solid var(--ds-line);
+    outline: 3.5px solid var(--ds-bg);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  }
+  .app[data-mobile-page] .page-cols.has-cover .pg-icon .pg-icon-glyph {
+    font-size: 34px;
+  }
+  :root[data-covers='off'] .app[data-mobile-page] .page-cols.has-cover .pg-head:has(.pg-icon) {
+    padding-top: 0;
+  }
+  :root[data-covers='off'] .app[data-mobile-page] .page-cols.has-cover .pg-icon {
+    position: static;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--icon-tone, var(--ds-accent)) 13%, transparent);
   }
   .app[data-mobile-page] .pg-props {
     margin-bottom: 12px;

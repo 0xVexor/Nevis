@@ -62,23 +62,52 @@ html[data-app="pwa"] {
     position: fixed;
     inset: 0;
     z-index: 120;
-    background: rgba(0, 0, 0, 0.34);
+    background: rgba(0, 0, 0, 0.36);
     display: flex;
     align-items: flex-end;
     justify-content: center;
+    overscroll-behavior: contain;
+  }
+  &[data-sheet-keyboard] .ios-sheet-backdrop {
+    top: var(--sheet-visible-top, 0px);
+    height: var(--sheet-visible-height, 100%);
+    bottom: auto;
   }
   .ios-sheet {
     width: 100%;
     max-width: 540px;
-    max-height: 82dvh;
+    max-height: min(80dvh, calc(var(--sheet-visible-height, 100dvh) - env(safe-area-inset-top) - 16px));
     overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--ds-bg);
     border-top-left-radius: max(18px, var(--ios-card-r, 18px));
     border-top-right-radius: max(18px, var(--ios-card-r, 18px));
     border-top: 1px solid var(--ds-line);
-    padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
+    padding: 10px 18px calc(20px + env(safe-area-inset-bottom));
     box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.16);
     animation: ios-sheet-up 0.18s var(--ds-ease);
+  }
+  .ios-sheet--fixed {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: min(80dvh, calc(var(--sheet-visible-height, 100dvh) - env(safe-area-inset-top) - 16px));
+  }
+  &[data-sheet-keyboard] .ios-sheet--fixed {
+    padding-bottom: 14px;
+    height: min(92%, calc(var(--sheet-visible-height, 100dvh) - 12px));
+    max-height: calc(var(--sheet-visible-height, 100dvh) - 12px);
+  }
+  .ios-sheet--fixed .ios-sheet-handle,
+  .ios-sheet--fixed .ios-sheet-head {
+    flex: none;
+  }
+  .ios-sheet--fixed .ios-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
   @media (min-width: 680px) {
     .ios-sheet-backdrop { align-items: center; padding: 20px; }
@@ -86,6 +115,9 @@ html[data-app="pwa"] {
       border-radius: max(18px, var(--ios-card-r, 18px));
       border: 1px solid var(--ds-line);
       padding-bottom: 20px;
+    }
+    .ios-sheet--fixed {
+      height: min(620px, 80dvh);
     }
   }
   .ios-sheet-handle {
