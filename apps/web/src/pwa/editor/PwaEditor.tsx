@@ -1,9 +1,10 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Button, ChipButton, dirOf, Icon, PageIconPicker, PropertyList, PropertyRow, Tag } from '../../ds'
 import { iconNode, isGlyph, parseIcon } from '../../ds/iconSet'
 import { EditorMenus } from '../../editor/EditorMenus'
 import { MobileBlockBar } from '../../editor/MobileBlockBar'
+import { dismissActiveSuggestion } from '../../editor/suggestionSession'
 import { VoiceRecorder } from '../../editor/VoiceRecorder'
 import { t } from '../../i18n'
 import { PwaImageBubble } from './PwaImageBubble'
@@ -12,7 +13,6 @@ import { useWorkspaceDocument } from '../../shared/editor/useWorkspaceDocument'
 import { ago } from '../../shell/ago'
 import { CoverBanner, CoverPicker } from '../../shell/Cover'
 import { PageChrome } from '../../shell/pageChrome'
-import { toneOf } from '../../shell/PageIcon'
 import { PageStatusChip } from '../../shell/PageStatusChip'
 import { Backlinks } from '../../views/Backlinks'
 import type { Workspace } from '../../workspace'
@@ -27,25 +27,30 @@ import { usePwaViewportHandle } from '../platform/PwaViewportProvider'
  * when the keyboard appears/dismisses, orientation changes, or bottom sheets open.
  */
 export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title: string }) {
+  const prepareForPickerRef = useRef<() => void>(() => {})
   const doc = useWorkspaceDocument(ws, id, title, {
     filterLinkPage: p => !isPwaUnsupportedId(ws, p.id),
+    onBeforeOpenCover: () => prepareForPickerRef.current(),
   })
   const viewportHandle = usePwaViewportHandle()
   const { save, reader } = useContext(PageChrome)
   const [editing, setEditing] = useState(false)
+  const [repositioningCover, setRepositioningCover] = useState(false)
   const editScrollGuardCleanupRef = useRef<(() => void) | null>(null)
-  useEffect(() => { setEditing(false) }, [id])
-  useEffect(() => { if (reader) setEditing(false) }, [reader])
+  const savedPickerStateRef = useRef<{ scrollTop: number; selection: { from: number; to: number } | null } | null>(null)
+  useEffect(() => { setEditing(false); setPicker(null); setRepositioningCover(false) }, [id])
+  useEffect(() => { if (reader) { setEditing(false); setPicker(null); setRepositioningCover(false) } }, [reader])
   useEffect(() => () => { editScrollGuardCleanupRef.current?.() }, [])
 
-  const dismissEditorKeyboard = () => {
+  const dismissEditorKeyboard = useCallback(() => {
     doc.titleInput.current?.blur()
     if (doc.editor && !doc.editor.isDestroyed) {
+      dismissActiveSuggestion(doc.editor)
       doc.editor.commands.blur()
       doc.editor.view.dom.blur()
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  }
+  }, [doc.editor, doc.titleInput])
 
   const [picker, setPicker] = useState<DOMRect | null>(null)
   const [tagDraft, setTagDraft] = useState('')
@@ -54,6 +59,43 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   const pageColsRef = useRef<HTMLDivElement>(null)
   const backedRef = useRef(false)
   useEffect(() => { backedRef.current = false }, [id])
+
+  const prepareForPicker = useCallback(() => {
+    const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
+    const selection = doc.editor && !doc.editor.isDestroyed
+      ? { from: doc.editor.state.selection.from, to: doc.editor.state.selection.to }
+      : null
+    savedPickerStateRef.current = { scrollTop: scroller?.scrollTop ?? 0, selection }
+    dismissEditorKeyboard()
+  }, [doc.editor, dismissEditorKeyboard])
+  prepareForPickerRef.current = prepareForPicker
+
+  const restoreAfterPickerClose = useCallback(() => {
+    const saved = savedPickerStateRef.current
+    savedPickerStateRef.current = null
+    if (!saved) return
+    dismissEditorKeyboard()
+    if (saved.selection) doc.restoreSelectionSilently(saved.selection)
+    const scroller = pageColsRef.current?.closest<HTMLElement>('.scroller')
+    if (scroller) {
+      const targetTop = saved.scrollTop
+      requestAnimationFrame(() => {
+        if (Math.abs(scroller.scrollTop - targetTop) > 4) scroller.scrollTop = targetTop
+      })
+    }
+  }, [dismissEditorKeyboard, doc])
+
+  const closeIconPicker = useCallback(() => {
+    setPicker(null)
+    restoreAfterPickerClose()
+  }, [restoreAfterPickerClose])
+
+  const closeCoverPicker = useCallback(() => {
+    doc.setCoverMenu(null)
+    restoreAfterPickerClose()
+  }, [doc, restoreAfterPickerClose])
+
+  const pickerOverlayActive = Boolean(picker || doc.coverMenu || repositioningCover)
 
   const goBack = () => {
     if (backedRef.current) return
@@ -64,7 +106,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   }
 
   const edgeSwipe = useEdgeSwipeBack(pageColsRef, {
-    enabled: true,
+    enabled: !repositioningCover,
     resetKey: id,
     editing,
     onBack: goBack,
@@ -344,30 +386,105 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
         </header>
         <div className={'page' + (doc.findOpen ? ' finding' : '')}>
           {doc.findBar}
-          {doc.meta?.cover && <CoverBanner cover={doc.meta.cover} onChange={doc.setCoverMenu} onRemove={() => doc.setCover(undefined)} />}
+          {doc.meta?.cover && (
+            <CoverBanner
+              cover={doc.meta.cover}
+              mobile
+              editable={editing && !reader && canMutateReadOnly}
+              onBeforeAction={prepareForPicker}
+              onChange={rect => { prepareForPicker(); doc.setCoverMenu(rect) }}
+              onRemove={() => void doc.setCover(undefined)}
+              onReposition={pos => void doc.repositionCover(pos)}
+              onRepositionStateChange={setRepositioningCover}
+            />
+          )}
           <header className="pg-head">
-            {(!doc.meta?.icon || !doc.meta.cover) && (
+            {editing && !reader && canMutateReadOnly && (!doc.meta?.icon || !doc.meta.cover) && (
               <div className="pg-add">
-                {!doc.meta?.icon && <Button size="sm" variant="ghost" data-testid="add-icon" icon={<Icon name="sparkles" size={14} />} onClick={e => { dismissEditorKeyboard(); setPicker(e.currentTarget.getBoundingClientRect()) }}>{t('Add icon')}</Button>}
-                {!doc.meta?.cover && <Button size="sm" variant="ghost" data-testid="add-cover" icon={<Icon name="image" size={14} />} onClick={e => { dismissEditorKeyboard(); doc.setCoverMenu(e.currentTarget.getBoundingClientRect()) }}>{t('Add cover')}</Button>}
+                {!doc.meta?.icon && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid="add-icon"
+                    icon={<Icon name="sparkles" size={14} />}
+                    onClick={e => {
+                      prepareForPicker()
+                      setPicker(e.currentTarget.getBoundingClientRect())
+                    }}
+                  >
+                    {t('Add icon')}
+                  </Button>
+                )}
+                {!doc.meta?.cover && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid="add-cover"
+                    icon={<Icon name="image" size={14} />}
+                    onClick={e => {
+                      prepareForPicker()
+                      doc.setCoverMenu(e.currentTarget.getBoundingClientRect())
+                    }}
+                  >
+                    {t('Add cover')}
+                  </Button>
+                )}
               </div>
             )}
             {picker && (
-              <PwaBottomSheet open title={t('Choose icon')} onClose={() => setPicker(null)}>
-                <PageIconPicker current={doc.meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} />
+              <PwaBottomSheet open layout="fixed" title={t('Choose icon')} onClose={closeIconPicker}>
+                <PageIconPicker
+                  variant="sheet"
+                  recentScope={ws.ws}
+                  current={doc.meta?.icon}
+                  onPick={(e, close = true) => {
+                    void doc.setIcon(e)
+                    if (close) closeIconPicker()
+                  }}
+                  onClear={() => {
+                    void doc.setIcon('')
+                    closeIconPicker()
+                  }}
+                />
               </PwaBottomSheet>
             )}
-            {doc.coverMenu && (
-              <PwaBottomSheet open title={t('Cover')} onClose={() => doc.setCoverMenu(null)}>
-                <CoverPicker page={doc.meta!} onPick={doc.setCover} onClose={() => doc.setCoverMenu(null)} />
+            {doc.coverMenu && doc.meta && (
+              <PwaBottomSheet open layout="fixed" title={t('Choose cover')} onClose={closeCoverPicker}>
+                <CoverPicker
+                  variant="sheet"
+                  page={doc.meta}
+                  onUploadStart={dismissEditorKeyboard}
+                  onPick={c => doc.setCover(c)}
+                  onClose={closeCoverPicker}
+                />
               </PwaBottomSheet>
             )}
             <div className="pg-title-row" dir={doc.meta?.titleDir ?? dirOf(doc.name)}>
-              {doc.meta?.icon && (
-                <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => { dismissEditorKeyboard(); setPicker(e.currentTarget.getBoundingClientRect()) }}>
-                  <span className="pg-icon-glyph" style={isGlyph(doc.meta.icon) ? { color: parseIcon(doc.meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(doc.meta.icon, 40)}</span>
-                </button>
-              )}
+              {doc.meta?.icon && (() => {
+                const iconParsed = isGlyph(doc.meta.icon) ? parseIcon(doc.meta.icon) : null
+                const explicitColor = iconParsed?.color
+                return (
+                  <button
+                    type="button"
+                    className="pg-icon"
+                    data-testid="page-icon"
+                    data-icon-color={explicitColor ? 'explicit' : 'auto'}
+                    style={explicitColor ? ({ ['--icon-tone' as string]: explicitColor } as CSSProperties) : undefined}
+                    disabled={!editing || !canMutateReadOnly || reader}
+                    aria-label={t('Change icon')}
+                    title={t('Change icon')}
+                    onClick={e => {
+                      if (!editing || !canMutateReadOnly || reader) return
+                      prepareForPicker()
+                      setPicker(e.currentTarget.getBoundingClientRect())
+                    }}
+                  >
+                    <span className="pg-icon-glyph" style={explicitColor ? { color: explicitColor } : undefined}>
+                      {iconNode(doc.meta.icon, doc.meta.cover ? 34 : 26)}
+                    </span>
+                  </button>
+                )
+              })()}
               <h1 className="pg-print-title" dir={doc.meta?.titleDir ?? (doc.name.trim() ? 'auto' : undefined)}>{doc.name.trim() || t('Untitled')}</h1>
               <textarea
                 className="pg-title"
@@ -455,7 +572,7 @@ export function PwaEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           {doc.editor && !doc.diverged && <PwaImageBubble editor={doc.editor} />}
           <Backlinks ws={ws} id={id} filterPage={p => !isPwaUnsupportedPage(p, ws)} />
         </div>
-        {editing && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} viewport={viewportHandle} />}
+        {editing && !pickerOverlayActive && doc.editor && !doc.diverged && <MobileBlockBar editor={doc.editor} titleTarget={doc.titleTarget} viewport={viewportHandle} />}
       </div>
     </>
   )

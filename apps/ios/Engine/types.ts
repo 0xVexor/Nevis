@@ -78,6 +78,8 @@ declare global {
       messageHandlers?: {
         editorAccess?: WebKitMessageHandler
         pickImage?: WebKitMessageHandler
+        pickCoverImage?: WebKitMessageHandler
+        dismissKeyboard?: WebKitMessageHandler
         recordVoice?: WebKitMessageHandler
         openUrl?: WebKitMessageHandler
         sheetColor?: WebKitMessageHandler

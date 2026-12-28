@@ -132,7 +132,18 @@ export function PwaViewportProvider({ children, onPage = false }: { children: Re
       // routes, remove all JS viewport overrides so CSS 100vh/100% owns full standalone height.
       const appRoot = document.querySelector<HTMLElement>('.app.pwa-app')
       const pageRoot = document.querySelector<HTMLElement>('.app[data-mobile-page]')
-      const viewportPinned = Boolean(pageRoot) && scale === 1 && (keyboardOpen || visualDrop > 40)
+      const sheetOpen = Boolean(document.querySelector('.ios-sheet-backdrop'))
+      const docEl = document.documentElement
+      if (sheetOpen && scale === 1 && (keyboardOpen || visualDrop > 40)) {
+        docEl.setAttribute('data-sheet-keyboard', '')
+        docEl.style.setProperty('--sheet-visible-height', `${vh}px`)
+        docEl.style.setProperty('--sheet-visible-top', `${offsetTop}px`)
+      } else {
+        docEl.removeAttribute('data-sheet-keyboard')
+        docEl.style.removeProperty('--sheet-visible-height')
+        docEl.style.removeProperty('--sheet-visible-top')
+      }
+      const viewportPinned = Boolean(pageRoot) && !sheetOpen && scale === 1 && (keyboardOpen || visualDrop > 40)
       if (pageRoot && viewportPinned) {
         pageRoot.toggleAttribute('data-keyboard', keyboardOpen)
         pageRoot.setAttribute('data-viewport-pinned', '')

@@ -4,7 +4,7 @@ const MODAL_OPEN_SELECTOR =
   '.ios-sheet-backdrop, .mobile-sheet-backdrop, .mobile-block-menu, .slash-menu--sheet, .palette-overlay, .ds-modal-layer, .lightbox, .drawing-modal, [role="dialog"]'
 
 const IGNORE_SWIPE_TARGET_SELECTOR =
-  'input, textarea, select, [data-swiping], .ios-tk-chips, .ios-files-crumbs, .ios-set-swatches, .ios-fc-tags, .tableWrapper, pre, .mermaid-view'
+  'input, textarea, select, [data-swiping], [data-cover-repositioning], .ios-tk-chips, .ios-files-crumbs, .ios-set-swatches, .ios-fc-tags, .tableWrapper, pre, .mermaid-view'
 
 const EDGE_ZONE_PX = 40
 const COMMIT_RATIO = 0.26

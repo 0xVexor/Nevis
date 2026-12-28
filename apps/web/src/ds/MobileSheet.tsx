@@ -26,12 +26,14 @@ export function MobileSheet({
   open,
   title,
   subtitle,
+  layout = 'scroll',
   onClose,
   children,
 }: {
   open: boolean
   title?: string
   subtitle?: string
+  layout?: 'scroll' | 'fixed'
   onClose: () => void
   children: ReactNode
 }) {
@@ -67,7 +69,7 @@ export function MobileSheet({
       }}
     >
       <div
-        className="ios-sheet"
+        className={'ios-sheet' + (layout === 'fixed' ? ' ios-sheet--fixed' : '')}
         role="dialog"
         aria-modal="true"
         aria-label={title ?? t('Options')}
