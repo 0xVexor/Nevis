@@ -5,6 +5,7 @@ import { useReminders } from '../../reminders'
 import { go, useRoute, type Route } from '../../router'
 import { matches } from '../../shortcutBindings'
 import { getTemplates, templateDoc } from '../../shell/oldTemplates'
+import { setCoverFiles } from '../../shell/coverFiles'
 import type { Workspace, WsStatus } from '../../workspace'
 
 export interface WorkspaceController {
@@ -39,6 +40,20 @@ export function useWorkspaceController(
   prewarmChunks?: () => Promise<unknown>[],
 ): WorkspaceController {
   useReminders(ws)
+  useEffect(() => {
+    const attachments = ws.rt.attachments
+    setCoverFiles({
+      put: async file => {
+        const mime = file.type || 'image/jpeg'
+        const saved = await attachments.add(file, file.name || 'cover.jpg', mime)
+        return saved.blob
+      },
+      open: id => attachments.open(id, ''),
+      subscribe: cb => attachments.subscribe?.(cb) ?? (() => {}),
+      maxBytes: attachments.maxBytes,
+    })
+    return () => setCoverFiles(null)
+  }, [ws])
   const route = useRoute()
   const [, redraw] = useState(0)
   const [status, setStatus] = useState<WsStatus | null>(null)
