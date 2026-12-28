@@ -24,9 +24,11 @@ import {
   parseCustomGradient,
   parseStoredCover,
   resolveCoverGradient,
+  serializeStoredCover,
   softGradient,
   type CoverGalleryGroup,
 } from '../../web/src/shell/coverCatalog'
+import { validateAndDecodeCoverImage } from '../../web/src/shell/coverFiles'
 import type { Cover, CoverPosition } from '../../web/src/shell/model'
 import type { OpenPageState, PageEntity } from './types'
 
@@ -43,6 +45,7 @@ let activeCloseHook: (() => void) | null = null
 let activeCoverBlobRelease: (() => void) | null = null
 let activeCoverFileId = ''
 let activeCoverLoadGen = 0
+let activeCoverBroken = false
 
 export function renderIconMarkup(icon: string | undefined, size = 24): string {
   if (!icon || !isGlyph(icon)) return ''
@@ -85,6 +88,8 @@ export function createMetaSheetController({
   let repositioning = false
   let draftPos: CoverPosition = { x: 0.5, y: 0.5 }
   let metaWriteGen = 0
+  let uploadGen = 0
+  let setCoverUploadError: ((msg: string) => void) | null = null
 
   function dismissKeyboard(): void {
     const p = getPage()
@@ -143,7 +148,7 @@ export function createMetaSheetController({
     repositioning = false
     if (save && parsed?.kind === 'image') {
       const next: Cover = { kind: 'image', file: parsed.file, pos: normalizeCoverPos(draftPos) }
-      void applyPageMeta({ cover: JSON.stringify(next) }, false)
+      void applyPageMeta({ cover: serializeStoredCover(next) }, false)
     } else {
       renderPageMeta()
     }
@@ -175,6 +180,7 @@ export function createMetaSheetController({
       activeCoverBlobRelease?.()
       activeCoverBlobRelease = null
       activeCoverFileId = ''
+      activeCoverBroken = false
       return
     }
 
@@ -198,44 +204,72 @@ export function createMetaSheetController({
       activeCoverBlobRelease?.()
       activeCoverBlobRelease = null
       activeCoverFileId = ''
+      activeCoverBroken = false
     } else if (parsedCover.kind === 'gradient') {
       coverEl.querySelector('img.cover-img')?.remove()
       activeCoverBlobRelease?.()
       activeCoverBlobRelease = null
       activeCoverFileId = ''
+      activeCoverBroken = false
       coverEl.style.background = resolveCoverGradient(parsedCover.id).css
     } else {
       coverEl.style.background = ''
       const activePos = repositioning ? draftPos : normalizeCoverPos(parsedCover.pos)
-      let img = coverEl.querySelector<HTMLImageElement>('img.cover-img')
-      if (!img) {
-        img = document.createElement('img')
-        img.className = 'cover-img'
-        img.alt = ''
-        img.draggable = false
-        coverEl.prepend(img)
-      }
-      img.style.objectPosition = coverObjectPosition(activePos)
       if (activeCoverFileId !== parsedCover.file) {
         activeCoverFileId = parsedCover.file
+        activeCoverBroken = false
         const loadGen = ++activeCoverLoadGen
+        let img = coverEl.querySelector<HTMLImageElement>('img.cover-img')
+        if (!img) {
+          img = document.createElement('img')
+          img.className = 'cover-img'
+          img.alt = ''
+          img.draggable = false
+          coverEl.prepend(img)
+        }
+        img.style.objectPosition = coverObjectPosition(activePos)
+        const showBrokenNote = (message: string) => {
+          activeCoverBroken = true
+          repositioning = false
+          img?.remove()
+          coverEl.querySelector('.cover-missing-note')?.remove()
+          const note = document.createElement('div')
+          note.className = 'cover-missing-note'
+          note.textContent = message
+          coverEl.prepend(note)
+        }
         const rt = getRuntime()
         void rt.attachments.open(parsedCover.file, '').then(blob => {
           if (loadGen !== activeCoverLoadGen) return
           activeCoverBlobRelease?.()
           activeCoverBlobRelease = null
           if (!blob) {
-            img?.remove()
-            const note = document.createElement('div')
-            note.className = 'cover-missing-note'
-            note.textContent = t('Cover image unavailable offline')
-            coverEl.prepend(note)
+            showBrokenNote(t('Cover image unavailable offline'))
             return
           }
           const url = URL.createObjectURL(blob)
           activeCoverBlobRelease = () => URL.revokeObjectURL(url)
-          if (img && img.isConnected) img.src = url
+          if (img && img.isConnected) {
+            img.onerror = () => {
+              if (loadGen === activeCoverLoadGen) showBrokenNote(t("Cover image couldn't be loaded"))
+            }
+            img.onload = () => {
+              if (loadGen === activeCoverLoadGen && (!img!.complete || img!.naturalWidth <= 0 || img!.naturalHeight <= 0)) {
+                showBrokenNote(t("Cover image couldn't be loaded"))
+              }
+            }
+            img.src = url
+          }
         })
+      } else if (activeCoverBroken) {
+        coverEl.querySelector('img.cover-img')?.remove()
+        const note = document.createElement('div')
+        note.className = 'cover-missing-note'
+        note.textContent = t("Cover image couldn't be loaded")
+        coverEl.prepend(note)
+      } else {
+        const img = coverEl.querySelector<HTMLImageElement>('img.cover-img')
+        if (img) img.style.objectPosition = coverObjectPosition(activePos)
       }
     }
 
@@ -370,7 +404,7 @@ export function createMetaSheetController({
       group.append(btn)
     }
     addRow(t('Change cover'), IMAGE_SVG, () => openMetaSheet('cover'))
-    if (cover.kind === 'image') {
+    if (cover.kind === 'image' && !activeCoverBroken) {
       addRow(t('Reposition'), MOVE_SVG, () => startReposition(cover))
     }
     addRow(t('Remove cover'), TRASH_SVG, () => void applyPageMeta({ cover: null }, true), true)
@@ -380,14 +414,25 @@ export function createMetaSheetController({
   async function applyCoverImageDataUrl(dataUrl: string): Promise<boolean> {
     const p = getPage()
     if (!p || isLocked()) return false
-    const rt = getRuntime()
-    const res = await fetch(dataUrl)
-    const blob = await res.blob()
-    const file = new File([blob], 'cover.jpg', { type: blob.type || 'image/jpeg' })
-    const saved = await rt.attachments.add(file, file.name, file.type)
-    const next: Cover = { kind: 'image', file: saved.blob, pos: { x: 0.5, y: 0.5 } }
-    await applyPageMeta({ cover: JSON.stringify(next) }, true)
-    return true
+    const targetId = p.id
+    const gen = ++uploadGen
+    try {
+      const res = await fetch(dataUrl)
+      const blob = await res.blob()
+      const file = new File([blob], 'cover.jpg', { type: blob.type || 'image/jpeg' })
+      await validateAndDecodeCoverImage(file)
+      if (gen !== uploadGen || getPage()?.id !== targetId) return false
+      const rt = getRuntime()
+      const saved = await rt.attachments.add(file, file.name, file.type)
+      if (gen !== uploadGen || getPage()?.id !== targetId) return false
+      const next: Cover = { kind: 'image', file: saved.blob, pos: { x: 0.5, y: 0.5 } }
+      await applyPageMeta({ cover: serializeStoredCover(next) }, true)
+      return true
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? t(err.message) : t('Could not upload image. Please try again.')
+      setCoverUploadError?.(msg)
+      return false
+    }
   }
 
   function openMetaSheet(kind: 'icon' | 'cover' | 'link', linkRange: { from: number; to: number } | null = null): void {
@@ -816,28 +861,48 @@ export function createMetaSheetController({
         )
         scroll.append(panel)
       } else {
+        const errEl = document.createElement('p')
+        errEl.className = 'meta-upload-err'
+        errEl.setAttribute('role', 'alert')
+        errEl.hidden = true
+        setCoverUploadError = msg => {
+          errEl.textContent = msg
+          errEl.hidden = !msg
+        }
         const up = document.createElement('button')
         up.type = 'button'
         up.className = 'meta-upload-card'
         up.innerHTML = `<span class="meta-upload-ic">${UPLOAD_SVG}</span><strong>${t('Choose image')}</strong><span>${t('PNG, JPG, WebP, or HEIC')}</span>`
         up.onclick = () => {
           dismissKeyboard()
+          setCoverUploadError?.('')
           if (window.webkit?.messageHandlers?.pickCoverImage) {
             window.webkit.messageHandlers.pickCoverImage.postMessage({})
           } else {
+            const gen = ++uploadGen
+            const targetId = getPage()?.id
             const inp = document.createElement('input')
             inp.type = 'file'
             inp.accept = 'image/*,.heic,.heif'
             inp.onchange = async () => {
               const f = inp.files?.[0]
-              if (!f) return
-              const saved = await getRuntime().attachments.add(f, f.name || 'cover.jpg', f.type || 'image/jpeg')
-              await applyPageMeta({ cover: JSON.stringify({ kind: 'image', file: saved.blob, pos: { x: 0.5, y: 0.5 } }) }, true)
+              if (!f || gen !== uploadGen || getPage()?.id !== targetId) return
+              try {
+                await validateAndDecodeCoverImage(f)
+                if (gen !== uploadGen || getPage()?.id !== targetId) return
+                const saved = await getRuntime().attachments.add(f, f.name || 'cover.jpg', f.type || 'image/jpeg')
+                if (gen !== uploadGen || getPage()?.id !== targetId) return
+                await applyPageMeta({ cover: serializeStoredCover({ kind: 'image', file: saved.blob, pos: { x: 0.5, y: 0.5 } }) }, true)
+              } catch (err) {
+                if (gen !== uploadGen) return
+                const msg = err instanceof Error && err.message ? t(err.message) : t('Could not upload image. Please try again.')
+                setCoverUploadError?.(msg)
+              }
             }
             inp.click()
           }
         }
-        scroll.append(up)
+        scroll.append(up, errEl)
       }
     }
 
@@ -845,6 +910,12 @@ export function createMetaSheetController({
     btnCol.onclick = () => { tab = 'colors'; paintCover() }
     btnUp.onclick = () => { tab = 'upload'; paintCover() }
     paintCover()
+    const prev = activeCloseHook
+    activeCloseHook = () => {
+      setCoverUploadError = null
+      uploadGen += 1
+      prev?.()
+    }
     body.append(top, scroll)
     if (curCover) body.append(foot)
   }

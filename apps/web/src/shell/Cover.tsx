@@ -90,6 +90,7 @@ export function CoverBanner({
   const bannerRef = useRef<HTMLDivElement>(null)
   const [actionsOpen, setActionsOpen] = useState(false)
   const [repositioning, setRepositioning] = useState(false)
+  const [brokenFile, setBrokenFile] = useState<string | null>(null)
   const [draftPos, setDraftPos] = useState<CoverPosition>(() => normalizeCoverPos(cover.kind === 'image' ? cover.pos : undefined))
   const [optimisticPos, setOptimisticPos] = useState<CoverPosition | null>(null)
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number } | null>(null)
@@ -106,6 +107,10 @@ export function CoverBanner({
   }, [cover.kind, coverFile, coverPosX, coverPosY])
 
   useEffect(() => {
+    setBrokenFile(null)
+  }, [coverFile, imgState.url])
+
+  useEffect(() => {
     if (!editable && repositioning) setRepositioning(false)
   }, [editable, repositioning])
 
@@ -114,7 +119,8 @@ export function CoverBanner({
     return () => onRepositionStateChange?.(false)
   }, [repositioning, onRepositionStateChange])
 
-  const canReposition = editable && cover.kind === 'image' && Boolean(onReposition) && imgState.status === 'ready'
+  const isBroken = cover.kind === 'image' && Boolean(coverFile) && brokenFile === coverFile
+  const canReposition = editable && cover.kind === 'image' && Boolean(onReposition) && imgState.status === 'ready' && !isBroken
 
   const startReposition = useCallback(() => {
     onBeforeAction?.()
@@ -233,14 +239,48 @@ export function CoverBanner({
         )
       }}
     >
-      {cover.kind === 'image' && imgState.status === 'ready' && (
+      {cover.kind === 'image' && imgState.status === 'ready' && !isBroken && (
         <img
           src={imgState.url}
           alt=""
           className="cover-img"
           draggable={false}
           style={{ objectPosition: coverObjectPosition(activePos) }}
+          onError={() => setBrokenFile(coverFile)}
+          onLoad={e => {
+            const el = e.currentTarget
+            if (!el.complete || el.naturalWidth <= 0 || el.naturalHeight <= 0) setBrokenFile(coverFile)
+          }}
         />
+      )}
+      {cover.kind === 'image' && isBroken && (
+        <div className="cover-placeholder cover-placeholder--broken" role="status" data-testid="cover-broken">
+          <div className="cover-broken-msg">
+            <Icon name="warning" size={18} />
+            <span>{t("Cover image couldn't be loaded")}</span>
+          </div>
+          {editable && (
+            <div className="cover-broken-acts">
+              <Button
+                size="sm"
+                data-testid="cover-broken-change"
+                icon={<Icon name="image" size={14} />}
+                onClick={e => { onBeforeAction?.(); onChange(e.currentTarget.getBoundingClientRect()) }}
+              >
+                {t('Change cover')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid="cover-broken-remove"
+                icon={<Icon name="trash" size={14} />}
+                onClick={() => { onBeforeAction?.(); onRemove() }}
+              >
+                {t('Remove')}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       {cover.kind === 'image' && imgState.status === 'loading' && (
         <div className="cover-placeholder cover-placeholder--loading" aria-hidden="true" />
@@ -398,8 +438,9 @@ export function CoverPicker({
     if (!file || !mountedRef.current || gen !== uploadGenRef.current || targetPageId !== pageIdRef.current) return
     setUploading(true)
     try {
-      const blobId = await putFile(file)
-      if (!mountedRef.current || gen !== uploadGenRef.current || targetPageId !== pageIdRef.current) return
+      const isCurrent = () => mountedRef.current && gen === uploadGenRef.current && targetPageId === pageIdRef.current
+      const blobId = await putFile(file, isCurrent)
+      if (!blobId || !isCurrent()) return
       await onPick({ kind: 'image', file: blobId, pos: { x: 0.5, y: 0.5 } })
       if (mountedRef.current && gen === uploadGenRef.current) onClose()
     } catch (err) {

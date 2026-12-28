@@ -167,6 +167,24 @@ export function coverObjectPosition(pos?: Partial<CoverPosition> | null): string
   return `${Math.round(x * 1000) / 10}% ${Math.round(y * 1000) / 10}%`
 }
 
+/**
+ * Serializes a Cover into strictly integer-only JSON compatible with `@nevis/protocol`
+ * (which forbids floating-point numbers in synced op payloads).
+ * Focal-point coordinates are encoded as integer permille (`px`, `py` in 0..1000).
+ */
+export function serializeStoredCover(cover: Cover): string {
+  if (cover.kind === 'gradient') {
+    return JSON.stringify({ kind: 'gradient', id: cover.id })
+  }
+  const out: { kind: 'image'; file: string; px?: number; py?: number } = { kind: 'image', file: cover.file }
+  if (cover.pos) {
+    const norm = normalizeCoverPos(cover.pos)
+    out.px = Math.round(norm.x * 1000)
+    out.py = Math.round(norm.y * 1000)
+  }
+  return JSON.stringify(out)
+}
+
 export function parseStoredCover(raw: unknown): Cover | undefined {
   if (!raw) return undefined
   try {
@@ -176,7 +194,12 @@ export function parseStoredCover(raw: unknown): Cover | undefined {
       return { kind: 'gradient', id: obj.id }
     }
     if (obj.kind === 'image' && typeof obj.file === 'string' && obj.file) {
-      const pos = obj.pos && typeof obj.pos === 'object' ? normalizeCoverPos(obj.pos as Partial<CoverPosition>) : undefined
+      let pos: CoverPosition | undefined
+      if (typeof obj.px === 'number' && Number.isFinite(obj.px) && typeof obj.py === 'number' && Number.isFinite(obj.py)) {
+        pos = normalizeCoverPos({ x: obj.px / 1000, y: obj.py / 1000 })
+      } else if (obj.pos && typeof obj.pos === 'object') {
+        pos = normalizeCoverPos(obj.pos as Partial<CoverPosition>)
+      }
       return pos ? { kind: 'image', file: obj.file, pos } : { kind: 'image', file: obj.file }
     }
   } catch {

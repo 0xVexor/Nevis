@@ -223,12 +223,21 @@ struct DocumentScreen: View {
             guard let item else { return }
             let isCover = photoPickerForCover
             pickedPhoto = nil
-            Task {
+            Task { @MainActor in
                 guard let raw = try? await item.loadTransferable(type: Data.self),
+                      !raw.isEmpty,
                       let uiImage = UIImage(data: raw),
-                      let dataUrl = Self.compressedDataUrl(uiImage) else { return }
+                      let dataUrl = Self.compressedDataUrl(uiImage) else {
+                    if isCover {
+                        self.error = phrase("This image couldn't be loaded. Try a different photo.", "این تصویر قابل بارگذاری نیست. عکس دیگری انتخاب کنید.")
+                    }
+                    return
+                }
                 let cmd = isCover ? "setCoverImage" : "insertImage"
-                _ = try? await library.workspace.call(cmd, ["dataUrl": dataUrl], as: Bool.self)
+                let ok = (try? await library.workspace.call(cmd, ["dataUrl": dataUrl], as: Bool.self)) ?? false
+                if isCover && !ok {
+                    self.error = phrase("This image couldn't be loaded. Try a different photo.", "این تصویر قابل بارگذاری نیست. عکس دیگری انتخاب کنید.")
+                }
             }
         }
     }
@@ -236,11 +245,12 @@ struct DocumentScreen: View {
     private static func compressedDataUrl(_ image: UIImage) -> String? {
         let maxEdge: CGFloat = 1400
         let size = image.size
+        guard size.width > 0, size.height > 0, (image.cgImage != nil || image.ciImage != nil) else { return nil }
         let scale = min(1, maxEdge / max(size.width, size.height, 1))
-        let targetSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let targetSize = CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded()))
         let renderer = UIGraphicsImageRenderer(size: targetSize)
         let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: targetSize)) }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.82) else { return nil }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.82), !jpeg.isEmpty else { return nil }
         return "data:image/jpeg;base64," + jpeg.base64EncodedString()
     }
 

@@ -48,6 +48,23 @@
   background: linear-gradient(90deg, var(--ds-sunk) 25%, color-mix(in srgb, var(--ds-text) 6%, var(--ds-sunk)) 50%, var(--ds-sunk) 75%);
   background-size: 200% 100%;
 }
+.cover-placeholder--broken {
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+}
+.cover-broken-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.cover-broken-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .cover-acts {
   position: absolute;
   z-index: 2;

@@ -235,6 +235,7 @@ main.has-cover.has-icon #page-icon {position:absolute;inset-block-start:-46px;in
 .meta-upload-card {width:100%;min-height:152px;padding:20px 16px;border:1.5px dashed var(--ds-line-strong);border-radius:14px;background:var(--ds-sunk);color:var(--ds-text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-family:var(--ds-font-ui,sans-serif)}
 .meta-upload-ic {width:48px;height:48px;border-radius:14px;background:color-mix(in srgb,var(--ds-accent) 14%,transparent);color:var(--ds-accent);display:grid;place-items:center}
 .meta-upload-card strong {font-size:14.5px;font-weight:600}
+.meta-upload-err {margin:8px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--ds-danger,#e5484d) 10%,transparent);color:var(--ds-danger,#e5484d);font:500 13px/1.35 var(--ds-font-ui,sans-serif)}
 .meta-upload-card span:last-child {font-size:12.5px;color:var(--ds-text-2)}
 .meta-action-group {border-radius:14px;border:1px solid var(--ds-line);background:var(--ds-raised);overflow:hidden}
 .meta-action-row {display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:12px 14px;border:0;border-top:1px solid var(--ds-line);background:transparent;color:var(--ds-text);font:600 14.5px/1.2 var(--ds-font-ui,sans-serif);text-align:start}

@@ -8,7 +8,7 @@ import { usePageFind } from '../../editor/usePageFind'
 import { t } from '../../i18n'
 import { enrollBiometric, hasBiometricEnrolled, isBiometricSupported, isPageCurrentlyLocked, unlockPageInSession, usePageLockState, verifyBiometric, verifyLockPin } from '../../pageLock'
 import { projectWorkspacePages } from '../../shell/adapt'
-import { normalizeCoverPos } from '../../shell/coverCatalog'
+import { normalizeCoverPos, serializeStoredCover } from '../../shell/coverCatalog'
 import type { Cover, CoverPosition } from '../../shell/model'
 import type { Workspace } from '../../workspace'
 
@@ -185,7 +185,7 @@ export function useWorkspaceDocument(
     const gen = ++coverWriteGenRef.current
     const targetId = id
     try {
-      await ws.setMeta(targetId, { cover: c ? JSON.stringify(c) : null })
+      await ws.setMeta(targetId, { cover: c ? serializeStoredCover(c) : null })
     } catch {
       if (gen === coverWriteGenRef.current) ws.notify(t('Could not save changes. Please try again.'))
     }

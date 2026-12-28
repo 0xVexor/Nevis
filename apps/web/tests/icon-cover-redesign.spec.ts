@@ -215,7 +215,7 @@ test.describe('Page Icon & Cover Redesign, Keyboard Safety, Reposition & Sync', 
     await expect(page.getByTestId('cover-upload-err')).toBeVisible()
     await expect(page.getByTestId('page-cover')).toBeVisible()
 
-    // Now upload a valid PNG -> renders <img> cover
+    // Now upload a valid PNG -> renders decoded <img> cover with non-zero dimensions
     const [goodChooser] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.getByTestId('cover-upload-btn').click(),
@@ -223,6 +223,14 @@ test.describe('Page Icon & Cover Redesign, Keyboard Safety, Reposition & Sync', 
     await goodChooser.setFiles({ name: 'cover.png', mimeType: 'image/png', buffer: TINY_PNG_BYTES })
     await expect(page.getByTestId('cover-picker')).toHaveCount(0)
     await expect(page.locator('[data-testid="page-cover"] img.cover-img')).toBeVisible({ timeout: 10_000 })
+    const decodedDims = await page.locator('[data-testid="page-cover"] img.cover-img').evaluate((img: HTMLImageElement) => ({
+      complete: img.complete,
+      naturalWidth: img.naturalWidth,
+      naturalHeight: img.naturalHeight,
+    }))
+    expect(decodedDims.complete).toBe(true)
+    expect(decodedDims.naturalWidth).toBeGreaterThan(0)
+    expect(decodedDims.naturalHeight).toBeGreaterThan(0)
 
     // 6. Reposition uploaded image cover -> drag -> Save -> persists across reload!
     await page.getByTestId('cover-mobile-menu').click()
@@ -352,6 +360,124 @@ test.describe('Page Icon & Cover Redesign, Keyboard Safety, Reposition & Sync', 
     await web.page.locator('.cover-acts').getByRole('button', { name: 'Remove' }).click()
     await expect(web.page.getByTestId('page-cover')).toHaveCount(0)
     await expect(pwa.page.getByTestId('page-cover')).toHaveCount(0, { timeout: 20_000 })
+
+    await web.ctx.close()
+    await pwa.ctx.close()
+  })
+
+  test('Cover upload decodability validation: invalid PNG, truncated JPEG, empty file, unsupported image preserve existing cover, survive reload, never propagate broken cover to synced client, and allow valid retry', async ({ browser }) => {
+    const pwa = await createPwaUser(browser, { width: 440, height: 956 }, { lang: 'en', theme: 'dark' })
+    const web = await createWebUser(browser, { username: pwa.username })
+
+    const pageId = await createPwaPage(pwa.page, 'Cover Validation Safety Note')
+
+    // Select a valid gallery cover first and confirm it syncs to Desktop Web
+    await pwa.page.getByTestId('add-cover').click()
+    await expect(pwa.page.getByTestId('cover-picker')).toBeVisible()
+    await pwa.page.locator('[data-cover-group="vivid"]').click()
+    await pwa.page.locator('[data-cover-id="aurora"]').click()
+    await expect(pwa.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'gradient')
+
+    await web.page.goto(`/#/page/${pageId}`)
+    await expect(web.page.getByTestId('title')).toHaveValue('Cover Validation Safety Note', { timeout: 25_000 })
+    await expect(web.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'gradient', { timeout: 15_000 })
+
+    // Open Cover Picker -> Upload tab
+    await pwa.page.getByTestId('cover-mobile-menu').click()
+    await pwa.page.getByRole('menuitem', { name: 'Change cover' }).click()
+    await expect(pwa.page.getByTestId('cover-picker')).toBeVisible()
+    await pwa.page.getByTestId('cover-tab-upload').click()
+
+    // Helper to attempt an invalid upload and assert picker stays open, error shows, and valid gradient cover is untouched
+    const expectRejectedUpload = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
+      const [chooser] = await Promise.all([
+        pwa.page.waitForEvent('filechooser'),
+        pwa.page.getByTestId('cover-upload-btn').click(),
+      ])
+      await chooser.setFiles(file)
+      await expect(pwa.page.getByTestId('cover-upload-err')).toBeVisible({ timeout: 10_000 })
+      await expect(pwa.page.getByTestId('cover-picker')).toBeVisible()
+      await expect(pwa.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'gradient')
+      await expect(pwa.page.locator('[data-testid="page-cover"] img.cover-img')).toHaveCount(0)
+    }
+
+    // 1. Invalid PNG bytes with valid .png filename and image/png MIME type
+    await expectRejectedUpload({
+      name: 'invalid.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('not-actually-a-png-file-at-all'),
+    })
+
+    // 2. Truncated JPEG (valid SOI/APP0/SOF header bytes but truncated before EOI/valid image payload)
+    await expectRejectedUpload({
+      name: 'truncated.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x04]),
+    })
+
+    // 3. Empty file with valid PNG name and MIME
+    await expectRejectedUpload({
+      name: 'empty.png',
+      mimeType: 'image/png',
+      buffer: Buffer.alloc(0),
+    })
+
+    // 4. Unsupported image (invalid/unsupported HEIC payload & unsupported SVG disguised or MIME)
+    await expectRejectedUpload({
+      name: 'unsupported.heic',
+      mimeType: 'image/heic',
+      buffer: Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00, 0x00, 0x00]),
+    })
+    await expectRejectedUpload({
+      name: 'vector.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"></svg>'),
+    })
+
+    // 5. Verify failed replacements did NOT propagate broken cover metadata to synchronized Desktop Web client
+    await pwa.page.waitForTimeout(800)
+    await expect(web.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'gradient')
+    await expect(web.page.locator('[data-testid="page-cover"] img.cover-img')).toHaveCount(0)
+
+    // 6. Close picker, reload PWA, and verify valid gradient cover is STILL preserved after reload
+    await pwa.page.locator('.ios-sheet-head .ios-ds-icon-btn').click()
+    await expect(pwa.page.getByTestId('cover-picker')).toHaveCount(0)
+    await pwa.page.reload()
+    await expect(pwa.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'gradient', { timeout: 15_000 })
+    await expect(pwa.page.locator('[data-testid="page-cover"] img.cover-img')).toHaveCount(0)
+
+    // 7. Re-enter edit mode, fail once with invalid.png, then RETRY in the same open picker with a valid PNG
+    await pwa.page.locator('.mobile-page-header .ios-edit-pill').click()
+    await pwa.page.getByTestId('cover-mobile-menu').click()
+    await pwa.page.getByRole('menuitem', { name: 'Change cover' }).click()
+    await pwa.page.getByTestId('cover-tab-upload').click()
+    await expectRejectedUpload({
+      name: 'invalid-retry.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00]),
+    })
+
+    const [validChooser] = await Promise.all([
+      pwa.page.waitForEvent('filechooser'),
+      pwa.page.getByTestId('cover-upload-btn').click(),
+    ])
+    await validChooser.setFiles({ name: 'valid-retry.png', mimeType: 'image/png', buffer: TINY_PNG_BYTES })
+    await expect(pwa.page.getByTestId('cover-picker')).toHaveCount(0)
+    await expect(pwa.page.getByTestId('page-cover')).toHaveAttribute('data-cover-kind', 'image')
+    const pwaImg = pwa.page.locator('[data-testid="page-cover"] img.cover-img')
+    await expect(pwaImg).toBeVisible({ timeout: 10_000 })
+    await expect.poll(() => pwaImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0)).toBe(true)
+
+    // Verify valid image cover syncs and decodes cleanly on Desktop Web too (non-zero naturalWidth/Height)
+    const webImg = web.page.locator('[data-testid="page-cover"] img.cover-img')
+    await expect(webImg).toBeVisible({ timeout: 25_000 })
+    await expect.poll(() => webImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0), { timeout: 15_000 }).toBe(true)
+
+    // Reload PWA and confirm the valid replacement image STILL decodes cleanly
+    await pwa.page.reload()
+    const pwaReloadedImg = pwa.page.locator('[data-testid="page-cover"] img.cover-img')
+    await expect(pwaReloadedImg).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => pwaReloadedImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0)).toBe(true)
 
     await web.ctx.close()
     await pwa.ctx.close()
