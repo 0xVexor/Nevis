@@ -35,9 +35,14 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
   const [addingTag, setAddingTag] = useState(false)
   const tagInput = useRef<HTMLInputElement>(null)
 
+  useEffect(() => { setPicker(null) }, [id])
+  useEffect(() => { if (reader) setPicker(null) }, [reader])
+
   useEffect(() => {
     doc.editor?.setEditable(!doc.diverged && !reader)
   }, [doc.editor, doc.diverged, reader])
+
+  const canMutateMeta = !reader && !doc.diverged && !doc.locked && doc.state === 'ready'
 
   const q = tagDraft.trim().replace(/^#+/, '').toLowerCase()
   const suggestions = q ? ws.data.tags.map(x => x.name).filter(n => n.toLowerCase().includes(q) && !(doc.meta?.tags ?? []).includes(n)).slice(0, 6) : []
@@ -102,9 +107,17 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
     <div className={'page-cols' + (doc.meta?.cover ? ' has-cover' : '')}>
       <div className={'page' + (doc.findOpen ? ' finding' : '')}>
         {doc.findBar}
-        {doc.meta?.cover && <CoverBanner cover={doc.meta.cover} onChange={doc.setCoverMenu} onRemove={() => doc.setCover(undefined)} />}
+        {doc.meta?.cover && (
+          <CoverBanner
+            cover={doc.meta.cover}
+            editable={canMutateMeta}
+            onChange={doc.setCoverMenu}
+            onRemove={() => void doc.setCover(undefined)}
+            onReposition={pos => void doc.repositionCover(pos)}
+          />
+        )}
         <header className="pg-head">
-          {(!doc.meta?.icon || !doc.meta.cover) && (
+          {canMutateMeta && (!doc.meta?.icon || !doc.meta.cover) && (
             <div className="pg-add">
               {!doc.meta?.icon && <Button size="sm" variant="ghost" data-testid="add-icon" icon={<Icon name="sparkles" size={14} />} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}>{t('Add icon')}</Button>}
               {!doc.meta?.cover && <Button size="sm" variant="ghost" data-testid="add-cover" icon={<Icon name="image" size={14} />} onClick={e => doc.setCoverMenu(e.currentTarget.getBoundingClientRect())}>{t('Add cover')}</Button>}
@@ -112,17 +125,31 @@ export function WebEditor({ ws, id, title }: { ws: Workspace; id: string; title:
           )}
           {picker && (
             <Popover anchor={picker} onClose={() => setPicker(null)}>
-              <PageIconPicker current={doc.meta?.icon} onPick={(e, close = true) => { void ws.setMeta(id, { icon: e }); if (close) setPicker(null) }} onClear={() => { void ws.setMeta(id, { icon: '' }); setPicker(null) }} />
+              <PageIconPicker
+                variant="popover"
+                recentScope={ws.ws}
+                current={doc.meta?.icon}
+                onPick={(e, close = true) => { void doc.setIcon(e); if (close) setPicker(null) }}
+                onClear={() => { void doc.setIcon(''); setPicker(null) }}
+              />
             </Popover>
           )}
-          {doc.coverMenu && (
+          {doc.coverMenu && doc.meta && (
             <Popover anchor={doc.coverMenu} onClose={() => doc.setCoverMenu(null)}>
-              <CoverPicker page={doc.meta!} onPick={doc.setCover} onClose={() => doc.setCoverMenu(null)} />
+              <CoverPicker variant="popover" page={doc.meta} onPick={c => doc.setCover(c)} onClose={() => doc.setCoverMenu(null)} />
             </Popover>
           )}
           <div className="pg-title-row" dir={doc.meta?.titleDir ?? dirOf(doc.name)}>
             {doc.meta?.icon && (
-              <button type="button" className="pg-icon" data-testid="page-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={e => setPicker(e.currentTarget.getBoundingClientRect())}>
+              <button
+                type="button"
+                className="pg-icon"
+                data-testid="page-icon"
+                disabled={!canMutateMeta}
+                aria-label={t('Change icon')}
+                title={t('Change icon')}
+                onClick={e => { if (canMutateMeta) setPicker(e.currentTarget.getBoundingClientRect()) }}
+              >
                 <span className="pg-icon-glyph" style={isGlyph(doc.meta.icon) ? { color: parseIcon(doc.meta.icon).color ?? toneOf(id) } : undefined}>{iconNode(doc.meta.icon, 40)}</span>
               </button>
             )}
