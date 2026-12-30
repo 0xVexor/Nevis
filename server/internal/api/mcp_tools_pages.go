@@ -334,7 +334,7 @@ func (s *Server) mcpUpdatePageTitle(ctx context.Context, p *store.Principal, arg
 	return `{"ok":true}`, nil
 }
 
-// mcpCovers are the ids of the built-in covers in apps/web/src/shell/Cover.tsx (TestMCPCoversMatchTheApp).
+// mcpCovers are the ids of the built-in covers in apps/web/src/shell/coverCatalog.ts (TestMCPCoversMatchTheApp).
 var mcpCovers = []string{
 	"ds-lilac", "ds-periwinkle", "ds-mint", "ds-peach", "ds-rose", "ds-sage", "ds-sand", "ds-slate", "ds-dusk", "ds-ink",
 	"pots-blush", "pots-azure", "pots-sage", "aurora", "nebula", "prism", "liquid", "gridglow", "waves", "topo", "peachmist",

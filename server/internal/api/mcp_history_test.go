@@ -343,15 +343,21 @@ func TestMCPTrashTagsAndPageMeta(t *testing.T) {
 }
 
 func TestMCPCoversMatchTheApp(t *testing.T) {
-	src, err := os.ReadFile("../../../apps/web/src/shell/Cover.tsx")
+	src, err := os.ReadFile("../../../apps/web/src/shell/coverCatalog.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
+	text := string(src)
+	start := strings.Index(text, "const LEGACY_ENTRIES")
+	end := strings.Index(text, "const LEGACY_ALIASES")
+	if start < 0 || end <= start {
+		t.Fatal("LEGACY_ENTRIES block not found in coverCatalog.ts")
+	}
 	var ids []string
-	for _, m := range regexp.MustCompile(`\bid: '([a-z0-9-]+)'`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`\bid: '([a-z0-9-]+)'`).FindAllStringSubmatch(text[start:end], -1) {
 		ids = append(ids, m[1])
 	}
 	if !slices.Equal(ids, mcpCovers) {
-		t.Fatalf("mcpCovers is not the list of Cover.tsx:\n%v\n%v", ids, mcpCovers)
+		t.Fatalf("mcpCovers is not the list of coverCatalog.ts:\n%v\n%v", ids, mcpCovers)
 	}
 }
