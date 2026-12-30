@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+test.beforeEach(async ({ page }) => {
+  // Emulate installed iOS PWA standalone launch (runtime is independent of viewport width).
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+  })
+})
 test('phone home uses workspace pages and working navigation', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'حساب ندارم' }).click()
@@ -15,14 +21,13 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
   await page.getByRole('button', { name: 'جست‌وجو', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'جست‌وجو' })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('all-pages')).toBeVisible()
+  await page.goto('/#/home')
   await page.getByRole('navigation', { name: 'ناوبری فضای کاری' }).getByRole('button', { name: /جدید/ }).click()
   await page.getByRole('menuitem', { name: /صفحه جدید/ }).click()
   await expect(page.getByTestId('title')).toBeVisible()
   await page.locator('.mobile-page-header').getByRole('button').last().click()
-  // Edit schedules focus on the body. Let it finish before filling the title.
-  await expect(page.getByTestId('editor').locator('.ProseMirror')).toBeFocused()
+  await expect(page.getByTestId('title')).not.toHaveAttribute('readonly', '')
   await page.getByTestId('title').fill('سند نمونه')
   await page.waitForTimeout(800)
   await page.goto('/#/home')
@@ -54,11 +59,52 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
   await expect(body).toBeFocused()
   await page.keyboard.insertText(' bold')
   await expect(body.locator('strong')).toContainText('bold')
-  await page.getByRole('button', { name: 'بازگردانی', exact: true }).click()
+  // Undo / Redo live inside More tools (exact iOS parity with apps/ios/Engine/toolbar.ts:408-409, 583).
+  await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
+  await page.getByRole('button', { name: 'بازگردانی' }).click()
   await expect(body.locator('strong')).toHaveCount(0)
-  await page.getByRole('button', { name: 'ازنو', exact: true }).click()
+  await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
+  await page.getByRole('button', { name: 'ازنو' }).click()
   await expect(body.locator('strong')).toContainText('bold')
+  await page.getByRole('button', { name: 'لینک', exact: true }).click()
+  await expect(page.locator('.mobile-link-form')).toBeVisible()
+  const linkFontSize = await page.locator('.mobile-link-form input').evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+  expect(linkFontSize).toBeGreaterThanOrEqual(16)
+  await page.locator('.mobile-link-form input').fill('example.com')
+  await page.locator('.mobile-link-form button[type="submit"]').click()
+  await expect(page.locator('.mobile-link-form')).toBeHidden()
+  // Anti-zoom viewport meta matches native iOS WebView.
+  const vp = await page.locator('meta[name="viewport"]').getAttribute('content')
+  expect(vp).toContain('maximum-scale=1.0')
+  expect(vp).toContain('user-scalable=no')
+  // Insert -> Blocks tab shows real distinct icons (no empty SVGs).
+  await page.getByRole('button', { name: 'درج بلوک' }).click()
+  await page.getByRole('tab', { name: 'بلوک‌ها' }).click()
+  const emptyBlockIcons = await page.locator('.ios-picker-scroll .ios-command-ic svg').evaluateAll(svgs => svgs.filter(s => !s.innerHTML.trim()).length)
+  expect(emptyBlockIcons).toBe(0)
+  await page.locator('.ios-picker-close').click()
+  // More tools opens with keyboard dismissed (matching iOS), shows real icons, and applies Underline while closing sheet.
+  await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
+  await expect(page.locator('.ios-picker[data-sheet="more"]')).toBeVisible()
+  await expect(page.locator('.ProseMirror')).not.toBeFocused()
+  await expect(page.locator('.ios-picker-close')).toHaveCSS('width', '36px')
+  await expect(page.locator('.ios-picker-close')).toHaveCSS('height', '36px')
+  await page.getByRole('button', { name: 'زیرخط' }).click()
+  await expect(page.locator('.ios-picker')).toBeHidden()
+  await expect(page.locator('.ProseMirror')).toBeFocused()
+  // Checklist button creates a taskItem that can be toggled in View mode without entering Edit mode.
+  await page.getByRole('button', { name: 'چک‌لیست', exact: true }).click()
+  await page.keyboard.insertText('check item')
   await page.getByTestId('title').focus()
+  await expect(page.getByRole('button', { name: 'درشت', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'درج بلوک' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^نوع بلوک/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'جهت خط: راست‌به‌چپ' }).click()
+  await expect(page.getByTestId('title')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByTestId('title')).toBeFocused()
+  await page.getByRole('button', { name: 'جهت خط: چپ‌به‌راست' }).click()
+  await expect(page.getByTestId('title')).toHaveAttribute('dir', 'ltr')
+  await expect(page.getByTestId('title')).toBeFocused()
   await page.getByRole('button', { name: 'بستن صفحه‌کلید' }).click()
   await expect(page.getByTestId('title')).not.toBeFocused()
   await body.click()
@@ -80,7 +126,13 @@ test('phone home uses workspace pages and working navigation', async ({ page }) 
     return selection.getRangeAt(0).getBoundingClientRect().bottom <= toolbar.getBoundingClientRect().top
   })).toBe(true)
   await page.evaluate(() => { delete (window.visualViewport as unknown as Record<string, unknown>).height; delete (window.visualViewport as unknown as Record<string, unknown>).offsetTop; window.visualViewport!.dispatchEvent(new Event('resize')) })
-  await page.locator('.mobile-page-header').getByRole('button').last().click()
+  // Exiting Edit mode and re-entering Edit at the top of a long page must NOT jump to the bottom.
+  await page.locator('.mobile-page-header .ios-done-pill').click()
+  await expect(body).toHaveAttribute('contenteditable', 'false')
+  await page.locator('.app[data-mobile-page] .scroller').evaluate(el => { el.scrollTop = 0 })
+  await page.locator('.mobile-page-header .ios-edit-pill').click()
+  expect(await page.locator('.app[data-mobile-page] .scroller').evaluate(el => el.scrollTop)).toBeLessThan(80)
+  await page.locator('.mobile-page-header .ios-done-pill').click()
   await expect(body).toHaveAttribute('contenteditable', 'false')
   await page.waitForTimeout(800)
   await page.reload()
@@ -106,7 +158,7 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   await page.locator('.mhs-top-actions').getByRole('button', { name: 'تنظیمات' }).click()
   await expect(page.getByTestId('settings')).toBeVisible()
   await expect(page.locator('.ios-sub-header')).toBeVisible()
-  await expect(page.locator('.ios-prefs-tabs')).toBeVisible()
+  await expect(page.locator('.ios-set-screen')).toBeVisible()
   await page.locator('.ios-sub-header').getByRole('button', { name: 'عقب' }).click()
   await expect(page.getByTestId('mobile-home-study')).toBeVisible()
 
@@ -114,8 +166,7 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
   await page.locator('.mhs-tile').first().click()
   await expect(page.getByTestId('title')).toBeVisible()
   await page.locator('.mobile-page-header').getByRole('button').last().click()
-  // Edit schedules focus on the body. Let it finish before filling the title.
-  await expect(page.getByTestId('editor').locator('.ProseMirror')).toBeFocused()
+  await expect(page.getByTestId('title')).not.toHaveAttribute('readonly', '')
   await page.getByTestId('title').fill('یادداشت آفلاین')
   await page.waitForTimeout(800)
   await page.goto('/#/home')
@@ -160,4 +211,27 @@ test('tablet layout uses iOS dock and settings pills, and offline cold boot reop
 
   await page.goto('/#/trash')
   await expect(page.locator('.ios-trash-screen')).toBeVisible()
+
+  // Verify iOS-parity Settings directory and Editor detail in both Light & Dark mode (Persian sample, zero overflow).
+  await page.goto('/#/settings')
+  await expect(page.getByTestId('settings')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t
+      document.documentElement.style.colorScheme = t
+    }, theme)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.getByTestId('settings-nav-editor').click()
+  await expect(page.locator('.ios-set-sample')).toContainText('متن نمونه')
+  await page.goto('/#/settings/appearance')
+  const segWidths = await page.locator('.ios-set-stack .prefs-choice').first().locator('button').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width)))
+  expect(segWidths.length).toBe(3)
+  expect(Math.max(...segWidths) - Math.min(...segWidths)).toBeLessThanOrEqual(4)
+  expect(segWidths[0]!).toBeGreaterThan(80)
+
+  // Verify Graph mobile screen renders with zero horizontal overflow.
+  await page.goto('/#/graph')
+  await expect(page.locator('.gr')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

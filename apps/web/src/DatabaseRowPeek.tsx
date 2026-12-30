@@ -1,16 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, IconButton } from './ds'
 import { t } from './i18n'
-import { RowPage } from './RowPage'
-import type { Workspace } from './workspace'
 
-export function DatabaseRowPeek({ ws, dbId, rowId, onClose, onFullPage }: {
-  ws: Workspace
-  dbId: string
-  rowId: string
+/**
+ * Presentation-neutral modal shell for peeking at a database row.
+ * WebApp mounts WebRowPage inside it; PwaApp mounts PwaRowPage inside it so
+ * desktop editor chrome never leaks into Installed PWA.
+ */
+export function DatabaseRowPeek({ onClose, onFullPage, children }: {
   onClose: () => void
   onFullPage: () => void
+  children: ReactNode
 }) {
   const closeButton = useRef<HTMLButtonElement>(null)
   const close = useRef(onClose)
@@ -45,7 +46,7 @@ export function DatabaseRowPeek({ ws, dbId, rowId, onClose, onFullPage }: {
           <IconButton ref={closeButton} label={t('Close')} data-testid="row-peek-close" onClick={onClose}><Icon name="x" size={17} /></IconButton>
           <IconButton label={t('Open as full page')} data-testid="row-peek-full" onClick={onFullPage}><Icon name="maximize" size={16} /></IconButton>
         </header>
-        <div className="dv-peek-body"><RowPage ws={ws} dbId={dbId} id={rowId} peek /></div>
+        <div className="dv-peek-body">{children}</div>
       </section>
     </div>,
     document.fullscreenElement ?? document.body,

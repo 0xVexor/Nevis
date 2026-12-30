@@ -1,6 +1,7 @@
 // Workspace view-model projections for the shell screens (shell/model.ts).
 import { livePageIds, type PageRow } from '@nevis/core'
 import type { Page, Task } from './model'
+import { parseStoredCover } from './coverCatalog'
 import type { Workspace } from '../workspace'
 
 /** Every live page and database of the workspace, plus the trashed ones (they carry `deletedAt`), siblings numbered in their order.
@@ -26,7 +27,7 @@ export function projectWorkspacePages(ws: Workspace, hideInbox = true): Page[] {
   })
 }
 
-function coverOf(raw: string | undefined): Page['cover'] { try { const v = raw ? JSON.parse(raw) : null; return v && typeof v === 'object' ? v : undefined } catch { return undefined } }
+function coverOf(raw: string | undefined): Page['cover'] { return parseStoredCover(raw) }
 
 export function projectWorkspaceTasks(ws: Workspace): Task[] {
   const out: Task[] = []

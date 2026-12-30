@@ -27,6 +27,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Nevis uses the microphone to record voice notes and attach them to your pages.</string>
 	<key>NevisServerURL</key>
 	<string>https://nevis.manaz.pro</string>
 </dict>

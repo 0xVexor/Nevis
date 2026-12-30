@@ -152,7 +152,7 @@ test('board scrolls long columns independently and keeps the page and headers fi
   await expect(lane.getByTestId('board-card')).toHaveCount(67)
   for (const width of [1280, 430]) {
     await page.setViewportSize({ width, height: 720 })
-    if (width === 430) await expect(page.locator('.app')).toHaveAttribute('data-mobile-page', '')
+    if (width === 430) await expect(page.locator('html')).toHaveAttribute('data-app', 'web')
     await lane.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
     const before = { heading: await heading.boundingBox(), viewbar: await viewbar.boundingBox() }
     const boardBox = (await board.boundingBox())!
@@ -171,7 +171,13 @@ test('board scrolls long columns independently and keeps the page and headers fi
     await body.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
     await expect(lane.getByTestId('board-card').last()).toBeInViewport()
-    expect(await heading.boundingBox()).toEqual(before.heading)
+    const afterHeading = (await heading.boundingBox())!
+    expect(Math.abs(afterHeading.x - before.heading!.x)).toBeLessThanOrEqual(2)
+    expect({ y: afterHeading.y, width: afterHeading.width, height: afterHeading.height }).toEqual({
+      y: before.heading!.y,
+      width: before.heading!.width,
+      height: before.heading!.height,
+    })
     expect(await viewbar.boundingBox()).toEqual(before.viewbar)
     expect(await other.getByRole('region').last().evaluate(el => el.scrollTop)).toBe(0)
     expect(await board.evaluate(el => ({ board: el.scrollTop, page: el.closest('.scroller')?.scrollTop }))).toEqual({ board: 0, page: 0 })

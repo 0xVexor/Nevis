@@ -1,5 +1,5 @@
 import { readAccountAppearance, writeAccountAppearance, type AppearanceValues } from './auth'
-import { applyAccountAppearance, FONTS, getSettings, subscribeSettingsEdits, type Settings } from './deviceSettings'
+import { applyAccountAppearance, FONTS, getSettings, subscribeSettingsEdits, TEXT_SIZE_MAX, TEXT_SIZE_MIN, type Settings } from './deviceSettings'
 
 const fields = ['accent', 'font', 'fontEn', 'fontSize', 'textColor'] as const
 type Appearance = Partial<Pick<Settings, typeof fields[number]>>
@@ -10,7 +10,7 @@ function appearanceOf(settings: Partial<Settings>): AppearanceValues {
     const valid = key === 'accent' || key === 'textColor'
       ? value === null || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
       : key === 'fontSize'
-        ? typeof value === 'number' && Number.isInteger(value) && value >= 12 && value <= 28
+        ? typeof value === 'number' && Number.isInteger(value) && value >= TEXT_SIZE_MIN && value <= TEXT_SIZE_MAX
         : (key === 'fontEn' && value === null) || FONTS.some(font => font.id === value)
     return valid && value !== undefined ? [[key, value] as const] : []
   }))

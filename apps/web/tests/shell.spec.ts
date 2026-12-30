@@ -1,6 +1,6 @@
 import { addOptions, addProp } from './db-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace, shortcutModifier } from './shell-helpers'
+import { createNew, appReady, pressMod, reopenWorkspace, shortcutModifier } from './shell-helpers'
 
 // ROADMAP M8b: the main paths of the app (create a page, the tree, a database, trash, settings), device settings that never reach the log,
 // the command palette, and 10 000 pages that are never all rendered.
@@ -96,29 +96,29 @@ test('the palette (Ctrl+K, a physical key) finds a page by a Persian-normalised 
   await page.getByTestId('title').fill('کتابخانهٔ من')
   await page.waitForTimeout(600)
   await page.getByTestId('nav-home').click()
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.getByRole('searchbox').or(page.locator('.ds-command-dialog input')).first().fill('كتابخانه') // an Arabic kaf: the Persian one is found
   await expect(page.locator('.ds-command-dialog')).toContainText('کتابخانهٔ من')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('title')).toHaveValue('کتابخانهٔ من')
   // a command
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').first().fill('تنظیمات')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('settings')).toBeVisible()
   await expect(page).toHaveURL(/#\/settings$/)
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').fill('> layout language')
   await expect(page.locator('.ds-command-dialog .ds-command-result')).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('settings-tab-language')).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveURL(/#\/settings\/language$/)
   await page.getByTestId('settings-tab-about').click()
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').fill('> language layout')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('settings-tab-language')).toHaveAttribute('aria-current', 'page')
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').fill('> whiteboard sketch')
   await page.locator('.ds-command-dialog .ds-command-result').getByText('نقاشی‌ها', { exact: true }).click()
   await expect(page).toHaveURL(/#\/drawings$/)
@@ -176,7 +176,7 @@ test('10 000 pages: Home, the palette and the "all pages" table touch only what 
   await expect(page.getByTestId('pt-more')).toContainText('2900')
   await page.getByTestId('pt-more').click()
   await expect(page.getByTestId('all-pages-row')).toHaveCount(200)
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').first().fill('صفحه ۱۲')
   await expect(page.locator('.ds-command-dialog .ds-command-result').first()).toBeVisible()
   expect(await page.locator('.ds-command-dialog .ds-command-result').count()).toBeLessThanOrEqual(30)

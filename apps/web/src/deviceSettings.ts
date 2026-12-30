@@ -42,10 +42,14 @@ export interface Settings {
   shortcuts: Record<string, string[]> // changed keyboard shortcuts by action id (see shortcutBindings.ts); an action not listed keeps its default
 }
 
+export const TEXT_SIZE_MIN = 12
+export const TEXT_SIZE_MAX = 28
+export const clampFontSize = (size: number) => Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, Math.round(size)))
+
 export const DEFAULTS: Settings = {
   lang: 'en',
   dir: 'auto',
-  theme: 'light',
+  theme: 'system',
   appearancePreset: 'calm',
   accent: null,
   bg: { kind: 'default' },
@@ -308,7 +312,9 @@ export function reloadSettings() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
-    if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
+    try {
+      if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
+    } catch { /* storage unavailable */ }
   })
 }
 

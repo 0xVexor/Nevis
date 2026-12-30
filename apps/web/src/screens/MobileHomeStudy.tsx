@@ -3,6 +3,7 @@ import { getSettings } from '../deviceSettings'
 import { Icon, SwipeDeleteRow } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
+import { useLongPress } from '../shared/hooks/useLongPress'
 import { ago } from '../shell/ago'
 import { BrandMark } from '../shell/BrandMark'
 import { pageExcerpt } from '../shell/docNode'
@@ -74,6 +75,9 @@ export function MobileHomeStudy({
     .sort((a, b) => b.updatedAt - a.updatedAt)
   const latest = documents[0]
   const recents = documents.slice(1, 6)
+  const heroLongPress = useLongPress(
+    latest && pageMenu ? () => pageMenu(latest.id, new DOMRect(0, 0, 0, 0)) : undefined,
+  )
   const now = new Date()
   const weekAgo = now.getTime() - 7 * 86_400_000
   const recentWeekCount = documents.filter(p => p.updatedAt >= weekAgo).length
@@ -112,7 +116,7 @@ export function MobileHomeStudy({
 
       <section className="mhs-continue" aria-label={t('Continue writing')}>
         {latest ? (
-          <button type="button" className="mhs-card" onClick={() => onOpen(latest.id)}>
+          <button type="button" className="mhs-card" {...heroLongPress} onClick={() => onOpen(latest.id)}>
             <span className="mhs-card-watermark" aria-hidden="true"><BrandMark size={86} /></span>
             <span className="mhs-card-top">
               <span className="mhs-card-meta">

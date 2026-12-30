@@ -100,7 +100,10 @@ export class Workspace {
   /** What arrived from the server or from another tab: reload the list and the open documents. */
   private async afterRemote(docs?: string[]) {
     await this.reload()
-    for (const [id, h] of this.handles) if (!docs || docs.includes(id)) await h.refresh().catch(e => this.fail(e))
+    for (const [id, h] of [...this.handles.entries()]) {
+      if (h.isClosed) continue
+      if (!docs || docs.includes(id)) await h.refresh().catch(e => this.fail(e))
+    }
     this.emit()
   }
 
@@ -292,15 +295,63 @@ export class Workspace {
     return this.moveTo(id, gp.parent, gp.index + 1)
   }
   /** Permanent deletion of a page and everything under it (the trash's "Delete permanently"). Cannot be undone, on any device. */
-  async purge(id: string): Promise<void> {
+  async purge(
+    id: string,
+    opts?: {
+      requireTrashed?: boolean
+      expectedSubtree?: readonly string[]
+      expectedParents?: Readonly<Record<string, string>>
+      expectedTrashed?: Readonly<Record<string, boolean>>
+    },
+  ): Promise<boolean> {
+    const fresh = opts ? await readStructured(this.rt.store) : this.data
+    const pages = fresh.pages
+    const byId = new Map(pages.map(p => [p.id, p]))
+    const root = byId.get(id)
+    if (opts?.requireTrashed && (!root || !root.trashed)) {
+      await this.reload()
+      return false
+    }
     const kids = new Map<string, string[]>()
-    for (const p of this.data.pages) { const l = kids.get(p.parent) ?? []; l.push(p.id); kids.set(p.parent, l) }
+    for (const p of pages) { const l = kids.get(p.parent) ?? []; l.push(p.id); kids.set(p.parent, l) }
     const all: string[] = []
-    const walk = (x: string, depth = 0) => { all.push(x); if (depth < 200) for (const c of kids.get(x) ?? []) walk(c, depth + 1) }
+    const seen = new Set<string>()
+    const walk = (x: string, depth = 0) => {
+      if (seen.has(x)) return
+      seen.add(x)
+      all.push(x)
+      if (depth < 200) for (const c of kids.get(x) ?? []) walk(c, depth + 1)
+    }
     walk(id)
-    for (const x of all) await this.rt.client.purge(x)
-    this.rt.written({ ents: all })
-    await this.reload()
+    if (opts?.expectedSubtree) {
+      const sorted = [...all].sort()
+      if (
+        sorted.length !== opts.expectedSubtree.length ||
+        sorted.some((x, idx) => x !== opts.expectedSubtree![idx])
+      ) {
+        await this.reload()
+        return false
+      }
+      if (opts.expectedParents || opts.expectedTrashed) {
+        for (const x of sorted) {
+          const row = byId.get(x)
+          if (!row) { await this.reload(); return false }
+          if (opts.expectedParents && (row.parent ?? '') !== opts.expectedParents[x]) { await this.reload(); return false }
+          if (opts.expectedTrashed && Boolean(row.trashed) !== opts.expectedTrashed[x]) { await this.reload(); return false }
+        }
+      }
+    }
+    const done: string[] = []
+    try {
+      for (const x of all) {
+        await this.rt.client.purge(x)
+        done.push(x)
+      }
+    } finally {
+      if (done.length > 0) this.rt.written({ ents: done })
+      await this.reload().catch(() => undefined)
+    }
+    return true
   }
   async emptyTrash(): Promise<void> { for (const p of [...this.tree.trash]) await this.purge(p.id) }
   /** Ticks (or unticks) a checklist item of a page, found by its block id, in one Yjs transaction: the page itself changes. */
@@ -408,23 +459,59 @@ export class Workspace {
   // ---- documents ----
   async openDoc(id: string): Promise<DocHandle> {
     this.docRefs.set(id, (this.docRefs.get(id) ?? 0) + 1)
-    // A fast page switch may return while the previous handle is still flushing. Read only after it finishes.
-    await this.closing.get(id)
-    const have = this.handles.get(id)
-    if (have) return have
-    let pending = this.opening.get(id)
-    if (!pending) {
-      pending = DocHandle.open({ client: this.rt.client, doc: id, onLocalWrite: d => { this.rt.written({ docs: [d] }); this.search.dirty([d]); this.scheduleVersion(d); this.mirror?.touch([d]) }, onError: e => this.fail(e), onTooLarge: () => { this.diverged.add(id); this.emit() } })
-        .then(h => { this.handles.set(id, h); return h })
-        .catch(e => {
-          const left = Math.max(0, (this.docRefs.get(id) ?? 1) - 1)
-          if (left > 0) this.docRefs.set(id, left); else this.docRefs.delete(id)
-          throw e
+    try {
+      // A fast page switch may return while the previous handle is still flushing/closing.
+      // Loop until all in-flight closes settle so we never attach an editor to a destroyed Y.Doc.
+      while (this.closing.has(id)) await this.closing.get(id)
+      const have = this.handles.get(id)
+      if (have && !have.isClosed) return have
+      if (have?.isClosed) this.handles.delete(id)
+      let pending = this.opening.get(id)
+      if (!pending) {
+        pending = DocHandle.open({
+          client: this.rt.client,
+          doc: id,
+          onLocalWrite: d => {
+            this.rt.written({ docs: [d] })
+            this.search.dirty([d])
+            this.scheduleVersion(d)
+            this.mirror?.touch([d])
+          },
+          onError: e => this.fail(e),
+          onTooLarge: () => { this.diverged.add(id); this.emit() },
         })
-        .finally(() => this.opening.delete(id))
-      this.opening.set(id, pending)
+          .then(h => {
+            if (!h.isClosed) this.handles.set(id, h)
+            return h
+          })
+          .finally(() => this.opening.delete(id))
+        this.opening.set(id, pending)
+      }
+      const handle = await pending
+      if (handle.isClosed) {
+        this.handles.delete(id)
+        const reopened = await DocHandle.open({
+          client: this.rt.client,
+          doc: id,
+          onLocalWrite: d => {
+            this.rt.written({ docs: [d] })
+            this.search.dirty([d])
+            this.scheduleVersion(d)
+            this.mirror?.touch([d])
+          },
+          onError: e => this.fail(e),
+          onTooLarge: () => { this.diverged.add(id); this.emit() },
+        })
+        this.handles.set(id, reopened)
+        return reopened
+      }
+      return handle
+    } catch (e) {
+      const left = Math.max(0, (this.docRefs.get(id) ?? 1) - 1)
+      if (left > 0) this.docRefs.set(id, left)
+      else this.docRefs.delete(id)
+      throw e
     }
-    return pending
   }
   /** The newest pages and databases (live: not trashed, not under a trashed page), without sorting the whole list: one pass keeping the best `n`. */
   recent(n: number): PageRow[] {
@@ -481,7 +568,8 @@ export class Workspace {
       const next = Math.max(0, (this.docRefs.get(id) ?? 1) - 1)
       if (next > 0) {
         this.docRefs.set(id, next)
-        await (this.handles.get(id) ?? (await this.opening.get(id)))?.flush()
+        const live = this.handles.get(id) ?? await this.opening.get(id)?.catch(() => undefined)
+        if (live && !live.isClosed) await live.flush()
         return
       }
     }
@@ -489,20 +577,40 @@ export class Workspace {
     const pending = this.closing.get(id)
     if (pending) return pending
     const closing = (async () => {
-      const h = this.handles.get(id) ?? await this.opening.get(id)
+      const h = this.handles.get(id) ?? await this.opening.get(id)?.catch(() => undefined)
       if (!h) return
+      // Re-check ref count after awaiting an in-flight open: if a rapid return reopened this doc,
+      // flush local edits and abort closing so the new editor keeps a live Y.Doc.
+      if (!force && (this.docRefs.get(id) ?? 0) > 0) {
+        if (!h.isClosed) await h.flush()
+        return
+      }
+      const hadUnsaved = h.unsaved > 0
       this.handles.delete(id)
       await h.close()
+      if (hadUnsaved) this.search.dirty([id], true)
     })().finally(() => this.closing.delete(id))
     this.closing.set(id, closing)
     return closing
   }
 
-  /** On `visibilitychange` (hidden), `pagehide` and close: write everything that is still waiting. Never throws. */
+  /** On `visibilitychange` (hidden), `pagehide`, navigation back, and close: persist all pending local writes. Never throws. */
   flushAll(): Promise<unknown> {
-    const jobs: Promise<unknown>[] = [...this.handles.values()].map(h => h.flush())
-    for (const id of [...this.titles.keys()]) jobs.push(this.flushTitle(id))
-    return Promise.allSettled(jobs)
+    const flushedDocIds: string[] = []
+    const jobs: Promise<unknown>[] = []
+    for (const [id, h] of this.handles) {
+      if (h.isClosed) continue
+      if (h.unsaved > 0) flushedDocIds.push(id)
+      jobs.push(h.flush())
+    }
+    for (const id of [...this.titles.keys()]) {
+      flushedDocIds.push(id)
+      jobs.push(this.flushTitle(id))
+    }
+    for (const pendingClose of this.closing.values()) jobs.push(pendingClose)
+    return Promise.allSettled(jobs).finally(() => {
+      if (flushedDocIds.length > 0) this.search.dirty(flushedDocIds, true)
+    })
   }
 
   async status(): Promise<WsStatus> {

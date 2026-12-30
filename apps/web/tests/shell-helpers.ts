@@ -92,8 +92,14 @@ export async function reopenWorkspace(page: Page) {
   await appReady(page)
 }
 
-// Playwright's Desktop Chrome emulates Windows even on a Mac host.
+// Playwright's Desktop Chrome emulates Windows even on a Mac host; mirror apps/web/src/shortcuts.ts isMac().
 export const shortcutModifier = (page: Page) => page.evaluate(() => {
   const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
-  return /Mac/i.test(nav.userAgentData?.platform || nav.platform) ? 'Meta' : 'Control'
+  return /Mac|iPhone|iPad|iPod/i.test(nav.userAgentData?.platform || nav.platform || nav.userAgent) ? 'Meta' : 'Control'
 })
+
+/** Press the platform-resolved primary shortcut modifier (`Meta` on Apple platforms, `Control` otherwise) + key. */
+export async function pressMod(page: Page, key: string) {
+  const mod = await shortcutModifier(page)
+  await page.keyboard.press(`${mod}+${key}`)
+}
