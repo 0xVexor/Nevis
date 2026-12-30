@@ -44,7 +44,8 @@ test('the template menu creates a page with the preview icon and page actions wo
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 
-  await page.locator('header.topbar .spacer').click({ button: 'right' })
+  const topbarBox = (await page.locator('header.topbar').boundingBox())!
+  await page.mouse.click(topbarBox.x + topbarBox.width * 0.5, topbarBox.y + topbarBox.height * 0.5, { button: 'right' })
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)

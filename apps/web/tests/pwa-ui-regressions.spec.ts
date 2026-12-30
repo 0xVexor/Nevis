@@ -663,8 +663,9 @@ test.describe('PWA Physical-Device Regression Suite (Sections 4–16)', () => {
     await expect(page.locator('.ios-picker[data-sheet="insert"]')).toBeVisible()
     await expect(body).not.toBeFocused()
     await page.locator('.ios-picker-close').click()
+    await expect(page.locator('.ios-picker')).toHaveCount(0)
 
-    await page.getByTestId('title').focus()
+    await page.getByTestId('title').click()
     await expect(page.getByTestId('title')).toBeFocused()
     await page.getByRole('button', { name: 'ابزارهای بیشتر' }).click()
     await expect(page.locator('.ios-picker[data-sheet="more"]')).toBeVisible()

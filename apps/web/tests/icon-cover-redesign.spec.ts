@@ -4,7 +4,7 @@ const PW = 'correct horse battery'
 
 // Valid 4x2 PNG image (base64) for cover upload tests
 const TINY_PNG_BYTES = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAD0lEQVR4nGP4z8DwH4cBAA0AA/9W3g5ZAAAAAElFTkSuQmCC',
+  'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGNwq7jzHxkzoAsAAFc9FMkdkInVAAAAAElFTkSuQmCC',
   'base64',
 )
 

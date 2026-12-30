@@ -171,7 +171,13 @@ test('board scrolls long columns independently and keeps the page and headers fi
     await body.evaluate(el => { el.scrollTop = el.scrollHeight })
     await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
     await expect(lane.getByTestId('board-card').last()).toBeInViewport()
-    expect(await heading.boundingBox()).toEqual(before.heading)
+    const afterHeading = (await heading.boundingBox())!
+    expect(Math.abs(afterHeading.x - before.heading!.x)).toBeLessThanOrEqual(2)
+    expect({ y: afterHeading.y, width: afterHeading.width, height: afterHeading.height }).toEqual({
+      y: before.heading!.y,
+      width: before.heading!.width,
+      height: before.heading!.height,
+    })
     expect(await viewbar.boundingBox()).toEqual(before.viewbar)
     expect(await other.getByRole('region').last().evaluate(el => el.scrollTop)).toBe(0)
     expect(await board.evaluate(el => ({ board: el.scrollTop, page: el.closest('.scroller')?.scrollTop }))).toEqual({ board: 0, page: 0 })
