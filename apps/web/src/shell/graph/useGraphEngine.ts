@@ -32,6 +32,7 @@ export interface GraphEngineOptions {
   relationEdges: [string, string][]
   onClose: () => void
   onNodeContextMenu?: (id: string, event: MouseEvent) => void
+  onCanvasContextMenu?: (event: MouseEvent) => void
 }
 
 /**
@@ -47,6 +48,7 @@ export function useGraphEngine({
   relationEdges,
   onClose,
   onNodeContextMenu,
+  onCanvasContextMenu,
 }: GraphEngineOptions) {
   const [showRelations, setShowRelations] = useState(false)
   const allPages = useMemo(() => (showRelations ? [...pages, ...relationPages] : pages), [pages, relationPages, showRelations])
@@ -492,9 +494,9 @@ export function useGraphEngine({
     },
     onTouchEnd: () => { pinch.current = null },
     onContextMenu: (e: MouseEvent<HTMLCanvasElement>) => {
-      if (!onNodeContextMenu) return
       const node = scene?.nodes[nodeAt(e.nativeEvent.offsetX, e.nativeEvent.offsetY)]
-      if (node) onNodeContextMenu(node.id, e)
+      if (node) { onNodeContextMenu?.(node.id, e); return }
+      onCanvasContextMenu?.(e)
     },
     onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => {
       if (e.button !== 0) return

@@ -23,6 +23,11 @@ export function WebGraph({ ws, currentId }: { ws: Workspace; currentId?: string 
     relationEdges: data.relationEdges,
     onClose: data.closeGraph,
     onNodeContextMenu: (id, event) => nodeMenu(id, event),
+    onCanvasContextMenu: event => openMenu([
+      { label: 'Fit graph', icon: <Icon name="maximize" size={16} />, onSelect: () => eng.fit(true) },
+      { label: 'Zoom in', icon: <Icon name="zoom-in" size={16} />, onSelect: () => eng.zoomAt(1.3) },
+      { label: 'Zoom out', icon: <Icon name="zoom-out" size={16} />, onSelect: () => eng.zoomAt(1 / 1.3) },
+    ], event),
   })
 
   const nodeMenu = (id: string, event: MouseEvent) => openMenu([

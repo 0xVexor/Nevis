@@ -24,6 +24,8 @@ import { useNavHistory } from '../../shell/useNavHistory'
 import { usePageActions } from '../../shell/usePageActions'
 import { useViewportLayout } from '../../bootstrap/detectRuntime'
 import { Palette, type SearchCommand } from '../../views/Palette'
+import { READER_SCALE_DEFAULT, READER_SCALE_EVENT, stepReaderScale, type ReaderScaleEventDetail } from '../../pageFontZoomUtils'
+import { registerShellContextActions, type ShellContextActions } from '../../shellContextActions'
 import type { Workspace, WsStatus } from '../../workspace'
 import type { Editor } from '@tiptap/core'
 
@@ -269,6 +271,20 @@ export function WebShell({
   }, [])
   useEffect(() => { if (!onPage) setReader(false) }, [onPage])
   useEffect(() => {
+    const onReaderScale = (e: Event) => {
+      const detail = (e as CustomEvent<ReaderScaleEventDetail>).detail ?? {}
+      setReaderCfg(prev => {
+        const nextScale = detail.reset ? READER_SCALE_DEFAULT : detail.direction ? stepReaderScale(prev.scale, detail.direction) : prev.scale
+        if (nextScale === prev.scale) return prev
+        const next = { ...prev, scale: nextScale }
+        try { localStorage.setItem('nevis.reader.cfg', JSON.stringify(next)) } catch { /* private window */ }
+        return next
+      })
+    }
+    window.addEventListener(READER_SCALE_EVENT, onReaderScale)
+    return () => window.removeEventListener(READER_SCALE_EVENT, onReaderScale)
+  }, [])
+  useEffect(() => {
     const f = () => { if (narrow) setDrawer(true); else setWide(true) }
     window.addEventListener('nevis:show-tag', f)
     return () => window.removeEventListener('nevis:show-tag', f)
@@ -282,6 +298,35 @@ export function WebShell({
   }, [])
 
   const onNewBoard = () => void ws.newBoard().then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
+  const shellActionsRef = useRef<() => ShellContextActions>(() => {
+    throw new Error('shell actions not initialized')
+  })
+  shellActionsRef.current = () => ({
+    routeName: route.name,
+    onPage,
+    reader,
+    readerScale: readerCfg.scale,
+    panelKind,
+    canBack: nav.canBack,
+    canForward: nav.canForward,
+    back: nav.back,
+    forward: nav.forward,
+    onSearch,
+    onNewPage: () => onNewPage(''),
+    onNewFolder: () => pageActions.newFolder(),
+    onNewBoard,
+    onNewDatabase,
+    onHome: () => goTo('home'),
+    onSettings: () => goTo('settings'),
+    onExpandAll: () => setCollapsed(new Set()),
+    onCollapseAll: () => setCollapsed(new Set(boxes())),
+    onToggleReader: () => setReader(r => !r),
+    onTogglePagePanel: () => setDrawerOpen(o => !o),
+    onHistory: onHistoryRef.current,
+    onFindInPage: () => window.dispatchEvent(new Event('open-find')),
+    onNotify: msg => ws.notify(msg),
+  })
+  useEffect(() => registerShellContextActions(() => shellActionsRef.current()), [])
   const newTodo = onNewTodo ?? (() => void ws.newTodoList(t('New list')).then(open).catch(() => ws.notify(t('Could not complete the action. Please try again.'))))
 
   const paletteCommands = (): SearchCommand[] => {

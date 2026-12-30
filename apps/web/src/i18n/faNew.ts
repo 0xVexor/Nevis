@@ -477,4 +477,9 @@ export const FA_NEW: Record<string, string> = {
   "Teal & Indigo": "فیروزه‌ای و نیلی",
   "Amber & Coral": "کهربایی و مرجانی",
   "Dusk & Ink": "غروب و جوهر",
+  "Open link": "باز کردن پیوند",
+  "Copy image address": "کپی نشانی تصویر",
+  "Open image": "باز کردن تصویر",
+  "Reset text size": "بازنشانی اندازه‌ی متن",
+  "Page side panel": "پنل کناری صفحه",
 }

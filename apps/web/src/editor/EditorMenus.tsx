@@ -42,7 +42,7 @@ export function EditorMenus({ editor, ws, id, row = false, quickNote, filterLink
     }
     const context = (event: MouseEvent | KeyboardEvent) => {
       const target = event.target
-      if (!(target instanceof Element) || target.closest('input, textarea, select')) return
+      if (!(target instanceof Element) || target.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select')) return
       event.preventDefault()
       event.stopPropagation()
       const pointer = event instanceof MouseEvent && !!(event.clientX || event.clientY) ? event : null

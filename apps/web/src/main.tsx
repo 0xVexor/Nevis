@@ -31,6 +31,8 @@ import { Button, Icon } from './ds'
 import { registerServiceWorker } from './pwa'
 import { DesktopUpdates } from './DesktopUpdates'
 import { UpdatePrompt } from './UpdatePrompt'
+import { PageFontZoom } from './PageFontZoom'
+import { AppContextMenu } from './AppContextMenu'
 
 installTranslator()
 applyDeviceSettings()
@@ -621,6 +623,8 @@ if (devWs) {
       <RuntimeProvider>
         <InstallProvider>
           {isDesktop ? <DesktopUpdates><Root /></DesktopUpdates> : <><Root /><UpdatePrompt /></>}
+          <PageFontZoom />
+          <AppContextMenu />
         </InstallProvider>
       </RuntimeProvider>
     </StrictMode>
