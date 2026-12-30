@@ -22,6 +22,7 @@ const ICONS: Record<string, string> = {
   divider: 'divider',
   dir: 'text-direction',
   file: 'file',
+  plus: 'plus',
 }
 
 /** Menu icons are written as `i:name` in the item lists; anything else (a letter, a page emoji) is shown as text. */

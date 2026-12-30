@@ -73,7 +73,9 @@ export class DocHandle {
 
   /** Reads what the store holds for this document and applies what is new (also the first load). Returns whether the content changed. */
   async refresh(): Promise<boolean> {
+    if (this.closed) return false
     const { state, tail } = await this.client.store.run(async tx => ({ state: await tx.getDocState(this.doc), tail: await tx.listDocUpdates(this.doc) }))
+    if (this.closed) return false
     this.needsUpdate = (state?.maxSv ?? 0) > this.client.sv
     let changed = false
     const seen = () => { changed = true }
@@ -124,8 +126,12 @@ export class DocHandle {
   /** How many local updates are waiting to be written (for the "not saved yet" indicator). */
   get unsaved(): number { return this.pending.length + this.inFlight }
 
+  get isClosed(): boolean { return this.closed }
+
   async close(): Promise<void> {
+    if (this.closed) return
     await this.flush()
+    if (this.closed) return
     this.closed = true
     this.ydoc.destroy()
   }

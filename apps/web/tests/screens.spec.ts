@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createNew, appReady, openRailMore, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, openRailMore, pressMod, reopenWorkspace } from './shell-helpers'
 import { addProp } from './db-helpers'
 
 const pw = 'correct horse battery'
@@ -65,7 +65,7 @@ test('find in page (Ctrl+F) highlights every match and steps through them; the t
   await createNew(page, 'new-page')
   await body(page).click()
   await page.keyboard.type('سلام دنیا. سلام دوباره. وداع')
-  await page.keyboard.press('Control+f')
+  await pressMod(page, 'f')
   await expect(page.getByTestId('find')).toBeVisible()
   await page.getByTestId('find').locator('input').fill('سلام')
   await expect(page.getByTestId('find')).toContainText('1 از 2')
@@ -100,7 +100,7 @@ test('find uses remapped shortcuts instead of its old editor binding', async ({ 
   await expect(body(page)).toBeVisible()
   await body(page).click()
   await page.keyboard.type('hello hello')
-  await page.keyboard.press('Control+f')
+  await pressMod(page, 'f')
   await expect(page.getByTestId('find')).toHaveCount(0)
   await page.keyboard.press('Alt+f')
   await page.getByTestId('find').locator('input').fill('hello')
@@ -235,7 +235,7 @@ test('database row find follows remapped shortcuts in peek and full page', async
   const body = page.getByTestId('row-editor').locator('.ProseMirror')
   await body.click()
   await page.keyboard.type('hello hello')
-  await page.keyboard.press('Control+f')
+  await pressMod(page, 'f')
   await expect(page.getByTestId('find')).toHaveCount(0)
   await page.keyboard.press('Alt+f')
   await page.getByTestId('find').locator('input').fill('hello')
@@ -354,8 +354,11 @@ test('narrow workspace keeps long titles readable and file controls aligned in b
   await page.getByTestId('title').blur()
   await page.getByTestId('nav-home').click()
   await page.setViewportSize({ width: 320, height: 700 })
-  await expect(page.locator('.mhs-card strong')).toHaveText(title)
-  expect(await page.locator('.mhs-card strong').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(3.1)
+  // Narrow browser stays Browser Web (WebHome -> .home-return-page b) and keeps long titles clamped with zero page overflow.
+  await expect(page.locator('html')).toHaveAttribute('data-app', 'web')
+  await expect(page.locator('.home-return-page b')).toHaveText(title)
+  expect(await page.locator('.home-return-page b').evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(3.1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2)
 
   for (const lang of ['fa', 'en']) {
     await page.setViewportSize({ width: 1100, height: 760 })

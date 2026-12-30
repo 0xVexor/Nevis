@@ -6,10 +6,13 @@ import { projectWorkspacePages } from '../shell/adapt'
 import type { Workspace } from '../workspace'
 
 /** Pages that link here (the old page's `pg-links` section). Found by the target's id, so a rename of this page keeps every backlink. */
-export function Backlinks({ ws, id }: { ws: Workspace; id: string }) {
-  const from = ws.search.backlinks(id)
-  if (!from.length) return null
+export function Backlinks({ ws, id, filterPage }: { ws: Workspace; id: string; filterPage?: (page: ReturnType<typeof projectWorkspacePages>[number]) => boolean }) {
   const pages = new Map(projectWorkspacePages(ws).map(p => [p.id, p]))
+  const from = ws.search.backlinks(id).filter(src => {
+    const p = pages.get(src)
+    return !p || !filterPage || filterPage(p)
+  })
+  if (!from.length) return null
   return (
     <section className="pg-links" aria-label={t('Backlinks')} data-testid="backlinks">
       <h2>{t('Backlinks')} <span className="ds-badge">{from.length}</span></h2>

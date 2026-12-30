@@ -45,7 +45,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   lang: 'en',
   dir: 'auto',
-  theme: 'light',
+  theme: 'system',
   appearancePreset: 'calm',
   accent: null,
   bg: { kind: 'default' },
@@ -308,7 +308,9 @@ export function reloadSettings() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
-    if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
+    try {
+      if (event.storageArea === localStorage && (event.key === KEY || event.key === null)) reloadSettings()
+    } catch { /* storage unavailable */ }
   })
 }
 

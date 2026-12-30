@@ -65,7 +65,8 @@
 /* ui-allow physical-direction: on purpose (geometry, always-LTR code, or an alignment the user chose) */
 
 /* code blocks with a language bar */
-.code-wrap pre { margin: 0; padding-top: 38px; }
+.code-wrap pre { margin: 0; padding-top: 38px; scroll-margin-block-start: 96px; }
+.page .tiptap > * { scroll-margin-block-start: 96px; }
 /* ui-allow physical-direction: on purpose (geometry, always-LTR code, or an alignment the user chose) */
 
 /* callout / toggle / math / mermaid */

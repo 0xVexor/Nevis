@@ -12,7 +12,7 @@ import type { Workspace } from '../workspace'
 import type { Page } from './model'
 
 /** Shared page actions for the tree and the header; all writes stay in Workspace. */
-export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) => void, reveal: (id: string) => void) {
+export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) => void, reveal: (id: string) => void, presentation: 'dialog' | 'sheet' = 'dialog') {
   const [renaming, setRenaming] = useState<Page | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const [folderParent, setFolderParent] = useState<string | null>(null)
@@ -112,7 +112,7 @@ export function usePageActions(ws: Workspace, pages: Page[], open: (id: string) 
         {destinations.length > 200 && <p className="small">{t('Search to narrow the destinations.')}</p>}
       </div>
     </Dialog>}
-    {sharing && <ShareDialog wsId={ws.ws} pageId={sharing} pageTitle={pages.find(p => p.id === sharing)?.title || ''} onNotify={msg => ws.notify(msg)} onClose={() => setSharing(null)} />}
+    {sharing && <ShareDialog wsId={ws.ws} pageId={sharing} pageTitle={pages.find(p => p.id === sharing)?.title || ''} onNotify={msg => ws.notify(msg)} onClose={() => setSharing(null)} presentation={presentation} />}
   </>
   return { organizeItems, shareItems, dialogs, newFolder: (parent = '') => setFolderParent(parent) }
 }
