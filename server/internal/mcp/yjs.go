@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/dop251/goja"
@@ -104,6 +107,9 @@ type Engine struct {
 
 func NewEngine() (*Engine, error) {
 	vm := goja.New()
+	if err := setNatives(vm); err != nil {
+		return nil, fmt.Errorf("init natives: %w", err)
+	}
 	if _, err := vm.RunString(yjsBundle); err != nil {
 		return nil, fmt.Errorf("init yjs bundle: %w", err)
 	}
@@ -112,6 +118,27 @@ func NewEngine() (*Engine, error) {
 		return nil, fmt.Errorf("NevisMCP global not found")
 	}
 	return &Engine{vm: vm, api: v.ToObject(vm)}, nil
+}
+
+// setNatives gives the bundle Go versions of the byte work that is slow in goja (see native.ts).
+func setNatives(vm *goja.Runtime) error {
+	// The same rules as b64urlDecode in packages/protocol: no padding, no other characters, no non-zero trailing bits.
+	if err := vm.Set("__nevisB64Decode", func(s string) (goja.ArrayBuffer, error) {
+		if strings.ContainsAny(s, "\r\n") { // the Go decoder ignores them
+			return goja.ArrayBuffer{}, fmt.Errorf("bad base64url")
+		}
+		b, err := base64.RawURLEncoding.Strict().DecodeString(s)
+		if err != nil {
+			return goja.ArrayBuffer{}, fmt.Errorf("bad base64url: %w", err)
+		}
+		return vm.NewArrayBuffer(b), nil
+	}); err != nil {
+		return err
+	}
+	return vm.Set("__nevisHash", func(s string) string {
+		sum := sha256.Sum256([]byte(s))
+		return base64.RawStdEncoding.EncodeToString(sum[:])
+	})
 }
 
 func (e *Engine) callString(method string, args ...any) (string, error) {
@@ -183,12 +210,24 @@ func (e *Engine) SearchPages(ops []OpInput, wsID, query string) ([]SearchHit, er
 	return out, nil
 }
 
-func (e *Engine) ListTasks(ops []OpInput, wsID string) ([]TaskSummary, error) {
+// TaskFilter narrows ListTasks. Status is open or done; Due is overdue, today, week or none, seen from the day Today (YYYY-MM-DD).
+type TaskFilter struct {
+	PageID string `json:"pageId,omitempty"`
+	Status string `json:"status,omitempty"`
+	Due    string `json:"due,omitempty"`
+	Today  string `json:"today,omitempty"`
+}
+
+func (e *Engine) ListTasks(ops []OpInput, wsID string, filter TaskFilter) ([]TaskSummary, error) {
 	b, err := json.Marshal(ops)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := e.callString("listTasks", string(b), wsID)
+	fb, err := json.Marshal(filter)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := e.callString("listTasks", string(b), wsID, string(fb))
 	if err != nil {
 		return nil, err
 	}
@@ -245,18 +284,30 @@ func (e *Engine) EncodeAppendYjsWithLinks(existingPayloads []string, content str
 	return e.callString("encodeAppendYjs", string(b), content, opsJSON, wsID)
 }
 
-func (e *Engine) EncodeReplaceYjs(existingPayloads []string, content string, ops []OpInput, wsID string) (string, error) {
+type ReplaceResult struct {
+	Update string `json:"update"`
+	// Missing has the markdown lines of the drawings, files and images that the new text leaves out. Then Update is empty.
+	Missing []string `json:"missing"`
+}
+
+func (e *Engine) EncodeReplaceYjs(existingPayloads []string, content string, ops []OpInput, wsID string, removeMedia bool) (*ReplaceResult, error) {
 	b, err := json.Marshal(existingPayloads)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	opsJSON := ""
-	if len(ops) > 0 && wsID != "" {
-		if ob, err := json.Marshal(ops); err == nil {
-			opsJSON = string(ob)
-		}
+	ob, err := json.Marshal(ops)
+	if err != nil {
+		return nil, err
 	}
-	return e.callString("encodeReplaceYjs", string(b), content, opsJSON, wsID)
+	raw, err := e.callString("encodeReplaceYjs", string(b), content, string(ob), wsID, removeMedia)
+	if err != nil {
+		return nil, err
+	}
+	var out ReplaceResult
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (e *Engine) ListTags(ops []OpInput, wsID string) (json.RawMessage, error) {

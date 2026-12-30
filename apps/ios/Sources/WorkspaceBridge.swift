@@ -60,6 +60,8 @@ final class Workspace: NSObject, WKNavigationDelegate {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.add(events, name: "editorAccess")
         configuration.userContentController.add(events, name: "pickImage")
+        configuration.userContentController.add(events, name: "pickCoverImage")
+        configuration.userContentController.add(events, name: "dismissKeyboard")
         configuration.userContentController.add(events, name: "recordVoice")
         configuration.userContentController.add(events, name: "openUrl")
         configuration.userContentController.add(events, name: "sheetColor")
@@ -229,6 +231,8 @@ struct GraphData: Decodable {
 final class EditorEvents: NSObject, WKScriptMessageHandler {
     var accessChanged: ((Bool, Bool) -> Void)?
     var pickImageRequested: (() -> Void)?
+    var pickCoverImageRequested: (() -> Void)?
+    var dismissKeyboardRequested: (() -> Void)?
     var recordVoiceRequested: (() -> Void)?
     var sheetColorChanged: ((Color?) -> Void)?
     var syncApplied: (() -> Void)?
@@ -243,6 +247,14 @@ final class EditorEvents: NSObject, WKScriptMessageHandler {
         }
         if message.name == "pickImage" {
             pickImageRequested?()
+            return
+        }
+        if message.name == "pickCoverImage" {
+            pickCoverImageRequested?()
+            return
+        }
+        if message.name == "dismissKeyboard" {
+            dismissKeyboardRequested?()
             return
         }
         if message.name == "recordVoice" {

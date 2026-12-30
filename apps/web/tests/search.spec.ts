@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, openRailMore, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, openRailMore, pressMod, reopenWorkspace } from './shell-helpers'
 
 // ROADMAP M10 in the real app: the index in a Worker, the three ways to write «می‌خواهم», two digit systems, ي/ی, backlinks that follow a
 // rename, the graph, the task list, and a rebuild when the stored index was made under another NORM_VERSION.
@@ -37,7 +37,7 @@ const idOf = (page: Page, title: string) => page.evaluate(t => (window as unknow
 
 test('saved searches can be reopened and removed', async ({ page }) => {
   await start(page)
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').fill('کتاب')
   await page.getByRole('button', { name: 'ذخیرهٔ این جست‌وجو' }).click()
   await page.getByRole('textbox', { name: 'ذخیرهٔ این جست‌وجو' }).fill('کتاب‌های من')
@@ -69,7 +69,7 @@ test('search finds every spelling, both digit systems and ي/ی; links, backlink
   await expect.poll(() => hits(page, 'بنویسم'), { timeout: 30_000 }).toBe(1) // typed in the last page: indexed about a second later
   // the palette uses the index (a word from a BODY, not a title)
   await page.getByTestId('nav-home').click()
-  await page.keyboard.press('Control+k')
+  await pressMod(page, 'k')
   await page.locator('.ds-command-dialog input').first().fill('بنویسم')
   await expect(page.locator('.ds-command-dialog')).toContainText('یادداشت', { timeout: 10_000 })
   await page.keyboard.press('Escape')

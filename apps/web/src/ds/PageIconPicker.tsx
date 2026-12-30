@@ -1,8 +1,30 @@
-import { ICON_PREFIX, parseIcon } from './iconSet'
 import { IconPicker } from './IconPicker'
 
-/** A page or inline icon: the IconPicker, reading and writing the stored form `i:name` or `i:name@#rrggbb`. */
-export function PageIconPicker({ onPick, onClear, current, clearLabel }: { onPick: (icon: string, close?: boolean) => void; onClear: () => void; current?: string; clearLabel?: string }) {
-  const cur = current && current.startsWith(ICON_PREFIX) ? parseIcon(current) : null
-  return <IconPicker name={cur?.name} color={cur?.color} clearLabel={clearLabel} onClear={onClear} onPick={(name, color, close) => onPick(ICON_PREFIX + name + (color ? '@' + color : ''), close)} />
+/** A page or inline icon picker supporting canonical Nevis glyphs (`i:name` / `i:name@#rrggbb`) and Unicode emoji. */
+export function PageIconPicker({
+  onPick,
+  onClear,
+  current,
+  clearLabel,
+  variant = 'popover',
+  recentScope,
+}: {
+  onPick: (icon: string, close?: boolean) => void
+  onClear: () => void
+  current?: string
+  clearLabel?: string
+  variant?: 'popover' | 'sheet'
+  recentScope?: string
+}) {
+  return (
+    <IconPicker
+      value={current}
+      clearLabel={clearLabel}
+      variant={variant}
+      recentScope={recentScope}
+      allowEmoji
+      onClear={onClear}
+      onSelectValue={(icon, close) => onPick(icon, close)}
+    />
+  )
 }

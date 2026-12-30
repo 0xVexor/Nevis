@@ -1,28 +1,65 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon, MobileConfirmSheet, MobilePromptSheet, MobileSheet, MobileSheetList, SwipeDeleteRow, type MobileSheetItem } from '../ds'
 import { t } from '../i18n'
+import { useLongPress } from '../shared/hooks/useLongPress'
 import { ago } from '../shell/ago'
 import { pageExcerpt } from '../shell/docNode'
 import type { FileOps } from '../shell/Explorer'
 import type { Page } from '../shell/model'
 import { PageIcon } from '../shell/PageIcon'
 
+function FolderTile({
+  folder,
+  kids,
+  onOpen,
+  onActions,
+}: {
+  folder: Page
+  kids: number
+  onOpen: () => void
+  onActions: () => void
+}) {
+  const longPress = useLongPress(onActions)
+  return (
+    <div className="ios-folder-tile" data-testid="folder-tile" {...longPress}>
+      <button type="button" className="ios-folder-tile-main" onClick={onOpen}>
+        <span className="ios-folder-tile-ic">
+          <PageIcon page={folder} standardFolderIcon />
+        </span>
+        <b dir={folder.titleDir ?? 'auto'}>{folder.title || t('Untitled folder')}</b>
+        <small>{kids === 0 ? t('Empty') : t('{n} items', { n: kids })}</small>
+      </button>
+      <button type="button" className="ios-folder-tile-more" aria-label={t('Page actions')} onClick={onActions}>
+        <Icon name="more-horizontal" size={16} />
+      </button>
+    </div>
+  )
+}
+
 export function MobileFilesScreen({
   pages,
   initialFolder = '',
+  initialShowAll = false,
+  initialQuery = '',
   ops,
   onOpen,
+  onNavigateFolder,
+  onStateChange,
   onToast,
 }: {
   pages: Page[]
   initialFolder?: string
+  initialShowAll?: boolean
+  initialQuery?: string
   ops: FileOps
   onOpen: (id: string) => void
+  onNavigateFolder?: (folderId: string) => void
+  onStateChange?: (state: { folderId: string; showAll: boolean; query: string }) => void
   onToast?: (msg: string, undo?: () => void) => void
 }) {
   const [folderId, setFolderId] = useState(initialFolder)
-  const [showAll, setShowAll] = useState(false)
-  const [query, setQuery] = useState('')
+  const [showAll, setShowAll] = useState(initialShowAll)
+  const [query, setQuery] = useState(initialQuery)
   const [addSheet, setAddSheet] = useState(false)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [actionPage, setActionPage] = useState<Page | null>(null)
@@ -31,6 +68,21 @@ export function MobileFilesScreen({
   const [moveTarget, setMoveTarget] = useState<Page | null>(null)
   const [copyMode, setCopyMode] = useState(false)
   const [moveQuery, setMoveQuery] = useState('')
+
+  useEffect(() => {
+    setFolderId(initialFolder)
+  }, [initialFolder])
+
+  useEffect(() => {
+    onStateChange?.({ folderId, showAll, query })
+  }, [folderId, showAll, query, onStateChange])
+
+  const selectFolder = (nextId: string) => {
+    setShowAll(false)
+    setQuery('')
+    if (onNavigateFolder) onNavigateFolder(nextId)
+    else setFolderId(nextId)
+  }
 
   const byId = useMemo(() => new Map(pages.map(p => [p.id, p])), [pages])
   const childrenCount = useMemo(() => {
@@ -59,18 +111,19 @@ export function MobileFilesScreen({
       ? pages.filter(p => (p.title || '').toLocaleLowerCase().includes(q) || pageExcerpt(p.content, 100).toLocaleLowerCase().includes(q))
       : showAll
         ? pages
-        : pages.filter(p => (p.parentId ?? '') === currentParent)
+        : pages.filter(p => {
+          const parent = p.parentId && byId.has(p.parentId) ? p.parentId : ''
+          return parent === currentParent
+        })
     return [...base].sort((a, b) => (b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id))
-  }, [pages, q, showAll, currentParent])
+  }, [pages, q, showAll, currentParent, byId])
 
   const folders = filtered.filter(p => p.kind === 'folder')
   const docs = filtered.filter(p => p.kind !== 'folder')
 
   const openNode = (p: Page) => {
     if (p.kind === 'folder') {
-      setShowAll(false)
-      setQuery('')
-      setFolderId(p.id)
+      selectFolder(p.id)
     } else {
       onOpen(p.id)
     }
@@ -78,7 +131,7 @@ export function MobileFilesScreen({
 
   const trashPage = (p: Page) => {
     ops.remove(p.id)
-    if (p.id === folderId) setFolderId(p.parentId ?? '')
+    if (p.id === folderId) selectFolder(p.parentId ?? '')
     onToast?.(t('Moved to trash'), () => ops.restore(p.id))
   }
 
@@ -100,22 +153,13 @@ export function MobileFilesScreen({
   }, [moveTarget, pages, byId, childrenCount, moveQuery])
 
   const actionItems: MobileSheetItem[] = actionPage ? [
-    ...(actionPage.kind === 'folder'
-      ? [{ id: 'open', label: t('Open'), icon: 'folder-open', onSelect: () => openNode(actionPage) }]
-      : [{ id: 'open', label: t('Open'), icon: 'external-link', onSelect: () => onOpen(actionPage.id) }]),
-    {
+    ...(actionPage.kind === 'folder' ? [{
       id: 'new-inside',
       label: t('New subpage'),
       icon: 'plus',
       onSelect: () => { void ops.create(actionPage.id, 'page').then(created => onOpen(created.id)) },
-    },
-    { id: 'rename', label: t('Rename'), icon: 'pencil', onSelect: () => setRenameTarget(actionPage) },
-    ...(actionPage.kind !== 'folder' ? [{
-      id: 'dup',
-      label: t('Duplicate'),
-      icon: 'copy',
-      onSelect: () => { void ops.duplicate(actionPage.id, actionPage.parentId ?? null) },
     }] : []),
+    { id: 'rename', label: t('Rename'), icon: 'pencil', onSelect: () => setRenameTarget(actionPage) },
     {
       id: 'move',
       label: t('Move or copy to…'),
@@ -137,7 +181,7 @@ export function MobileFilesScreen({
         <div className="fx-item ios-file-row">
           <button type="button" className="ios-file-row-main" onClick={() => openNode(p)}>
             <span className="ios-page-row-ic">
-              <PageIcon page={p} />
+              <PageIcon page={p} standardFolderIcon />
             </span>
             <span className="ios-page-row-body">
               <span className="fx-t ios-page-row-title" dir={p.titleDir ?? 'auto'}>
@@ -171,7 +215,7 @@ export function MobileFilesScreen({
               type="button"
               className="ios-ds-icon-btn"
               aria-label={t('Back')}
-              onClick={() => setFolderId(stack.length > 1 ? stack[stack.length - 2]!.id : '')}
+              onClick={() => selectFolder(stack.length > 1 ? stack[stack.length - 2]!.id : '')}
             >
               <Icon name="chevron-left" size={18} className="ds-flip" />
             </button>
@@ -184,14 +228,14 @@ export function MobileFilesScreen({
       </header>
 
       <div className="fx-path ios-files-crumbs" aria-label={t('Path')}>
-        <button type="button" className={!currentParent ? 'is-current' : ''} onClick={() => setFolderId('')}>
+        <button type="button" className={!currentParent ? 'is-current' : ''} onClick={() => selectFolder('')}>
           <Icon name="folder" size={13} />
           <span>{t('Files')}</span>
         </button>
         {stack.map((node, i) => (
           <span key={node.id} className="ios-files-crumb-seg">
             <Icon name="chevron-right" size={12} className="ds-flip" />
-            <button type="button" className={i === stack.length - 1 ? 'is-current' : ''} onClick={() => setFolderId(node.id)}>
+            <button type="button" className={i === stack.length - 1 ? 'is-current' : ''} onClick={() => selectFolder(node.id)}>
               {node.title || t('Untitled folder')}
             </button>
           </span>
@@ -209,7 +253,7 @@ export function MobileFilesScreen({
 
       <div className="ios-search-box">
         <Icon name="search" size={16} />
-        <input type="search" dir="auto" value={query} placeholder={t('Search…')} aria-label={t('Search…')} onChange={e => setQuery(e.target.value)} />
+        <input type="search" dir="auto" enterKeyHint="search" value={query} placeholder={t('Search…')} aria-label={t('Search…')} onChange={e => setQuery(e.target.value)} />
         {query && <button type="button" className="ios-search-clear" aria-label={t('Clear')} onClick={() => setQuery('')}><Icon name="x" size={14} /></button>}
       </div>
 
@@ -225,35 +269,27 @@ export function MobileFilesScreen({
             <section className="ios-files-section">
               <div className="fx-head ios-files-sec-head">{t('Folders')}</div>
               <div className="ios-folders-grid">
-                {folders.map(folder => {
-                  const kids = childrenCount.get(folder.id) ?? 0
-                  return (
-                    <div key={folder.id} className="ios-folder-tile">
-                      <button type="button" className="ios-folder-tile-main" onClick={() => openNode(folder)}>
-                        <span className="ios-folder-tile-ic">
-                          <PageIcon page={folder} />
-                        </span>
-                        <b dir={folder.titleDir ?? 'auto'}>{folder.title || t('Untitled folder')}</b>
-                        <small>{t('{n} items', { n: kids })}</small>
-                      </button>
-                      <button type="button" className="ios-folder-tile-more" aria-label={t('Page actions')} onClick={() => setActionPage(folder)}>
-                        <Icon name="more-horizontal" size={15} />
-                      </button>
-                    </div>
-                  )
-                })}
+                {folders.map(folder => (
+                  <FolderTile
+                    key={folder.id}
+                    folder={folder}
+                    kids={childrenCount.get(folder.id) ?? 0}
+                    onOpen={() => openNode(folder)}
+                    onActions={() => setActionPage(folder)}
+                  />
+                ))}
               </div>
             </section>
           )}
           {docs.length > 0 && (
-            <section className="ios-files-section">
+            <section className="ios-files-section" onTouchStart={() => { if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'search') document.activeElement.blur() }}>
               <div className="fx-head ios-files-sec-head">{t('Pages')}</div>
               <div className="ios-grouped-card">{docs.map(renderDocRow)}</div>
             </section>
           )}
         </>
       ) : (
-        <section className="ios-files-section">
+        <section className="ios-files-section" onTouchStart={() => { if (document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'search') document.activeElement.blur() }}>
           <div className="fx-head ios-files-sec-head">{t('Pages')}</div>
           <div className="ios-grouped-card">{filtered.map(renderDocRow)}</div>
         </section>

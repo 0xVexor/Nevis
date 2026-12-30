@@ -1,11 +1,13 @@
 import * as Y from 'yjs'
 import {
-  BODY_FRAGMENT,
   type OpInput,
   type PageState,
+  definePageReader,
   mutateYDoc,
   readPages,
+  withPageDoc,
 } from './ops'
+import { type DrawingShape, sceneToShapes, shapesToScene } from './drawing'
 import {
   type PageLinkResolver,
   appendInlineContent,
@@ -56,6 +58,8 @@ export interface StructuredBlock {
   blocks?: StructuredBlock[]
   columns?: { width: number; blocks: StructuredBlock[] }[]
   rows?: StructuredBlock[][][]
+  shapes?: DrawingShape[]
+  storedAsAttachment?: boolean
 }
 
 export interface PageLinkInfo {
@@ -248,6 +252,12 @@ function serializeElement(node: Y.XmlElement, index?: number): StructuredBlock {
       rows.push(cells)
     }
     base.rows = rows
+    return base
+  }
+  if (type === 'drawing') {
+    const scene = String(node.getAttribute('scene') ?? '')
+    if (node.getAttribute('sceneBlob')) base.storedAsAttachment = true
+    else base.shapes = (scene && sceneToShapes(scene)) || []
     return base
   }
   if (type === 'image' || type === 'file') {
@@ -486,6 +496,13 @@ function buildBlockElement(spec: Record<string, any>, resolveLink?: PageLinkReso
     return group
   }
 
+  if (kind === 'drawing') {
+    const d = new Y.XmlElement('drawing')
+    d.setAttribute('blockId', bid)
+    d.setAttribute('scene', shapesToScene(spec.shapes))
+    return d
+  }
+
   if (kind === 'horizontalRule' || kind === 'hr') {
     const hr = new Y.XmlElement('horizontalRule')
     hr.setAttribute('blockId', bid)
@@ -534,13 +551,20 @@ function findBlockLocation(
   return null
 }
 
-function collectLinksFromDoc(
-  ydoc: Y.Doc,
-  pageById: Map<string, PageState>,
-): { pageLinks: PageLinkInfo[]; externalLinks: ExternalLinkInfo[] } {
-  const pageLinks: PageLinkInfo[] = []
+type RawPageLink = Pick<PageLinkInfo, 'targetPageId' | 'label' | 'blockId'>
+
+/** Adds the state of the target page. It is not part of `collectLinks`, because the target can change when this page does not. */
+function withTarget(link: RawPageLink, pageById: Map<string, PageState>): PageLinkInfo {
+  const target = pageById.get(link.targetPageId)
+  const live = target && !target.trashed
+  return { ...link, targetExists: Boolean(live), ...(live ? { targetTitle: target.title || 'Untitled' } : {}) }
+}
+
+const linksOfPage = definePageReader('links', collectLinks)
+
+function collectLinks(frag: Y.XmlFragment): { pageLinks: RawPageLink[]; externalLinks: ExternalLinkInfo[] } {
+  const pageLinks: RawPageLink[] = []
   const externalLinks: ExternalLinkInfo[] = []
-  const frag = ydoc.getXmlFragment(BODY_FRAGMENT)
 
   const walk = (node: Y.XmlElement | Y.XmlText, blockId: string) => {
     if (node instanceof Y.XmlText) {
@@ -562,14 +586,10 @@ function collectLinksFromDoc(
     }
     const nextBlockId = String(node.getAttribute('blockId') ?? '') || blockId
     if (node.nodeName === 'pageLink') {
-      const dstId = String(node.getAttribute('dstId') ?? '')
-      const target = pageById.get(dstId)
       pageLinks.push({
-        targetPageId: dstId,
+        targetPageId: String(node.getAttribute('dstId') ?? ''),
         label: String(node.getAttribute('label') ?? ''),
         blockId: nextBlockId,
-        targetExists: Boolean(target && !target.trashed),
-        ...(target && !target.trashed ? { targetTitle: target.title || 'Untitled' } : {}),
       })
       return
     }
@@ -591,14 +611,8 @@ export function getPageBlocks(opsJson: string, wsId: string, pageId: string): st
   const page = readPages(ops, wsId).find(p => p.id === pageId && !p.trashed)
   if (!page) return JSON.stringify(null)
   if (page.locked) return JSON.stringify({ id: page.id, title: page.title, locked: true, blocks: [] })
-  const ydoc = new Y.Doc()
-  try {
-    for (const u of page.updates) Y.applyUpdate(ydoc, u)
-    const blocks = serializeChildBlocks(ydoc.getXmlFragment(BODY_FRAGMENT))
-    return JSON.stringify({ id: page.id, title: page.title, blocks })
-  } finally {
-    ydoc.destroy()
-  }
+  const blocks = withPageDoc(page, (_ydoc, frag) => serializeChildBlocks(frag))
+  return JSON.stringify({ id: page.id, title: page.title, blocks })
 }
 
 export function encodeCreateBlock(
@@ -727,12 +741,125 @@ export function encodeUpdateBlock(
       return
     }
 
+    // These hold content that a patch cannot describe, so building a new block from the patch would lose it.
+    if (curType === 'image' || curType === 'file') throw new Error(`A block of type ${curType} cannot be edited: move or delete it`)
+
     const replacement = buildBlockElement({ ...patch, type: curType }, resolveLink, resolvedBlockId)
     parent.delete(childIndex, 1)
     parent.insert(childIndex, [replacement])
     updatedType = replacement.nodeName
   })
   return JSON.stringify({ update, blockId: resolvedBlockId, type: updatedType })
+}
+
+const LIST_ITEMS: Record<string, string[]> = { bulletList: ['listItem'], orderedList: ['listItem'], taskList: ['taskItem'] }
+/** Blocks that hold any other blocks. The rest (a table, a table row, a column group) keep a fixed structure. */
+const CONTAINERS = new Set(['callout', 'toggle', 'blockquote', 'layoutColumn', 'listItem', 'taskItem', 'tableCell', 'tableHeader'])
+
+type Location = NonNullable<ReturnType<typeof findBlockLocation>>
+
+function isElement(node: Y.XmlElement | Y.XmlFragment): node is Y.XmlElement {
+  return node instanceof Y.XmlElement
+}
+
+/** Removes a block and keeps the page valid: the editor deletes a node whose content breaks the schema. */
+function removeBlock(frag: Y.XmlFragment, loc: Location): void {
+  const { parent, childIndex, node } = loc
+  if (isElement(parent)) {
+    const isItem = LIST_ITEMS[parent.nodeName]?.includes(node.nodeName)
+    if (!isItem && !CONTAINERS.has(parent.nodeName)) throw new Error(`A ${node.nodeName} cannot be taken out of its ${parent.nodeName}: use the whole block`)
+    if (childIndex === 0 && ['toggle', 'listItem', 'taskItem'].includes(parent.nodeName)) throw new Error(`This is the text of a ${parent.nodeName}: use the whole block, or update its text`)
+    if (isItem && parent.length === 1) {
+      const outer = parent.parent as Y.XmlElement | Y.XmlFragment
+      const at = outer.toArray().indexOf(parent)
+      outer.delete(at, 1)
+      if (outer.length === 0) outer.insert(0, [makeParagraph('')])
+      return
+    }
+  }
+  parent.delete(childIndex, 1)
+  if (parent.length === 0) parent.insert(0, [makeParagraph('')])
+}
+
+/** The place after a block where `node` may stand: next to it, or else after the block around it. */
+function placeAfter(loc: Location, node: Y.XmlElement): { parent: Y.XmlElement | Y.XmlFragment; index: number } {
+  let { parent, node: anchor } = loc
+  const isItem = node.nodeName === 'listItem' || node.nodeName === 'taskItem'
+  while (isElement(parent)) {
+    if (isItem ? LIST_ITEMS[parent.nodeName]?.includes(node.nodeName) : CONTAINERS.has(parent.nodeName)) break
+    anchor = parent
+    parent = parent.parent as Y.XmlElement | Y.XmlFragment
+  }
+  return { parent, index: parent.toArray().indexOf(anchor) + 1 }
+}
+
+/** A list item can only stand in a list. */
+function standalone(node: Y.XmlElement, listName: string): Y.XmlElement {
+  if (node.nodeName !== 'listItem' && node.nodeName !== 'taskItem') return node
+  const list = new Y.XmlElement(LIST_ITEMS[listName] ? listName : node.nodeName === 'taskItem' ? 'taskList' : 'bulletList')
+  list.setAttribute('blockId', newBlockId())
+  list.insert(0, [node])
+  return list
+}
+
+const previewOf = (node: Y.XmlElement): string => {
+  const read = (n: Y.XmlElement): string => n.toArray().map(c => (c instanceof Y.XmlText ? xmlTextToPlainString(c) : c instanceof Y.XmlElement ? read(c) : '')).join(' ')
+  return read(node).replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
+export function encodeDeleteBlock(updatesJson: string, blockId: string, index: number): string {
+  let type = '', text = ''
+  const update = mutateYDoc(updatesJson, (_ydoc, frag) => {
+    const loc = findBlockLocation(frag, blockId, index)
+    if (!loc) return false
+    type = loc.node.nodeName
+    text = previewOf(loc.node)
+    removeBlock(frag, loc)
+  })
+  return JSON.stringify({ update, type, text })
+}
+
+export interface MoveTarget { afterBlockId?: string; toIndex?: number }
+
+function insertMoved(frag: Y.XmlFragment, node: Y.XmlElement, listName: string, to: MoveTarget): void {
+  if (to.afterBlockId) {
+    const anchor = findBlockLocation(frag, to.afterBlockId, -1)
+    if (!anchor) throw new Error('afterBlockId: block not found in the target page')
+    const place = placeAfter(anchor, node)
+    const inList = isElement(place.parent) && LIST_ITEMS[place.parent.nodeName]
+    place.parent.insert(place.index, [inList ? node : standalone(node, listName)])
+    return
+  }
+  const at = to.toIndex !== undefined && to.toIndex >= 0 && to.toIndex <= frag.length ? to.toIndex : frag.length
+  frag.insert(at, [standalone(node, listName)])
+}
+
+/** Moves a block. With `targetJson` null the target is the same page. For another page `targetUpdate` must be stored BEFORE `update`: a
+ *  failure between the two then leaves the block twice and never lost. */
+export function encodeMoveBlock(updatesJson: string, blockId: string, index: number, toJson: string, targetJson: string | null): string {
+  const to = JSON.parse(toJson) as MoveTarget
+  let type = '', movedId = '', targetUpdate = ''
+  const update = mutateYDoc(updatesJson, (_ydoc, frag) => {
+    const loc = findBlockLocation(frag, blockId, index)
+    if (!loc) return false
+    const { node, parent } = loc
+    if (targetJson === null && to.afterBlockId && (String(node.getAttribute('blockId') ?? '') === to.afterBlockId || findBlockLocation(node, to.afterBlockId, -1))) {
+      throw new Error('A block cannot be moved after itself or into itself')
+    }
+    const copy = node.clone()
+    const listName = isElement(parent) ? parent.nodeName : ''
+    type = node.nodeName
+    movedId = String(node.getAttribute('blockId') ?? '') || newBlockId()
+    copy.setAttribute('blockId', movedId)
+    if (targetJson !== null) {
+      targetUpdate = mutateYDoc(targetJson, (_t, targetFrag) => insertMoved(targetFrag, copy, listName, to))
+      removeBlock(frag, loc)
+      return
+    }
+    removeBlock(frag, loc)
+    insertMoved(frag, copy, listName, to)
+  })
+  return JSON.stringify({ update, targetUpdate, blockId: movedId, type })
 }
 
 export function encodeCreatePageLink(
@@ -794,14 +921,8 @@ export function getPageLinks(opsJson: string, wsId: string, pageId: string): str
   const page = pageById.get(pageId)
   if (!page || page.trashed) return JSON.stringify(null)
   if (page.locked) return JSON.stringify({ pageId, locked: true, pageLinks: [], externalLinks: [] })
-  const ydoc = new Y.Doc()
-  try {
-    for (const u of page.updates) Y.applyUpdate(ydoc, u)
-    const { pageLinks, externalLinks } = collectLinksFromDoc(ydoc, pageById)
-    return JSON.stringify({ pageId, pageLinks, externalLinks })
-  } finally {
-    ydoc.destroy()
-  }
+  const { pageLinks, externalLinks } = linksOfPage(page)
+  return JSON.stringify({ pageId, pageLinks: pageLinks.map(l => withTarget(l, pageById)), externalLinks })
 }
 
 export function getPageBacklinks(opsJson: string, wsId: string, targetPageId: string): string {
@@ -814,37 +935,31 @@ export function getPageBacklinks(opsJson: string, wsId: string, targetPageId: st
   const backlinks: BacklinkInfo[] = []
   for (const p of allPages) {
     if (p.id === targetPageId || p.locked) continue
-    const ydoc = new Y.Doc()
-    try {
-      for (const u of p.updates) Y.applyUpdate(ydoc, u)
-      const { pageLinks, externalLinks } = collectLinksFromDoc(ydoc, pageById)
-      const matchedInternal = pageLinks.filter(l => l.targetPageId === targetPageId)
-      for (const l of matchedInternal) {
+    const { pageLinks, externalLinks } = linksOfPage(p)
+    const matchedInternal = pageLinks.filter(l => l.targetPageId === targetPageId)
+    for (const l of matchedInternal) {
+      backlinks.push({
+        sourcePageId: p.id,
+        sourceTitle: p.title || 'Untitled',
+        sourceIcon: p.icon,
+        label: l.label,
+        blockId: l.blockId,
+        snippet: l.label,
+        kind: 'pageLink',
+      })
+    }
+    for (const l of externalLinks) {
+      if (l.linkedPageId === targetPageId) {
         backlinks.push({
           sourcePageId: p.id,
           sourceTitle: p.title || 'Untitled',
           sourceIcon: p.icon,
           label: l.label,
           blockId: l.blockId,
-          snippet: l.label,
-          kind: 'pageLink',
+          snippet: l.href,
+          kind: 'url',
         })
       }
-      for (const l of externalLinks) {
-        if (l.linkedPageId === targetPageId) {
-          backlinks.push({
-            sourcePageId: p.id,
-            sourceTitle: p.title || 'Untitled',
-            sourceIcon: p.icon,
-            label: l.label,
-            blockId: l.blockId,
-            snippet: l.href,
-            kind: 'url',
-          })
-        }
-      }
-    } finally {
-      ydoc.destroy()
     }
   }
   return JSON.stringify({

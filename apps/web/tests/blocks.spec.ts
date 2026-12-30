@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createNew, appReady, reopenWorkspace } from './shell-helpers'
+import { createNew, appReady, pressMod, reopenWorkspace } from './shell-helpers'
 
 // ROADMAP M8a: every block of the old editor, inserted from the slash menu in the real app, rendered, saved, and read back after a reload.
 const pw = 'correct horse battery'
@@ -65,7 +65,7 @@ test('every block can be inserted from the slash menu; they render, persist and 
   for (const b of BLOCKS) {
     await slash(page, b.query)
     if (b.id === 'math') { await page.locator('.math-field').fill('x'); await page.keyboard.press('Enter') }
-    if (b.id === 'mermaid') { await expect(page.locator('.mermaid-src')).toBeVisible(); await page.keyboard.press('Control+Enter') }
+    if (b.id === 'mermaid') { await expect(page.locator('.mermaid-src')).toBeVisible(); await pressMod(page, 'Enter') }
     if (b.id === 'imageUrl') {
       const url = page.getByRole('dialog').getByPlaceholder('https://')
       await url.fill(IMAGE_URL)
@@ -100,7 +100,7 @@ test('every block can be inserted from the slash menu; they render, persist and 
   // a diagram: Mermaid renders SVG under securityLevel strict
   await body(page).locator('.mermaid-view').click()
   await page.locator('.mermaid-src').fill('graph TD\n  A[شروع] --> B[پایان]')
-  await page.keyboard.press('Control+Enter')
+  await pressMod(page, 'Enter')
   await expect(body(page).locator('.mermaid-block svg')).toBeVisible({ timeout: 30_000 })
 
   // a drawing: the editor opens full-screen (Excalidraw from our own origin), save stores a scene string

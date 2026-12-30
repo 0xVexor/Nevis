@@ -2,7 +2,8 @@
 // `adapt.ts` fills them from the new data layer (the page registers and the derived index).
 export type PageKind = 'page' | 'folder' | 'board' | 'todo' | 'deck'
 export type PageStatus = 'todo' | 'doing' | 'done'
-export type Cover = { kind: 'gradient'; id: string } | { kind: 'image'; file: string }
+export interface CoverPosition { x: number; y: number }
+export type Cover = { kind: 'gradient'; id: string } | { kind: 'image'; file: string; pos?: CoverPosition }
 
 export interface Page {
   id: string

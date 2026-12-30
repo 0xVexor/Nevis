@@ -15,6 +15,7 @@ export function MobileHomeChrome({
   onNewTodo,
   onDailyNote,
   onQuickVoice,
+  onReselectTab,
   onSyncNow,
   onWorkspaces,
   onSignOut,
@@ -29,6 +30,7 @@ export function MobileHomeChrome({
   onNewTodo?: () => void
   onDailyNote?: () => void
   onQuickVoice?: () => void
+  onReselectTab?: (tab: 'home' | 'all' | 'files') => void
   onSyncNow?: () => void
   onWorkspaces?: () => void
   onSignOut?: () => void
@@ -39,6 +41,8 @@ export function MobileHomeChrome({
   const [dockHovered, setDockHovered] = useState<number | null>(null)
   const dockRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const dockTouchStartX = useRef<number | null>(null)
+  const dockScrubbed = useRef(false)
 
   const links: { id: 'home' | 'all' | 'files'; label: string; icon: string; run: () => void }[] = [
     { id: 'home', label: 'Home', icon: 'home', run: () => go({ name: 'home' }) },
@@ -117,7 +121,7 @@ export function MobileHomeChrome({
       id: 'settings',
       label: t('Settings'),
       icon: 'settings',
-      onSelect: () => go({ name: 'settings', tab: 'sync' }),
+      onSelect: () => go({ name: 'settings' }),
     },
     ...(onSignOut ? [{
       id: 'signout',
@@ -178,7 +182,7 @@ export function MobileHomeChrome({
 
         <div className="mhs-top-actions">
           {onQuickVoice && (
-            <button type="button" className="ios-ds-icon-btn" aria-label={t('Voice note')} onClick={() => { if (activeTab !== 'home') go({ name: 'home' }); onQuickVoice() }}>
+            <button type="button" className="ios-ds-icon-btn" aria-label={t('Voice note')} onClick={onQuickVoice}>
               <Icon name="mic" size={17} />
             </button>
           )}
@@ -190,10 +194,10 @@ export function MobileHomeChrome({
           <button type="button" className="ios-ds-icon-btn" data-testid="nav-graph" aria-label={t('Graph')} onClick={() => go({ name: 'graph' })}>
             <Icon name="graph" size={17} />
           </button>
-          <button type="button" className="ios-ds-icon-btn" aria-label={t('Search')} onClick={onSearch}>
+          <button type="button" className="ios-ds-icon-btn" aria-label={t('Search')} onClick={() => go({ name: 'all' })}>
             <Icon name="search" size={17} />
           </button>
-          <button type="button" className="ios-ds-icon-btn" data-testid="nav-settings" aria-label={t('Settings')} onClick={() => go({ name: 'settings', tab: 'sync' })}>
+          <button type="button" className="ios-ds-icon-btn" data-testid="nav-settings" aria-label={t('Settings')} onClick={() => go({ name: 'settings' })}>
             <Icon name="settings" size={17} />
           </button>
         </div>
@@ -203,10 +207,24 @@ export function MobileHomeChrome({
         <div
           ref={dockRef}
           className="mhs-dock"
-          onTouchStart={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
-          onTouchMove={(e) => { if (e.touches.length === 1) updateDockScrub(e.touches[0]!.clientX) }}
+          onTouchStart={(e) => {
+            if (e.touches.length !== 1) return
+            dockTouchStartX.current = e.touches[0]!.clientX
+            dockScrubbed.current = false
+            updateDockScrub(e.touches[0]!.clientX)
+          }}
+          onTouchMove={(e) => {
+            if (e.touches.length !== 1) return
+            const x = e.touches[0]!.clientX
+            if (dockTouchStartX.current !== null && Math.abs(x - dockTouchStartX.current) > 10) {
+              dockScrubbed.current = true
+            }
+            updateDockScrub(x)
+          }}
           onTouchEnd={(event) => {
             const released = dockHovered
+            const wasScrubbed = dockScrubbed.current
+            dockTouchStartX.current = null
             setDockDragX(null)
             setDockHovered(null)
             if (released === 3) {
@@ -214,9 +232,16 @@ export function MobileHomeChrome({
               // sheet mounts that click can hit the new sheet instead of the dock.
               event.preventDefault()
               setNewSheet(true)
+            } else if (wasScrubbed) {
+              event.preventDefault()
             }
           }}
-          onTouchCancel={() => { setDockDragX(null); setDockHovered(null) }}
+          onTouchCancel={() => {
+            dockTouchStartX.current = null
+            dockScrubbed.current = false
+            setDockDragX(null)
+            setDockHovered(null)
+          }}
         >
           {dockHovered !== null && dockRef.current && itemRefs.current[dockHovered] && (
             <div
@@ -237,7 +262,14 @@ export function MobileHomeChrome({
                 ref={(el) => { itemRefs.current[idx] = el }}
                 type="button"
                 data-testid={`nav-${link.id}`}
-                onClick={link.run}
+                onClick={() => {
+                  if (dockScrubbed.current) {
+                    dockScrubbed.current = false
+                    return
+                  }
+                  if (active) onReselectTab?.(link.id)
+                  else link.run()
+                }}
                 aria-current={active ? 'page' : undefined}
               >
                 <span style={st.scale !== 1 || st.lift !== 0 ? { transform: `translateY(${st.lift}px) scale(${st.scale})` } : undefined}>
@@ -284,6 +316,6 @@ export function MobileHomeChrome({
   )
 }
 
-export function isDockTabRoute(route: Route): route is { name: 'home' | 'all' | 'files' } {
+export function isDockTabRoute(route: Route): route is { name: 'home' | 'all' } | { name: 'files'; folder?: string } {
   return route.name === 'home' || route.name === 'all' || route.name === 'files'
 }

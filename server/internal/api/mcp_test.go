@@ -758,3 +758,119 @@ func TestMCPFlashcardOrganization(t *testing.T) {
 		t.Fatalf("deleted card still on the page: %s", body)
 	}
 }
+
+func TestMCPFolderIconRestriction(t *testing.T) {
+	m := newM4(t)
+	ownerTok := m.signup(t, "mcpfoldericon", "laptop").body["token"].(string)
+	wsID := m.do(t, "POST", "/v1/ws", map[string]any{"name": "FolderIconWS"}, bearer(ownerTok)).body["id"].(string)
+	mcpToken := m.do(t, "POST", "/v1/mcp/tokens", map[string]any{"name": "agent"}, bearer(ownerTok)).body["token"].(string)
+
+	call := func(id int, name string, args map[string]any) (string, bool) {
+		body, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0", "id": id, "method": "tools/call",
+			"params": map[string]any{"name": name, "arguments": args},
+		})
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(string(body)))
+		req.Header.Set("Authorization", "Bearer "+mcpToken)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		m.srv.Config.Handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("mcp %s HTTP %d: %s", name, rec.Code, rec.Body.String())
+		}
+		var resp map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		res := resp["result"].(map[string]any)
+		return res["content"].([]any)[0].(map[string]any)["text"].(string), res["isError"] == true
+	}
+
+	// 1. Create a folder and a document.
+	rawFolder, isErr := call(1, "create_page", map[string]any{"workspaceId": wsID, "title": "Projects"})
+	if isErr {
+		t.Fatalf("create folder page: %s", rawFolder)
+	}
+	var folderObj map[string]any
+	_ = json.Unmarshal([]byte(rawFolder), &folderObj)
+	folderID := folderObj["id"].(string)
+
+	if text, isErr := call(2, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": folderID, "kind": "folder"}); isErr {
+		t.Fatalf("convert to folder failed: %s", text)
+	}
+
+	// 2. Existing folder MUST reject a custom icon via update_page_meta.
+	if text, isErr := call(3, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": folderID, "icon": "🚀"}); !isErr {
+		t.Fatalf("expected custom icon on existing folder to be rejected, got: %s", text)
+	} else if !strings.Contains(strings.ToLower(text), "folder") {
+		t.Fatalf("expected clear folder validation message, got: %s", text)
+	}
+
+	// 3. Combined kind="folder" + custom icon in a single call MUST be rejected without mutating kind or icon.
+	rawDoc, isErr := call(4, "create_page", map[string]any{"workspaceId": wsID, "title": "DocToConvert"})
+	if isErr {
+		t.Fatalf("create doc: %s", rawDoc)
+	}
+	var docObj map[string]any
+	_ = json.Unmarshal([]byte(rawDoc), &docObj)
+	docID := docObj["id"].(string)
+
+	if text, isErr := call(5, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": docID, "kind": "folder", "icon": "i:rocket"}); !isErr {
+		t.Fatalf("expected combined kind=folder + icon to be rejected, got: %s", text)
+	}
+
+	// Verify docID stayed a doc with no icon, and folderID kept no icon.
+	listRaw, isErr := call(6, "list_pages", map[string]any{"workspaceId": wsID})
+	if isErr {
+		t.Fatalf("list_pages: %s", listRaw)
+	}
+	var listed []map[string]any
+	_ = json.Unmarshal([]byte(listRaw), &listed)
+	byID := map[string]map[string]any{}
+	for _, p := range listed {
+		byID[p["id"].(string)] = p
+	}
+	if byID[docID]["kind"] != "page" {
+		t.Fatalf("rejected combined request must not convert kind to folder: %v", byID[docID])
+	}
+	if icon, _ := byID[folderID]["icon"].(string); icon != "" {
+		t.Fatalf("folder icon must remain empty, got %q", icon)
+	}
+
+	// 4. Ordinary document custom icons MUST still work.
+	if text, isErr := call(7, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": docID, "icon": "📚"}); isErr {
+		t.Fatalf("ordinary document custom icon should succeed: %s", text)
+	}
+	readDocRaw, isErr := call(8, "read_page", map[string]any{"workspaceId": wsID, "pageId": docID})
+	if isErr {
+		t.Fatalf("read_page: %s", readDocRaw)
+	}
+	var readDoc map[string]any
+	_ = json.Unmarshal([]byte(readDocRaw), &readDoc)
+	if readDoc["icon"] != "📚" {
+		t.Fatalf("expected doc icon 📚, got %v", readDoc["icon"])
+	}
+
+	// 5. Updating unrelated metadata (parentId) on a folder MUST still work and preserve folder kind.
+	rawParent, _ := call(9, "create_page", map[string]any{"workspaceId": wsID, "title": "ParentFolder"})
+	var parentObj map[string]any
+	_ = json.Unmarshal([]byte(rawParent), &parentObj)
+	parentID := parentObj["id"].(string)
+	_, _ = call(10, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": parentID, "kind": "folder"})
+	if text, isErr := call(11, "update_page_meta", map[string]any{"workspaceId": wsID, "pageId": folderID, "parentId": parentID}); isErr {
+		t.Fatalf("moving folder should succeed: %s", text)
+	}
+
+	// 6. Schema description must document folder icon restriction.
+	foundSchema := false
+	for _, tool := range mcpToolSchemas() {
+		if tool["name"] == "update_page_meta" {
+			foundSchema = true
+			desc, _ := tool["description"].(string)
+			if !strings.Contains(strings.ToLower(desc), "folder") || !strings.Contains(strings.ToLower(desc), "icon") {
+				t.Fatalf("update_page_meta schema description should mention folder icon restriction: %s", desc)
+			}
+		}
+	}
+	if !foundSchema {
+		t.Fatalf("update_page_meta schema missing")
+	}
+}

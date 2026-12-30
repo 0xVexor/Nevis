@@ -49,13 +49,14 @@ function publishAccess(): { editable: boolean; editing: boolean } {
   return access
 }
 
-const { renderPageMeta, openMetaSheet } = createMetaSheetController({
+const { renderPageMeta, openMetaSheet, applyCoverImageDataUrl } = createMetaSheetController({
   getPage: () => page,
   getById: byId,
   getPages: () => pages,
   isLocked: locked,
   getRuntime: () => rt!,
   refreshList: list,
+  onBeforeOpenPicker: () => toolbar.hide(),
 })
 
 async function list(): Promise<PageSummaryRow[]> {
@@ -696,6 +697,12 @@ export async function execute(command: string, data: unknown): Promise<unknown> 
       runtime.written({ ents: [runtime.ws, id] })
       await list()
       return id
+    }
+    case 'setCoverImage': {
+      assertWritable(runtime)
+      const dataUrl = String((data as { dataUrl?: string })?.dataUrl ?? '')
+      if (!dataUrl) return false
+      return applyCoverImageDataUrl(dataUrl)
     }
     case 'rename': {
       assertWritable(runtime)
