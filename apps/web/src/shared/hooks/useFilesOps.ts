@@ -39,10 +39,17 @@ export function useFilesOps(
     },
     remove: id => void ws.trash(id),
     restore: id => void ws.restore(id),
-    move: (id, parent, before) => {
+    move: async (id, parent, before) => {
+      if (!ws.isLive(id) || (parent && !ws.isLive(parent))) return false
       const sibs = ws.children(parent ?? '').map(n => n.page.id).filter(x => x !== id)
-      void ws.moveTo(id, parent ?? '', before ? Math.max(0, sibs.indexOf(before)) : sibs.length)
-      return true
+      const index = before ? sibs.indexOf(before) : sibs.length
+      if (index < 0) return false
+      try {
+        return await ws.moveTo(id, parent ?? '', index)
+      } catch {
+        ws.notify(t('Could not complete the action. Please try again.'))
+        return false
+      }
     },
     duplicate: (id, parent) => {
       const nid = ws.rt.client.newIdFor()

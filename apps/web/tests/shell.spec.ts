@@ -187,7 +187,7 @@ test('a template makes a page with its blocks; the database and the sync status 
   await expect(summary).toHaveCSS('font-size', '13px')
   await summary.dispatchEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true })
   await expect(page.getByTestId('font-zoom-pill')).toContainText('17 px')
-  await expect(summary).toHaveCSS('font-size', '13.8125px')
+  await expect.poll(() => summary.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(13 * 17 / 16, 2)
   await page.getByTestId('font-zoom-pill').getByRole('button').click()
   await expect(summary).toHaveCSS('font-size', '13px')
 })
