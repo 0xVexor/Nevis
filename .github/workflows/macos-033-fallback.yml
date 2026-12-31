@@ -1,0 +1,34 @@
+name: Nevis 0.3.3 macOS installer fallback
+on:
+  push:
+    branches: [build/nevis-0.3.3-macos-15]
+permissions:
+  contents: write
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/nx/v0.3.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: --target universal-apple-darwin --bundles dmg
+          tagName: nx/v0.3.3
+          releaseName: Nevis nx/v0.3.3
+          releaseDraft: true
