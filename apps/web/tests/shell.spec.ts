@@ -128,25 +128,37 @@ test('the palette (Ctrl+K, a physical key) finds a page by a Persian-normalised 
 
 test('the workspace root collapses the tree and accepts pages dragged out of a folder', async ({ page }) => {
   await signUpAndOpen(page)
-  const id = await page.evaluate(async () => {
+  const { folderId, noteId } = await page.evaluate(async () => {
     const ws = (window as unknown as { __ws: Workspace }).__ws
-    const folder = await ws.newFolder('', 'Tree folder')
-    return ws.newPage(folder, 'Nested note')
+    return { folderId: await ws.newFolder('', 'Tree folder'), noteId: await ws.newPage('', 'Nested note') }
   })
   const root = page.locator('.tree-root')
   const twisty = root.locator('.twisty')
-  const note = page.getByTestId('page-row').filter({ hasText: 'Nested note' })
-  await expect(note).toHaveAttribute('aria-level', '3')
+  const note = page.locator(`[data-tree-page="${noteId}"]`)
+  const folder = page.locator(`[data-tree-page="${folderId}"]`)
+  const parent = () => page.evaluate(id => {
+    const ws = (window as unknown as { __ws: Workspace }).__ws
+    return ws.data.pages.find(p => p.id === id)?.parent
+  }, noteId)
   await twisty.click()
   await expect(root).toHaveAttribute('aria-expanded', 'false')
   await expect(note).toHaveCount(0)
   await twisty.click()
-  await note.dragTo(root)
-  await expect.poll(() => page.evaluate(id => {
-    const ws = (window as unknown as { __ws: Workspace }).__ws
-    return ws.data.pages.find(p => p.id === id)?.parent
-  }, id)).toBe('')
+
+  await note.locator('.ntitle').dragTo(folder)
+  await expect.poll(parent).toBe(folderId)
+  await expect(note).toHaveAttribute('aria-level', '3')
+  await note.locator('.ntitle').dragTo(root)
+  await expect.poll(parent).toBe('')
   await expect(note).toHaveAttribute('aria-level', '2')
+
+  await page.locator('.context-tools > button[aria-haspopup="menu"]').click()
+  await page.getByRole('menuitem', { name: 'فشرده', exact: true }).click()
+  await expect(page.locator('.tree-in.cmp-list')).toBeVisible()
+  await note.locator('.ntitle').dragTo(folder)
+  await expect.poll(parent).toBe(folderId)
+  await note.locator('.ntitle').dragTo(root)
+  await expect.poll(parent).toBe('')
 })
 
 test('trash and restore, the tree, a deep link and the back button', async ({ page }) => {
