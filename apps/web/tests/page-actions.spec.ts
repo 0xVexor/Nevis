@@ -171,6 +171,34 @@ test('folders stay folders, accept moved pages and open their contents in Files'
   expect(await page.evaluate(folder => (window as unknown as W).__ws.isFolder(folder), folder)).toBe(true)
 })
 
+test('Files Explorer moves and reorders items with the pointer', async ({ page }) => {
+  const first = await start(page)
+  const { second, folder } = await page.evaluate(async () => {
+    const ws = (window as unknown as W).__ws
+    return {
+      second: await ws.newPage('', 'Second item'),
+      folder: await ws.newFolder('', 'Drop folder'),
+    }
+  })
+  await page.getByTestId('nav-files').click()
+  const row = (id: string) => page.locator(`.fx-item[data-id="${id}"]`)
+  const order = () => page.locator('.fx-item').evaluateAll(rows => rows.map(el => el.getAttribute('data-id')))
+  const parent = (id: string) => page.evaluate(id => (window as unknown as W).__ws.data.pages.find(p => p.id === id)?.parent, id)
+
+  await row(second).locator('.fx-t').dragTo(row(first), { targetPosition: { x: 120, y: 4 } })
+  await expect.poll(order).toEqual([folder, second, first])
+
+  await row(second).locator('.fx-t').dragTo(row(folder))
+  await expect.poll(() => parent(second)).toBe(folder)
+  await row(folder).dblclick()
+  await expect(row(second)).toBeVisible()
+
+  await page.locator('.fx-bar button[title]').last().click()
+  await expect(page.locator('.fx-body')).toHaveClass(/grid/)
+  await row(second).locator('.fx-ic').dragTo(page.locator('.fx-path .fx-seg').first())
+  await expect.poll(() => parent(second)).toBe('')
+})
+
 test('toggle allows exiting with Enter and tapping below a trailing toggle creates a line outside it', async ({ page }) => {
   await start(page)
   const pm = page.locator('.ProseMirror')
