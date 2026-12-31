@@ -51,11 +51,11 @@
 .row.tree.folder.cur::before { display: none; }
 .row.tree.tree-root { color: var(--ds-text); font-weight: 600; }
 .row.tree.tree-root .ic { color: var(--ds-accent); }
-.row.tree.drop-before, .row.tree.drop-after { position: relative; }
-.row.tree.drop-before::after, .row.tree.drop-after::after { content: ''; position: absolute; inset-inline: var(--ds-s2); block-size: 2px; border-radius: 2px; background: var(--ds-accent); pointer-events: none; z-index: 2; }
-.row.tree.drop-before::after { inset-block-start: -1px; }
-.row.tree.drop-after::after { inset-block-end: -1px; }
-.row.tree.drop-inside { background: var(--ds-accent-soft) !important; box-shadow: inset 0 0 0 1.5px var(--ds-accent-line); }
+.row.tree[data-tree-drop="before"], .row.tree[data-tree-drop="after"] { position: relative; }
+.row.tree[data-tree-drop="before"]::after, .row.tree[data-tree-drop="after"]::after { content: ''; position: absolute; inset-inline: var(--ds-s2); block-size: 2px; border-radius: 2px; background: var(--ds-accent); pointer-events: none; z-index: 2; }
+.row.tree[data-tree-drop="before"]::after { inset-block-start: -1px; }
+.row.tree[data-tree-drop="after"]::after { inset-block-end: -1px; }
+.row.tree[data-tree-drop="inside"] { background: var(--ds-accent-soft) !important; box-shadow: inset 0 0 0 1.5px var(--ds-accent-line); }
 
 /* ───────── workspace card + dialog ───────── */
 .wscard { display: flex; align-items: center; gap: var(--ds-s3); width: 100%; margin: 0; padding: var(--ds-s2) var(--ds-s2); border: 1px solid transparent; border-radius: var(--ds-r); background: none; text-align: start; cursor: var(--cursor-hand, pointer); flex: none; box-shadow: none; transition: border-color var(--ds-base), box-shadow var(--ds-base);

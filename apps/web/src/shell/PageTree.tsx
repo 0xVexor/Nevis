@@ -1,5 +1,5 @@
 import { contextMenuAnchor } from '../ds'
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Page } from './model'
 import type { PageIndex } from './pageIndex'
 import { PageIcon } from './PageIcon'
@@ -23,11 +23,13 @@ export interface RowProps {
   onOpen: (id: string, focus?: boolean) => void
   onAdd: (parentId: string) => void
   onMenu: (id: string, rect: DOMRect) => void
-  onMove: (id: string, parentId: string | null, beforeId: string | null) => void
 }
 
 export const NO_KIDS: Page[] = []
 export const WORKSPACE_ROOT_ID = '__workspace_root__'
+
+type TreeDrag = { pageId: string; pointerId: number; x: number; y: number; active: boolean }
+type TreeDrop = { row: HTMLElement; zone: 'inside' | 'before' | 'after'; parent: string | null; before: string | null }
 export const isBox = (index: PageIndex, p: Page) => p.kind === 'folder' || (index.kids.get(p.id) ?? NO_KIDS).length > 0 // holds other pages
 
 /**
@@ -62,6 +64,8 @@ export function TreeFrame({
   onMenu,
   isOpenBox,
   parentOf,
+  index,
+  onMove,
   className,
   children,
 }: {
@@ -74,10 +78,15 @@ export function TreeFrame({
   /** null: not a folder or a page with subpages; otherwise whether it is open */
   isOpenBox: (id: string) => boolean | null
   parentOf: (id: string) => string | null
+  index: PageIndex
+  onMove: (id: string, parentId: string | null, beforeId: string | null) => void
   className?: string
   children: ReactNode
 }) {
   const frame = useRef<HTMLDivElement>(null)
+  const drag = useRef<TreeDrag | null>(null)
+  const highlighted = useRef<TreeDrop | null>(null)
+  const suppressClick = useRef(false)
   const [search, setSearch] = useState({ query: '', found: true })
   const query = search.query
   // the letters typed so far live in a ref too: keys can arrive faster than React re-renders
@@ -110,7 +119,78 @@ export function TreeFrame({
   }
   useEffect(() => () => window.clearTimeout(idle.current), [])
 
+  const setDrop = (drop: TreeDrop | null) => {
+    if (drop?.row === highlighted.current?.row && drop?.zone === highlighted.current?.zone) return
+    if (highlighted.current) delete highlighted.current.row.dataset.treeDrop
+    if (drop) drop.row.dataset.treeDrop = drop.zone
+    highlighted.current = drop
+  }
+
+  const targetAt = (x: number, y: number, dragged: string): TreeDrop | null => {
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tree-page]')
+    const target = row?.dataset.treePage
+    if (!row || !target || target === dragged || !frame.current?.contains(row)) return null
+    if (target === WORKSPACE_ROOT_ID) {
+      return { row, zone: 'inside', parent: null, before: null }
+    }
+
+    const rect = row.getBoundingClientRect()
+    const position = (y - rect.top) / rect.height
+    const zone = position < 0.28 ? 'before' : position > 0.72 ? 'after' : 'inside'
+    const container = zone === 'inside' ? target : parentOf(target)
+    const seen = new Set<string>()
+    for (let id = container; id && id !== WORKSPACE_ROOT_ID; id = parentOf(id)) {
+      if (id === dragged || seen.has(id)) return null
+      seen.add(id)
+    }
+    const parent = container === WORKSPACE_ROOT_ID ? null : container
+    if (zone === 'inside') return { row, zone, parent, before: null }
+    const siblings = index.kids.get(parent) ?? NO_KIDS
+    const at = siblings.findIndex(page => page.id === target)
+    if (at < 0) return null
+    const before = zone === 'before' ? target : siblings.slice(at + 1).find(page => page.id !== dragged)?.id ?? null
+    return { row, zone, parent, before }
+  }
+
+  const startDrag = (e: PointerEvent<HTMLDivElement>) => {
+    suppressClick.current = false
+    if (e.button !== 0 || e.pointerType === 'touch' || drag.current || (e.target as Element).closest('button')) return
+    const row = (e.target as Element).closest<HTMLElement>('[data-tree-page]')
+    const pageId = row?.dataset.treePage
+    if (!row || !pageId || pageId === WORKSPACE_ROOT_ID) return
+    drag.current = { pageId, pointerId: e.pointerId, x: e.clientX, y: e.clientY, active: false }
+    row.setPointerCapture(e.pointerId)
+  }
+
+  const trackDrag = (e: PointerEvent<HTMLDivElement>) => {
+    const gesture = drag.current
+    if (!gesture || gesture.pointerId !== e.pointerId) return
+    if (!gesture.active) {
+      if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < 5) return
+      gesture.active = true
+      suppressClick.current = true
+      onSelect(gesture.pageId)
+    }
+    setDrop(targetAt(e.clientX, e.clientY, gesture.pageId))
+  }
+
+  const finishDrag = (e?: PointerEvent<HTMLDivElement>, commit = false) => {
+    const gesture = drag.current
+    if (!gesture || (e && gesture.pointerId !== e.pointerId)) return
+    drag.current = null
+    setDrop(null)
+    if (!gesture.active || !commit || !e) return
+    const drop = targetAt(e.clientX, e.clientY, gesture.pageId)
+    if (drop) onMove(gesture.pageId, drop.parent, drop.before)
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && drag.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      finishDrag()
+      return
+    }
     if (e.altKey || e.ctrlKey || e.metaKey) return
     const all = rows()
     const at = all.findIndex((r) => r.dataset.treePage === selectedId)
@@ -183,6 +263,18 @@ export function TreeFrame({
       tabIndex={0}
       className={cx('tree-in', className)}
       onKeyDown={onKeyDown}
+      onDragStart={e => e.preventDefault()}
+      onPointerDown={startDrag}
+      onPointerMove={trackDrag}
+      onPointerUp={e => finishDrag(e, true)}
+      onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onClickCapture={e => {
+        if (!suppressClick.current || e.detail === 0) return
+        suppressClick.current = false
+        e.preventDefault()
+        e.stopPropagation()
+      }}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setQuery('')}
       onFocus={(e) => {
         // tabbing into the tree lands on the selected row (or the first), not on the frame
@@ -205,49 +297,14 @@ export function TreeFrame({
 /** The compact page list (like IntelliJ's flattened packages): no nesting. Each folder / page with subpages is one row showing its whole path, with its plain pages listed under it. */
 export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: Page[] }) {
   const { index, roots, currentId, collapsed } = props
-  const [dropTarget, setDropTarget] = useState<{ id: string; zone: 'before' | 'inside' | 'after' } | null>(null)
   const label = (p: Page) => p.title || (p.kind === 'folder' ? t('Untitled folder') : t('Untitled'))
-  const dragProps = (p: Page) => ({
-    draggable: true,
-    onDragStart: (e: React.DragEvent) => {
-      e.dataTransfer.setData('application/x-page', p.id)
-      e.dataTransfer.effectAllowed = 'move'
-    },
-    onDragEnd: () => setDropTarget(null),
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes('application/x-page')) return
-      e.preventDefault()
-      e.stopPropagation()
-      e.dataTransfer.dropEffect = 'move'
-      const r = e.currentTarget.getBoundingClientRect()
-      const y = (e.clientY - r.top) / r.height
-      setDropTarget({ id: p.id, zone: y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside' })
-    },
-    onDragLeave: (e: React.DragEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget((cur) => (cur?.id === p.id ? null : cur))
-    },
-    onDrop: (e: React.DragEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-      const dragged = e.dataTransfer.getData('application/x-page')
-      const z = dropTarget?.id === p.id ? dropTarget.zone : null
-      setDropTarget(null)
-      if (!dragged || !z || dragged === p.id) return
-      if (z === 'inside') return props.onMove(dragged, p.id, null)
-      const sibs = (index.kids.get(p.parentId ?? null) ?? NO_KIDS).filter((x) => x.id !== dragged)
-      const i = sibs.findIndex((s) => s.id === p.id)
-      props.onMove(dragged, p.parentId, z === 'before' ? p.id : (sibs[i + 1]?.id ?? null))
-    },
-  })
-  const dropCls = (id: string) => (dropTarget?.id === id ? ' drop-' + dropTarget.zone : '')
   const file = (p: Page, level: number) => (
     <div
       key={p.id}
       data-tree-page={p.id}
       dir={dirOf(label(p))}
-      className={'row tree cmp-file' + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '') + dropCls(p.id)}
+      className={'row tree cmp-file' + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '')}
       {...rowBehaviour(props, p, false, false, level)}
-      {...dragProps(p)}
     >
       <span className="ic">
         <PageIcon page={p} />
@@ -273,9 +330,8 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
         key={p.id}
         data-tree-page={p.id}
         dir={dirOf(label(p))}
-        className={'row tree cmp-head' + (folder ? ' folder' : '') + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '') + dropCls(p.id)}
+        className={'row tree cmp-head' + (folder ? ' folder' : '') + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '')}
         {...rowBehaviour(props, p, files.length > 0, open, 2)}
-        {...dragProps(p)}
       >
         <button
           className={'twisty' + (open ? ' open' : '')}
@@ -314,7 +370,6 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
 
 export function TreeRow(props: RowProps) {
   const { page, depth, index, currentId, collapsed } = props
-  const [zone, setZone] = useState<'before' | 'inside' | 'after' | null>(null)
   const motionOf = useUIMotion()
   const kids = index.kids.get(page.id) ?? NO_KIDS
   const open = !collapsed.has(page.id)
@@ -325,43 +380,13 @@ export function TreeRow(props: RowProps) {
     <>
       <div
         className={
-          'row tree' + (folder ? ' folder' : '') + (leaf ? ' leaf' : '') + (page.id === currentId ? ' cur' : '') + (page.id === props.selectedId ? ' sel' : '') + (zone ? ' drop-' + zone : '')
+          'row tree' + (folder ? ' folder' : '') + (leaf ? ' leaf' : '') + (page.id === currentId ? ' cur' : '') + (page.id === props.selectedId ? ' sel' : '')
         }
         data-tree-page={page.id}
         data-testid="page-row"
         data-id={page.id}
         dir={dirOf(page.title)}
-        draggable
         {...rowBehaviour(props, page, folder || kids.length > 0, open, depth + 1)}
-        onDragStart={(e) => {
-          e.dataTransfer.setData('application/x-page', page.id)
-          e.dataTransfer.effectAllowed = 'move'
-        }}
-        onDragEnd={() => setZone(null)}
-        onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes('application/x-page')) return
-          e.preventDefault()
-          e.stopPropagation()
-          e.dataTransfer.dropEffect = 'move'
-          const r = e.currentTarget.getBoundingClientRect()
-          const y = (e.clientY - r.top) / r.height
-          setZone(y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside')
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setZone(null)
-        }}
-        onDrop={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          const dragged = e.dataTransfer.getData('application/x-page')
-          const z = zone
-          setZone(null)
-          if (!dragged || !z || dragged === page.id) return
-          if (z === 'inside') return props.onMove(dragged, page.id, null)
-          const sibs = (index.kids.get(page.parentId ?? null) ?? NO_KIDS).filter((p) => p.id !== dragged)
-          const i = sibs.findIndex((s) => s.id === page.id)
-          props.onMove(dragged, page.parentId, z === 'before' ? page.id : (sibs[i + 1]?.id ?? null))
-        }}
       >
         {(kids.length > 0 || folder) && <button
           className={'twisty' + (open ? ' open' : '')}
