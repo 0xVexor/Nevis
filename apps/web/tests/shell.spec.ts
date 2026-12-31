@@ -1,6 +1,7 @@
 import { addOptions, addProp } from './db-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { createNew, appReady, pressMod, reopenWorkspace, shortcutModifier } from './shell-helpers'
+import type { Workspace } from '../src/workspace'
 
 // ROADMAP M8b: the main paths of the app (create a page, the tree, a database, trash, settings), device settings that never reach the log,
 // the command palette, and 10 000 pages that are never all rendered.
@@ -125,6 +126,29 @@ test('the palette (Ctrl+K, a physical key) finds a page by a Persian-normalised 
 
 })
 
+test('the workspace root collapses the tree and accepts pages dragged out of a folder', async ({ page }) => {
+  await signUpAndOpen(page)
+  const id = await page.evaluate(async () => {
+    const ws = (window as unknown as { __ws: Workspace }).__ws
+    const folder = await ws.newFolder('', 'Tree folder')
+    return ws.newPage(folder, 'Nested note')
+  })
+  const root = page.locator('.tree-root')
+  const twisty = root.locator('.twisty')
+  const note = page.getByTestId('page-row').filter({ hasText: 'Nested note' })
+  await expect(note).toHaveAttribute('aria-level', '3')
+  await twisty.click()
+  await expect(root).toHaveAttribute('aria-expanded', 'false')
+  await expect(note).toHaveCount(0)
+  await twisty.click()
+  await note.dragTo(root)
+  await expect.poll(() => page.evaluate(id => {
+    const ws = (window as unknown as { __ws: Workspace }).__ws
+    return ws.data.pages.find(p => p.id === id)?.parent
+  }, id)).toBe('')
+  await expect(note).toHaveAttribute('aria-level', '2')
+})
+
 test('trash and restore, the tree, a deep link and the back button', async ({ page }) => {
   await signUpAndOpen(page)
   await createNew(page, 'new-page')
@@ -157,7 +181,15 @@ test('a template makes a page with its blocks; the database and the sync status 
   await expect(page.getByTestId('editor').locator('.callout')).toBeVisible()
   await expect(page.getByTestId('net')).toBeVisible()
   await createNew(page, 'new-database')
-  await expect(page.getByTestId('db-view')).toBeVisible()
+  const database = page.getByTestId('db-view')
+  await expect(database).toBeVisible()
+  const summary = database.locator('.dv-page-line')
+  await expect(summary).toHaveCSS('font-size', '13px')
+  await summary.dispatchEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true })
+  await expect(page.getByTestId('font-zoom-pill')).toContainText('17 px')
+  await expect(summary).toHaveCSS('font-size', '13.8125px')
+  await page.getByTestId('font-zoom-pill').getByRole('button').click()
+  await expect(summary).toHaveCSS('font-size', '13px')
 })
 
 test('10 000 pages: Home, the palette and the "all pages" table touch only what they show', async ({ page }) => {

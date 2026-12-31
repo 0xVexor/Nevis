@@ -17,6 +17,7 @@ function mockWorkspace(): Workspace {
         { id: 'p-folder', parent: '', title: 'Folder', sortKey: 'a1', createdAt: 100, trashed: false, type: 'page', kind: 'doc' },
         { id: 'p-todo', parent: 'p-folder', title: 'List', sortKey: 'a0', createdAt: 150, trashed: false, type: 'page', kind: 'doc' },
         { id: 'p-board', parent: '', title: 'Board', sortKey: 'a3', createdAt: 400, trashed: true, trashedAt: 500, type: 'page', kind: 'doc' },
+        { id: 'p-db', parent: '', title: 'Database', sortKey: 'a4', createdAt: 425, trashed: false, type: 'database' },
         { id: 'p-under-board', parent: 'p-board', title: 'Under the trashed board', sortKey: 'a0', createdAt: 450, trashed: false, type: 'page', kind: 'doc' },
       ],
       tags: [{ id: 't1', name: 'architecture' }],
@@ -28,6 +29,7 @@ function mockWorkspace(): Workspace {
     isTodoList: (id: string) => settings[`list:${id}`] === true,
     isBoard: (id: string) => settings[`board:${id}`] === true,
     search: {
+      cards: () => [{ pageId: 'p-second' }],
       excerptOf: (id: string) => (id === 'p-second' ? 'Clean architecture notes' : ''),
       wordsOf: (id: string) => (id === 'p-second' ? 3 : 0),
       touchedAt: (id: string) => (id === 'p-second' ? 350 : 0),
@@ -44,7 +46,7 @@ describe('workspace shell view-model projections (adapt)', () => {
   it('projects sibling sort ranks, special kinds, tags, trash timestamps and hides Inbox by default', () => {
     const ws = mockWorkspace()
     const visible = projectWorkspacePages(ws)
-    expect(visible.map(p => p.id)).toEqual(['p-second', 'p-folder', 'p-todo', 'p-board'])
+    expect(visible.map(p => p.id)).toEqual(['p-second', 'p-folder', 'p-todo', 'p-board', 'p-db'])
 
     const folder = visible.find(p => p.id === 'p-folder')!
     const second = visible.find(p => p.id === 'p-second')!
@@ -53,6 +55,8 @@ describe('workspace shell view-model projections (adapt)', () => {
 
     expect(folder.kind).toBe('folder')
     expect(folder.sort).toBe(1) // p-inbox is rank 0 among root pages, p-folder (a1) is rank 1, p-second (a2) is rank 2
+    expect(second.kind).toBe('deck')
+    expect(visible.find(p => p.id === 'p-db')?.kind).toBe('database')
     expect(second.sort).toBe(2)
     expect(second.tags).toEqual(['architecture'])
     expect(second.updatedAt).toBe(350)

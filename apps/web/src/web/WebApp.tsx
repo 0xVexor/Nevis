@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { confirmDialog } from '../dialog'
 import { Toast } from '../ds'
 import { t } from '../i18n'
 import { go } from '../router'
@@ -115,23 +116,23 @@ export function WebApp({ ws, onSignOut, onWorkspaces, onWorkspaceDeleted, worksp
           <WebTrash
             items={projectWorkspacePages(ws).filter(p => p.deletedAt)}
             onRestore={id => void ws.restore(id)}
-            onPurge={item => {
+            onPurge={async item => {
               const captured = captureSingleTrashPurgeSnapshot(ws, item.id)
               if (!captured.ok) {
                 ws.notify(trashChangedMsg)
                 return
               }
               const msg = t('Delete “{title}” permanently? This cannot be undone on any device.', { title: item.title || t('Untitled') })
-              if (confirm(msg)) {
-                void executeValidatedTrashPurge(ws, captured.snapshot).then(notifyWebPurgeResult)
+              if (await confirmDialog({ title: t('Delete permanently'), message: msg, confirmLabel: t('Delete'), danger: true })) {
+                notifyWebPurgeResult(await executeValidatedTrashPurge(ws, captured.snapshot))
               }
             }}
-            onEmpty={() => {
+            onEmpty={async () => {
               const snapshot = captureEmptyTrashPurgeSnapshot(ws)
               if (snapshot.roots.length === 0) return
               const msg = t('Delete everything in the trash permanently? This cannot be undone.')
-              if (confirm(msg)) {
-                void executeValidatedTrashPurge(ws, snapshot).then(notifyWebPurgeResult)
+              if (await confirmDialog({ title: t('Empty trash'), message: msg, confirmLabel: t('Empty trash'), danger: true })) {
+                notifyWebPurgeResult(await executeValidatedTrashPurge(ws, snapshot))
               }
             }}
           />

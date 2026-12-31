@@ -17,10 +17,22 @@ export function projectWorkspacePages(ws: Workspace, hideInbox = true): Page[] {
   const tagName = new Map(ws.data.tags.map(t => [t.id, t.name]))
   const inbox = typeof ws.data.settings.inbox === 'string' ? ws.data.settings.inbox : ''
   const live = livePageIds(rows)
+  const decks = new Set(ws.search.cards().map(card => card.pageId))
   return rows.filter(p => (p.trashed || live.has(p.id)) && (p.id !== inbox || !hideInbox)).map(p => {
     const text = ws.search.excerptOf(p.id)
     return {
-      kind: ws.isFolder(p.id) ? 'folder' : ws.isTodoList(p.id) ? 'todo' : ws.isBoard(p.id) ? 'board' : undefined, id: p.id, icon: p.icon || undefined, status: (p.status || undefined) as Page['status'], favorite: !!p.favorite, cover: coverOf(p.cover), titleDir: p.titleDir, excerptDir: ws.search.excerptDirOf?.(p.id), tags: (ws.data.pageTags.get(p.id) ?? []).map(i => tagName.get(i) ?? '').filter(Boolean), words: ws.search.wordsOf(p.id), parentId: p.parent && known.has(p.parent) ? p.parent : null, title: p.title, sort: rank.get(p.id) ?? 0,
+      kind: ws.isFolder(p.id)
+        ? 'folder'
+        : p.type === 'database' || ws.data.databases.has(p.id)
+          ? 'database'
+          : ws.isTodoList(p.id)
+            ? 'todo'
+            : ws.isBoard(p.id)
+              ? 'board'
+              : decks.has(p.id)
+                ? 'deck'
+                : undefined,
+      id: p.id, icon: p.icon || undefined, status: (p.status || undefined) as Page['status'], favorite: !!p.favorite, cover: coverOf(p.cover), titleDir: p.titleDir, excerptDir: ws.search.excerptDirOf?.(p.id), tags: (ws.data.pageTags.get(p.id) ?? []).map(i => tagName.get(i) ?? '').filter(Boolean), words: ws.search.wordsOf(p.id), parentId: p.parent && known.has(p.parent) ? p.parent : null, title: p.title, sort: rank.get(p.id) ?? 0,
       content: { type: 'doc', content: text ? [{ type: 'paragraph', content: [{ type: 'text', text }] }] : [] },
       updatedAt: ws.search.touchedAt(p.id) || p.createdAt, deletedAt: p.trashed ? (p.trashedAt || p.createdAt) : null,
     } satisfies Page
