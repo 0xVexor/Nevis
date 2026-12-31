@@ -197,12 +197,16 @@ export function WebShell({
     index, currentId, selectedId: selected, onSelect: setSelected, openOnClick: settings.treeSingleClick, collapsed, onToggle: toggle,
     onOpen: (id: string) => open(id), onAdd: (parent: string) => onNewPage(parent),
     onMenu: (id: string, rect: DOMRect) => setRowMenu({ id, rect }),
-    onMove: (id: string, parentId: string | null, beforeId: string | null) => {
-      const sibs = ws.children(parentId ?? '').map(n => n.page.id).filter(x => x !== id)
-      void ws.moveTo(id, parentId ?? '', beforeId ? Math.max(0, sibs.indexOf(beforeId)) : sibs.length)
-    },
   }
   const treeFrame = {
+    index,
+    onMove: (id: string, parentId: string | null, beforeId: string | null) => {
+      if (!ws.isLive(id) || (parentId && !ws.isLive(parentId))) return
+      const siblings = ws.children(parentId ?? '').filter(node => node.page.id !== id)
+      const position = beforeId ? siblings.findIndex(node => node.page.id === beforeId) : siblings.length
+      if (position < 0) return
+      void ws.moveTo(id, parentId ?? '', position).catch(() => ws.notify(t('Could not complete the action. Please try again.')))
+    },
     label: t('Pages'), selectedId: selected, onSelect: setSelected, onOpen: rowProps.onOpen, onToggle: toggle,
     onMenu: (id: string, rect: DOMRect) => { if (id !== WORKSPACE_ROOT_ID) rowProps.onMenu(id, rect) },
     isOpenBox: (id: string) => {

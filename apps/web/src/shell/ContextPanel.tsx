@@ -71,7 +71,6 @@ export function ContextPanel(p: ContextPanelProps) {
   const [menu, setMenu] = useState<{ rect: DOMRect; items: MenuItem[] } | null>(null)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [rootCap, setRootCap] = useState(ROOT_CAP)
-  const [rootDrop, setRootDrop] = useState(false)
   const motionOf = useUIMotion()
   // a tag clicked on a page lights up its pages here
   useEffect(() => { const f = (e: Event) => { setTagFilter(String((e as CustomEvent<string>).detail).toLowerCase()); setShut(s => ({ ...s, tags: false })) }; window.addEventListener('nevis:show-tag', f); return () => window.removeEventListener('nevis:show-tag', f) }, [])
@@ -92,7 +91,7 @@ export function ContextPanel(p: ContextPanelProps) {
   const flip = (k: keyof Shut) => setShut(s => ({ ...s, [k]: !s[k] }))
   const rootRow = (
     <div
-      className={'row tree folder tree-root' + (p.rowProps.selectedId === WORKSPACE_ROOT_ID ? ' sel' : '') + (rootDrop ? ' drop-inside' : '')}
+      className={'row tree folder tree-root' + (p.rowProps.selectedId === WORKSPACE_ROOT_ID ? ' sel' : '')}
       data-tree-page={WORKSPACE_ROOT_ID}
       dir={dirOf(rootLabel)}
       role="treeitem"
@@ -102,24 +101,6 @@ export function ContextPanel(p: ContextPanelProps) {
       aria-level={1}
       onClick={() => p.rowProps.onSelect(WORKSPACE_ROOT_ID)}
       onDoubleClick={() => p.rowProps.onToggle(WORKSPACE_ROOT_ID)}
-      onDragOver={e => {
-        if (!e.dataTransfer.types.includes('application/x-page')) return
-        e.preventDefault()
-        e.stopPropagation()
-        e.dataTransfer.dropEffect = 'move'
-        setRootDrop(true)
-      }}
-      onDragLeave={e => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRootDrop(false)
-      }}
-      onDrop={e => {
-        e.preventDefault()
-        e.stopPropagation()
-        setRootDrop(false)
-        const dragged = e.dataTransfer.getData('application/x-page')
-        if (!dragged) return
-        p.rowProps.onMove(dragged, null, null)
-      }}
     >
       <button
         className={'twisty' + (rootOpen ? ' open' : '')}
