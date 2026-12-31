@@ -11,8 +11,10 @@ import type { Page } from './model'
 import type { SavedSearchModel } from '@nevis/core'
 import type { PageIndex } from './pageIndex'
 import { PageIcon } from './PageIcon'
-import { CompactList, TreeFrame, TreeRow, type RowProps } from './PageTree'
+import { CompactList, TreeFrame, TreeRow, WORKSPACE_ROOT_ID, type RowProps } from './PageTree'
 import { SidebarTags, type TagInfo } from './SidebarTags'
+import { AnimatePresence, motion } from 'motion/react'
+import { useUIMotion } from '../ds/motion'
 
 export const SIDE_MIN = 240
 export const SIDE_MAX = 600
@@ -21,6 +23,7 @@ type Shut = { favs?: boolean; pages?: boolean; tags?: boolean; saved?: boolean }
 
 export interface ContextPanelProps {
   title: string
+  workspaceName?: string
   /** 'vault' draws the page tree; 'host' panels are filled by their screen through the host element */
   kind: 'vault' | 'host'
   open: boolean
@@ -68,6 +71,8 @@ export function ContextPanel(p: ContextPanelProps) {
   const [menu, setMenu] = useState<{ rect: DOMRect; items: MenuItem[] } | null>(null)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [rootCap, setRootCap] = useState(ROOT_CAP)
+  const [rootDrop, setRootDrop] = useState(false)
+  const motionOf = useUIMotion()
   // a tag clicked on a page lights up its pages here
   useEffect(() => { const f = (e: Event) => { setTagFilter(String((e as CustomEvent<string>).detail).toLowerCase()); setShut(s => ({ ...s, tags: false })) }; window.addEventListener('nevis:show-tag', f); return () => window.removeEventListener('nevis:show-tag', f) }, [])
   const live = useMemo(() => p.pages.filter(x => !x.deletedAt && !x.database), [p.pages])
@@ -82,7 +87,59 @@ export function ContextPanel(p: ContextPanelProps) {
   const roots = allRoots.slice(0, rootCap)
   const compact = p.settings.pagesView === 'compact'
   const pagesShut = !!shut.pages && (favs.length > 0 || p.savedSearches.length > 0)
+  const rootOpen = !p.rowProps.collapsed.has(WORKSPACE_ROOT_ID)
+  const rootLabel = p.workspaceName || t('Vault')
   const flip = (k: keyof Shut) => setShut(s => ({ ...s, [k]: !s[k] }))
+  const rootRow = (
+    <div
+      className={'row tree folder tree-root' + (p.rowProps.selectedId === WORKSPACE_ROOT_ID ? ' sel' : '') + (rootDrop ? ' drop-inside' : '')}
+      data-tree-page={WORKSPACE_ROOT_ID}
+      dir={dirOf(rootLabel)}
+      role="treeitem"
+      tabIndex={-1}
+      aria-selected={p.rowProps.selectedId === WORKSPACE_ROOT_ID}
+      aria-expanded={rootOpen}
+      aria-level={1}
+      onClick={() => p.rowProps.onSelect(WORKSPACE_ROOT_ID)}
+      onDoubleClick={() => p.rowProps.onToggle(WORKSPACE_ROOT_ID)}
+      onDragOver={e => {
+        if (!e.dataTransfer.types.includes('application/x-page')) return
+        e.preventDefault()
+        e.stopPropagation()
+        e.dataTransfer.dropEffect = 'move'
+        setRootDrop(true)
+      }}
+      onDragLeave={e => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRootDrop(false)
+      }}
+      onDrop={e => {
+        e.preventDefault()
+        e.stopPropagation()
+        setRootDrop(false)
+        const dragged = e.dataTransfer.getData('application/x-page')
+        if (!dragged) return
+        p.rowProps.onMove(dragged, null, null)
+      }}
+    >
+      <button
+        className={'twisty' + (rootOpen ? ' open' : '')}
+        onClick={e => { e.stopPropagation(); p.rowProps.onToggle(WORKSPACE_ROOT_ID) }}
+        tabIndex={-1}
+        aria-label={t('Expand or collapse')}
+        aria-expanded={rootOpen}
+      >
+        <Icon name="chevron-right" size={14} />
+      </button>
+      <span className="ic"><Icon name="vault" size={15} /></span>
+      <span className="ntitle" dir="auto">{rootLabel}</span>
+      {allRoots.length > 0 && <span className="tree-count">{String(live.filter(x => x.kind !== 'folder').length).padStart(2, '0')}</span>}
+      <span className="acts">
+        <button title={t('New page')} aria-label={t('New page')} onClick={e => { e.stopPropagation(); p.rowProps.onAdd('') }}>
+          <Icon name="plus" size={16} />
+        </button>
+      </span>
+    </div>
+  )
   return (
     <>
       {p.narrow && p.open && <div className="context-backdrop" aria-hidden="true" onClick={p.onClose} />}
@@ -140,16 +197,53 @@ export function ContextPanel(p: ContextPanelProps) {
               )}
               {!pagesShut && compact && (
                 <HorizontalScroll className="tree-scroll" label={t('Pages')} followVisibleBottom>
-                  <TreeFrame className="cmp-list" {...p.treeFrame}><CompactList {...p.rowProps} roots={roots} /></TreeFrame>
+                  <TreeFrame className="cmp-list" {...p.treeFrame}>
+                    {rootRow}
+                    <AnimatePresence initial={false}>
+                      {rootOpen && (
+                        <motion.div
+                          key="root-kids"
+                          className="tree-kids"
+                          style={{ overflow: 'hidden' }}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={motionOf.transition}
+                        >
+                          <CompactList {...p.rowProps} roots={roots} />
+                          {allRoots.length === 0 && <div className="empty-note">{t('No pages yet')}</div>}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </TreeFrame>
                 </HorizontalScroll>
               )}
               {!pagesShut && !compact && (
                 <HorizontalScroll className="tree-scroll" label={t('Pages')} followVisibleBottom>
-                  <TreeFrame {...p.treeFrame}><div data-testid="tree">{roots.map(r => <TreeRow key={r.id} {...p.rowProps} page={r} depth={0} />)}</div></TreeFrame>
+                  <TreeFrame {...p.treeFrame}>
+                    <div data-testid="tree">
+                      {rootRow}
+                      <AnimatePresence initial={false}>
+                        {rootOpen && (
+                          <motion.div
+                            key="root-kids"
+                            className="tree-kids"
+                            style={{ overflow: 'hidden' }}
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={motionOf.transition}
+                          >
+                            {roots.map(r => <TreeRow key={r.id} {...p.rowProps} page={r} depth={1} />)}
+                            {allRoots.length === 0 && <div className="empty-note">{t('No pages yet')}</div>}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </TreeFrame>
                 </HorizontalScroll>
               )}
-              {allRoots.length > rootCap && <button className="section" data-testid="tree-more" onClick={() => setRootCap(c => c + ROOT_CAP)}>{t('Show more')} ({allRoots.length - rootCap})</button>}
-              {!pagesShut && allRoots.length === 0 && <div className="empty-note">{t('No pages yet')}</div>}
+              {!pagesShut && rootOpen && allRoots.length > rootCap && <button className="section" data-testid="tree-more" onClick={() => setRootCap(c => c + ROOT_CAP)}>{t('Show more')} ({allRoots.length - rootCap})</button>}
               {tagList.length > 0 && (
                 <SidebarTags tags={tagList} active={tagFilter} onPick={setTagFilter} shut={!!shut.tags} onToggle={() => flip('tags')} pages={taggedPages} currentId={p.currentId} onOpen={p.onOpen} />
               )}

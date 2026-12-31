@@ -315,12 +315,13 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     if (!e.dataTransfer.types.includes('application/x-explorer')) return
     e.preventDefault()
     e.stopPropagation()
+    e.dataTransfer.dropEffect = 'move'
     setDropOn(id ?? '__cwd')
   }
 
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: 1 }))
-  const kindOf = (p: Page) => (p.kind === 'folder' ? t('Folder') : p.kind === 'board' ? t('Board') : p.kind === 'todo' ? t('To-do list') : t('Page'))
-  const metaOf = (p: Page) => (p.kind === 'folder' ? t('{n} items', { n: kids(p.id).length }) : p.kind === 'board' ? t('Drawing') : t('{n} words', { n: wordCount(p) }))
+  const kindOf = (p: Page) => (p.kind === 'folder' ? t('Folder') : p.kind === 'board' ? t('Board') : p.kind === 'todo' ? t('To-do list') : p.kind === 'database' ? t('Database') : p.kind === 'deck' ? t('Flashcards') : t('Page'))
+  const metaOf = (p: Page) => (p.kind === 'folder' ? t('{n} items', { n: kids(p.id).length }) : p.kind === 'board' ? t('Drawing') : p.kind === 'database' ? t('Database') : p.kind === 'deck' ? t('Flashcards') : t('{n} words', { n: wordCount(p) }))
 
   const cell = (p: Page) =>
     renaming === p.id ? (
@@ -371,6 +372,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
           setMenu({ rect: new DOMRect(e.clientX, e.clientY, 0, 0), id: p.id })
         }}
         onDragStart={(e) => dragStart(e, p)}
+        onDragEnd={() => setDropOn(null)}
         onDragOver={holder ? (e) => dragOver(e, p.id) : undefined}
         onDragLeave={() => dropOn === p.id && setDropOn(null)}
         onDrop={holder ? (e) => dropTo(e, p.id) : undefined}

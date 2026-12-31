@@ -27,6 +27,7 @@ export interface RowProps {
 }
 
 export const NO_KIDS: Page[] = []
+export const WORKSPACE_ROOT_ID = '__workspace_root__'
 export const isBox = (index: PageIndex, p: Page) => p.kind === 'folder' || (index.kids.get(p.id) ?? NO_KIDS).length > 0 // holds other pages
 
 /**
@@ -204,14 +205,49 @@ export function TreeFrame({
 /** The compact page list (like IntelliJ's flattened packages): no nesting. Each folder / page with subpages is one row showing its whole path, with its plain pages listed under it. */
 export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: Page[] }) {
   const { index, roots, currentId, collapsed } = props
+  const [dropTarget, setDropTarget] = useState<{ id: string; zone: 'before' | 'inside' | 'after' } | null>(null)
   const label = (p: Page) => p.title || (p.kind === 'folder' ? t('Untitled folder') : t('Untitled'))
-  const file = (p: Page) => (
+  const dragProps = (p: Page) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData('application/x-page', p.id)
+      e.dataTransfer.effectAllowed = 'move'
+    },
+    onDragEnd: () => setDropTarget(null),
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes('application/x-page')) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      const r = e.currentTarget.getBoundingClientRect()
+      const y = (e.clientY - r.top) / r.height
+      setDropTarget({ id: p.id, zone: y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside' })
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget((cur) => (cur?.id === p.id ? null : cur))
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const dragged = e.dataTransfer.getData('application/x-page')
+      const z = dropTarget?.id === p.id ? dropTarget.zone : null
+      setDropTarget(null)
+      if (!dragged || !z || dragged === p.id) return
+      if (z === 'inside') return props.onMove(dragged, p.id, null)
+      const sibs = (index.kids.get(p.parentId ?? null) ?? NO_KIDS).filter((x) => x.id !== dragged)
+      const i = sibs.findIndex((s) => s.id === p.id)
+      props.onMove(dragged, p.parentId, z === 'before' ? p.id : (sibs[i + 1]?.id ?? null))
+    },
+  })
+  const dropCls = (id: string) => (dropTarget?.id === id ? ' drop-' + dropTarget.zone : '')
+  const file = (p: Page, level: number) => (
     <div
       key={p.id}
       data-tree-page={p.id}
       dir={dirOf(label(p))}
-      className={'row tree cmp-file' + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '')}
-      {...rowBehaviour(props, p, false, false, 2)}
+      className={'row tree cmp-file' + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '') + dropCls(p.id)}
+      {...rowBehaviour(props, p, false, false, level)}
+      {...dragProps(p)}
     >
       <span className="ic">
         <PageIcon page={p} />
@@ -226,7 +262,7 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
       </span>
     </div>
   )
-  const out: ReactNode[] = roots.filter((p) => !isBox(index, p)).map(file)
+  const out: ReactNode[] = roots.filter((p) => !isBox(index, p)).map(p => file(p, 2))
   const walk = (p: Page, path: string[]) => {
     const kids = index.kids.get(p.id) ?? NO_KIDS
     const files = kids.filter((k) => !isBox(index, k))
@@ -237,8 +273,9 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
         key={p.id}
         data-tree-page={p.id}
         dir={dirOf(label(p))}
-        className={'row tree cmp-head' + (folder ? ' folder' : '') + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '')}
-        {...rowBehaviour(props, p, files.length > 0, open, 1)}
+        className={'row tree cmp-head' + (folder ? ' folder' : '') + (p.id === currentId ? ' cur' : '') + (p.id === props.selectedId ? ' sel' : '') + dropCls(p.id)}
+        {...rowBehaviour(props, p, files.length > 0, open, 2)}
+        {...dragProps(p)}
       >
         <button
           className={'twisty' + (open ? ' open' : '')}
@@ -268,7 +305,7 @@ export function CompactList(props: Omit<RowProps, 'page' | 'depth'> & { roots: P
         </span>
       </div>,
     )
-    if (open) files.forEach((f) => out.push(file(f)))
+    if (open) files.forEach((f) => out.push(file(f, 3)))
     kids.filter((k) => isBox(index, k)).forEach((k) => walk(k, [...path, label(p)]))
   }
   roots.filter((p) => isBox(index, p)).forEach((p) => walk(p, []))
@@ -282,7 +319,7 @@ export function TreeRow(props: RowProps) {
   const kids = index.kids.get(page.id) ?? NO_KIDS
   const open = !collapsed.has(page.id)
   const folder = page.kind === 'folder'
-  const leaf = depth > 0 && !folder && !kids.length // nested plain pages: just a title, hung on the guide line
+  const leaf = depth > 1 && !folder && !kids.length // nested plain pages: just a title, hung on the guide line
   const count = kids.length ? (index.count.get(page.id) ?? 0) : 0
   return (
     <>
@@ -300,16 +337,22 @@ export function TreeRow(props: RowProps) {
           e.dataTransfer.setData('application/x-page', page.id)
           e.dataTransfer.effectAllowed = 'move'
         }}
+        onDragEnd={() => setZone(null)}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('application/x-page')) return
           e.preventDefault()
+          e.stopPropagation()
+          e.dataTransfer.dropEffect = 'move'
           const r = e.currentTarget.getBoundingClientRect()
           const y = (e.clientY - r.top) / r.height
           setZone(y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside')
         }}
-        onDragLeave={() => setZone(null)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setZone(null)
+        }}
         onDrop={(e) => {
           e.preventDefault()
+          e.stopPropagation()
           const dragged = e.dataTransfer.getData('application/x-page')
           const z = zone
           setZone(null)

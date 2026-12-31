@@ -26,6 +26,7 @@ export type FileKind =
   | 'board'
   | 'todo'
   | 'database'
+  | 'deck'
   | 'file'
 
 export interface FileKindInfo {
@@ -57,6 +58,7 @@ export const FILE_KINDS: Record<FileKind, FileKindInfo> = {
   board: { label: 'Board', icon: 'pencil', color: '#2e9e6a' },
   todo: { label: 'To-do list', icon: 'checklist', color: '#d9692c' },
   database: { label: 'Database', icon: 'database', color: '#3b82d6' },
+  deck: { label: 'Flashcards', icon: 'cards', color: '#8b5cf6' },
   file: { label: 'File', icon: 'file', color: '#7b8492' },
 }
 
@@ -83,6 +85,7 @@ const EXT: Record<FileKind, string> = {
   board: '',
   todo: '',
   database: '',
+  deck: '',
   file: '',
 }
 

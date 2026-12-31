@@ -1,6 +1,6 @@
 // The shapes the shell's screens read. Same field names as the old app's page model, so the screens copied from it stay as they were;
 // `adapt.ts` fills them from the new data layer (the page registers and the derived index).
-export type PageKind = 'page' | 'folder' | 'board' | 'todo' | 'deck'
+export type PageKind = 'page' | 'folder' | 'board' | 'todo' | 'deck' | 'database'
 export type PageStatus = 'todo' | 'doing' | 'done'
 export interface CoverPosition { x: number; y: number }
 export type Cover = { kind: 'gradient'; id: string } | { kind: 'image'; file: string; pos?: CoverPosition }

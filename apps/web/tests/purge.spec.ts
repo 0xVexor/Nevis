@@ -11,7 +11,6 @@ test('a page deleted permanently in one browser is gone in the other, and its op
   try {
     const a = await ca.newPage()
     const user = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
-    a.on('dialog', d => void d.accept())
     await a.goto('/')
     await a.getByRole('button', { name: 'حساب ندارم' }).click()
     await a.locator('input[name=username]').fill(user); await a.locator('input[name=password]').fill(pw)
@@ -35,6 +34,7 @@ test('a page deleted permanently in one browser is gone in the other, and its op
     await a.getByTestId('menu-delete').click()
     await a.getByTestId('trash-toggle').click()
     await a.getByRole('button', { name: 'حذف دائمی' }).click()
+    await a.getByRole('dialog', { name: 'حذف دائمی' }).getByRole('button', { name: 'حذف', exact: true }).click()
     await expect.poll(() => a.evaluate(() => (window as unknown as { __ws: { data: { pages: unknown[] } } }).__ws.data.pages.length)).toBe(0)
     await settled(a)
     await expect(b.getByTestId('page-row')).toHaveCount(0, { timeout: 30_000 })

@@ -3,6 +3,13 @@
    spacing from --ds-s*, corners from --ds-r-*, the accent only for selection, focus and the primary action. */
 
 /* ───── the Databases screen: the list on one side, the chosen database on the other ───── */
+.dbs, .dv-page-cols, .dv {
+  --ds-text-caption: calc(12px * var(--editor-scale, 1));
+  --ds-text-small: calc(13px * var(--editor-scale, 1));
+  --ds-text-ui: calc(14px * var(--editor-scale, 1));
+  --ds-text-section: calc(20px * var(--editor-scale, 1));
+  --ds-text-heading: calc(32px * var(--editor-scale, 1));
+}
 .dbs { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--ds-s8); align-items: start; }
 .dbs-list { position: sticky; inset-block-start: var(--ds-s4); display: grid; gap: var(--ds-s3); min-inline-size: 0; }
 .dbs-row { cursor: var(--cursor-hand, pointer); }
@@ -256,7 +263,7 @@
 .dv-table input, .dv-table textarea, .dv-table [contenteditable='true'] { cursor: var(--cursor-text, text); user-select: text; }
 .dv-thead, .dv-row, .dv-tfoot { display: grid; }
 .dv-thead { border-block-end: 1px solid var(--ds-line); background: var(--ds-sunk); }
-.dv-th { position: relative; display: flex; align-items: center; min-inline-size: 0; block-size: 40px; background: var(--ds-sunk); color: var(--ds-text-2); font-size: var(--ds-text-small); font-weight: 550; }
+.dv-th { position: relative; display: flex; align-items: center; min-inline-size: 0; min-block-size: calc(40px * var(--editor-scale, 1)); background: var(--ds-sunk); color: var(--ds-text-2); font-size: var(--ds-text-small); font-weight: 550; }
 .dv-th[draggable='true'] { cursor: var(--cursor-grab, grab); }
 .dv-th[data-dragging] { opacity: 0.45; }
 .dv-th[data-drop]::after { content: ''; position: absolute; inset-block: var(--ds-s1); inline-size: 2px; border-radius: 2px; background: var(--ds-accent); }

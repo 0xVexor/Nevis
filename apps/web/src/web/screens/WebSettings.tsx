@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { formatSize } from '@nevis/editor'
 import { isDesktop } from '../../desktop'
+import { confirmDialog } from '../../dialog'
 import { PreferenceGroup, PreferenceRow, SegmentedChoice } from '../../ds'
 import { t } from '../../i18n'
 import { useInstall } from '../../installation/InstallProvider'
@@ -35,8 +36,14 @@ export function WebSettings({
   const install = useInstall()
   const host = useContext(PanelHost)
 
-  const reset = () => {
-    if (confirm(t('Reset all settings to their defaults? Language and direction stay as they are.'))) doReset()
+  const reset = async () => {
+    const confirmed = await confirmDialog({
+      title: t('Reset all settings'),
+      message: t('Reset all settings to their defaults? Language and direction stay as they are.'),
+      confirmLabel: t('Reset all'),
+      danger: true,
+    })
+    if (confirmed) doReset()
   }
 
   const panels = {

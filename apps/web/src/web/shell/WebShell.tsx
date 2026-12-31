@@ -12,6 +12,7 @@ import { bindingHint, matches } from '../../shortcutBindings'
 import { commandMatches, matchesSidebarShortcut } from '../../shortcutCommands'
 import { projectWorkspacePages } from '../../shell/adapt'
 import { ContextPanel } from '../../shell/ContextPanel'
+import { WORKSPACE_ROOT_ID } from '../../shell/PageTree'
 import { PageChrome } from '../../shell/pageChrome'
 import { PageContextMenu } from '../../shell/pageContextMenu'
 import { buildIndex } from '../../shell/pageIndex'
@@ -157,6 +158,7 @@ export function WebShell({
     setSelected(currentId)
     setCollapsed(previous => {
       const next = new Set(previous)
+      next.delete(WORKSPACE_ROOT_ID)
       const seen = new Set<string>()
       for (let p = byId.get(currentId); p && !seen.has(p.id); p = p.parentId ? byId.get(p.parentId) : undefined) {
         seen.add(p.id)
@@ -180,6 +182,7 @@ export function WebShell({
     setSelected(id)
     setCollapsed(previous => {
       const next = new Set(previous)
+      next.delete(WORKSPACE_ROOT_ID)
       for (let parent = ws.tree.parentOf.get(id); parent; parent = ws.tree.parentOf.get(parent)) next.delete(parent)
       return next
     })
@@ -188,7 +191,7 @@ export function WebShell({
 
   const goTo = (name: Route['name']) => { go({ name } as Route); setDrawer(false) }
   const toggle = (id: string) => setCollapsed(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const boxes = () => live.filter(p => (index.kids.get(p.id) ?? []).length > 0 || p.kind === 'folder').map(p => p.id)
+  const boxes = () => [WORKSPACE_ROOT_ID, ...live.filter(p => (index.kids.get(p.id) ?? []).length > 0 || p.kind === 'folder').map(p => p.id)]
 
   const rowProps = {
     index, currentId, selectedId: selected, onSelect: setSelected, openOnClick: settings.treeSingleClick, collapsed, onToggle: toggle,
@@ -200,9 +203,14 @@ export function WebShell({
     },
   }
   const treeFrame = {
-    label: t('Pages'), selectedId: selected, onSelect: setSelected, onOpen: (id: string) => open(id), onToggle: toggle, onMenu: rowProps.onMenu,
-    isOpenBox: (id: string) => { const k = index.kids.get(id) ?? []; const pg = byId.get(id); return k.length || pg?.kind === 'folder' ? !collapsed.has(id) : null },
-    parentOf: (id: string) => byId.get(id)?.parentId ?? null,
+    label: t('Pages'), selectedId: selected, onSelect: setSelected, onOpen: rowProps.onOpen, onToggle: toggle,
+    onMenu: (id: string, rect: DOMRect) => { if (id !== WORKSPACE_ROOT_ID) rowProps.onMenu(id, rect) },
+    isOpenBox: (id: string) => {
+      if (id === WORKSPACE_ROOT_ID) return !collapsed.has(id)
+      const page = byId.get(id)
+      return index.kids.get(id)?.length || page?.kind === 'folder' ? !collapsed.has(id) : null
+    },
+    parentOf: (id: string) => id === WORKSPACE_ROOT_ID ? null : byId.get(id)?.parentId ?? WORKSPACE_ROOT_ID,
   }
 
   const rowItems = (id: string): MenuItem[] => {
@@ -234,7 +242,12 @@ export function WebShell({
       setSelected(currentId)
       setCollapsed(c => {
         const n = new Set(c)
-        for (let p = byId.get(currentId); p; p = p.parentId ? byId.get(p.parentId) : undefined) n.delete(p.id)
+        n.delete(WORKSPACE_ROOT_ID)
+        const seen = new Set<string>()
+        for (let p = byId.get(currentId); p && !seen.has(p.id); p = p.parentId ? byId.get(p.parentId) : undefined) {
+          seen.add(p.id)
+          n.delete(p.id)
+        }
         return n
       })
     }
@@ -411,6 +424,7 @@ export function WebShell({
       {!overlay && (
         <ContextPanel
           title={t(PANEL_TITLES[route.name] ?? 'Pages')}
+          workspaceName={workspaceName}
           kind={panelKind}
           open={panelOpen}
           narrow={narrow}

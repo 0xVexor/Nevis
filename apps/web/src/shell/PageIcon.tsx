@@ -40,6 +40,10 @@ export function PageIcon({ page, standardFolderIcon = false }: { page: Pick<Page
         <Icon name="pencil" size={13} />
       ) : page.kind === 'todo' ? (
         <Icon name="checklist" size={13} />
+      ) : page.kind === 'database' ? (
+        <Icon name="database" size={13} />
+      ) : page.kind === 'deck' ? (
+        <Icon name="cards" size={13} />
       ) : (
         <Icon name="file" size={13} />
       )}

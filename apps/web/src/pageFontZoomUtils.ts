@@ -54,7 +54,8 @@ export function stepReaderScale(current: number, direction: -1 | 1): number {
 
 export function isPageZoomTarget(target: EventTarget | null): { mode: 'reader' | 'editor' } | null {
   if (!(target instanceof Element)) return null
-  if (target.closest('.excalidraw, .ds-canvas, .lightbox, .gr-stage, .ds-pop, .ds-menu, .slash-menu, [role="dialog"]:not(.dv-peek)')) return null
+  if (target.closest('.excalidraw, .ds-canvas, .lightbox, .gr-stage, .dv-map-canvas, [data-wheel-zoom], .ds-pop, .ds-menu, .slash-menu, [role="dialog"]:not(.dv-peek)')) return null
+  if (target.closest('.dbs, .dv-page')) return { mode: 'editor' }
   const activePage = target.closest('.page') ?? target.closest('.scroller, .dv-peek-body')?.querySelector('.page') ?? null
   if (!activePage) return null
   return { mode: activePage.closest('.app.reading') ? 'reader' : 'editor' }
