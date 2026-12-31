@@ -436,6 +436,7 @@ export function apply(s: Settings = state) {
   set('--user-radius-sm', s.radius === DEFAULTS.radius ? null : Math.max(3, Math.round(s.radius * 0.67)) + 'px')
   set('--user-radius-lg', s.radius === DEFAULTS.radius ? null : Math.round(s.radius * 1.33) + 'px')
   set('--editor-size', s.fontSize === DEFAULTS.fontSize ? null : s.fontSize + 'px')
+  set('--editor-scale', s.fontSize === DEFAULTS.fontSize ? null : String(s.fontSize / DEFAULTS.fontSize))
   set('--editor-color', s.textColor)
   // boolean/enum switches are plain attributes on <html>; the stylesheet decides what they mean
   const flag = (k: string, on: boolean, v = '1') => (on ? root.setAttribute(k, v) : root.removeAttribute(k))
