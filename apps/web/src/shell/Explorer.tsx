@@ -1,5 +1,5 @@
 import { Button, FileIcon, Icon, IconButton, Menu, SearchField, type MenuItem as MenuSpec } from '../ds'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { Page } from './model'
 import { normalizeFa } from '@nevis/editor'
 import { PageIcon } from './PageIcon'
@@ -12,13 +12,16 @@ export interface FileOps {
   create: (parent: string | null, kind: 'page' | 'folder') => Promise<Page>
   remove: (id: string) => void
   restore: (id: string) => void
-  move: (id: string, parent: string | null, before: string | null) => boolean
+  move: (id: string, parent: string | null, before: string | null) => Promise<boolean>
   /** a copy of a page (title and body) under `parent`; returns the new page */
   duplicate: (id: string, parent: string | null) => Page
 }
 const wordCount = (p: Page) => p.words ?? 0
 
 type SortKey = 'name' | 'modified' | 'kind'
+type DropZone = 'inside' | 'before' | 'after'
+type DropTarget = { key: string; zone: DropZone; parent: string | null; before: string | null }
+type DragGesture = { pointerId: number; x: number; y: number; ids: string[]; active: boolean }
 interface Clip {
   ids: string[]
   cut: boolean
@@ -42,7 +45,11 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [mode, setMode] = useState<'list' | 'grid'>(() => { try { return localStorage.getItem('nevis.explorer.mode') === 'grid' ? 'grid' : 'list' } catch { return 'list' } })
   const [menu, setMenu] = useState<{ rect: DOMRect; id: string | null } | null>(null)
-  const [dropOn, setDropOn] = useState<string | null>(null)
+  const [drop, setDrop] = useState<DropTarget | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<DragGesture | null>(null)
+  const suppressClick = useRef(false)
+  const moving = useRef(false)
   const [hist, setHist] = useState<{ back: (string | null)[]; fwd: (string | null)[] }>({ back: [], fwd: [] })
   const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -234,22 +241,31 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     for (const k of kids(id).sort(byOrder)) copyTree(k.id, c.id, false)
     return c.id
   }
-  const moveInto = (ids: string[], parent: string | null) => {
-    let n = 0
-    for (const id of ids) {
-      if (id === parent || (parent && isInside(parent, id))) continue // not into itself or its own subfolder
-      if (byId.get(id)?.parentId === parent) continue
-      if (ops.move(id, parent, null)) n++
+  const canMoveInto = (id: string, parent: string | null) =>
+    byId.has(id) && id !== parent && (!parent || !isInside(parent, id))
+
+  const moveItems = async (ids: string[], parent: string | null, before: string | null, reorder = false) => {
+    if (moving.current) return
+    moving.current = true
+    let count = 0
+    try {
+      for (const id of ids) {
+        if (!canMoveInto(id, parent) || (!reorder && byId.get(id)?.parentId === parent)) continue
+        if (await ops.move(id, parent, before)) count++
+      }
+    } finally {
+      moving.current = false
     }
-    if (n) onChange()
-    return n
+    if (count) {
+      onChange()
+      onToast(t('{n} items moved', { n: count }))
+    }
   }
   const paste = () => {
-    if (!clip) return
+    if (!clip || moving.current) return
     if (clip.cut) {
-      const n = moveInto(clip.ids, cwd)
+      void moveItems(clip.ids, cwd, null)
       setClip(null)
-      if (n) onToast(t('{n} items moved', { n }))
     } else {
       const made = clip.ids.filter((id) => byId.has(id)).map((id) => copyTree(id, cwd, true))
       onChange()
@@ -267,6 +283,11 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
 
   // ───── keyboard ─────
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && drag.current) {
+      e.preventDefault()
+      finishDrag()
+      return
+    }
     if (renaming || (e.target as HTMLElement).tagName === 'INPUT') return
     const mod = e.ctrlKey || e.metaKey
     const ids = [...sel]
@@ -295,28 +316,67 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     }
   }
 
-  // ───── drag & drop ─────
-  const dragStart = (e: React.DragEvent, p: Page) => {
-    const ids = sel.has(p.id) ? [...sel] : [p.id]
-    if (!sel.has(p.id)) setSel(new Set([p.id]))
-    e.dataTransfer.setData('application/x-explorer', JSON.stringify(ids))
-    e.dataTransfer.effectAllowed = 'move'
+  // Internal moves use pointer capture so WebViews and browsers deliver the same gestures.
+  const startDrag = (e: PointerEvent<HTMLDivElement>, page: Page) => {
+    if (e.button !== 0 || e.pointerType === 'touch' || renaming || moving.current || (e.target as Element).closest('button, input')) return
+    const selected = sel.has(page.id) ? targets().map(item => item.id) : [page.id]
+    const ids = selected.filter(id => !selected.some(parent => parent !== id && isInside(id, parent)))
+    drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, ids, active: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const dropTo = (e: React.DragEvent, parent: string | null) => {
-    setDropOn(null)
-    const raw = e.dataTransfer.getData('application/x-explorer')
-    if (!raw) return
-    e.preventDefault()
-    e.stopPropagation()
-    const n = moveInto(JSON.parse(raw) as string[], parent)
-    if (n) onToast(t('{n} items moved', { n }))
+
+  const targetAt = (x: number, y: number, ids: string[]): DropTarget | null => {
+    const hit = document.elementFromPoint(x, y)
+    if (!hit || !box.current?.contains(hit)) return null
+    const inside = (key: string, parent: string | null): DropTarget | null =>
+      ids.some(id => canMoveInto(id, parent) && byId.get(id)?.parentId !== parent)
+        ? { key, parent, before: null, zone: 'inside' }
+        : null
+    const crumb = hit.closest<HTMLElement>('[data-fx-folder]')
+    if (crumb) return inside(crumb.dataset.fxFolder || '__root', crumb.dataset.fxFolder || null)
+    const row = hit.closest<HTMLElement>('.fx-item')
+    if (!row) return body.current?.contains(hit) ? inside('__cwd', cwd) : null
+    const page = byId.get(row.dataset.id ?? '')
+    if (!page || ids.includes(page.id)) return null
+
+    const rect = row.getBoundingClientRect()
+    const rtl = getComputedStyle(row).direction === 'rtl'
+    const offset = mode === 'list' ? (y - rect.top) / rect.height : (rtl ? rect.right - x : x - rect.left) / rect.width
+    const holder = page.kind === 'folder' || subCount(page) > 0
+    const manualOrder = !nq && sort.key === 'name' && sort.dir === 1
+    if (holder && (!manualOrder || (offset >= 0.25 && offset <= 0.75))) return inside(page.id, page.id)
+    if (!manualOrder) return null
+
+    const sameGroup = (id: string) => (byId.get(id)?.kind === 'folder') === (page.kind === 'folder')
+    if (!ids.every(id => sameGroup(id) && canMoveInto(id, page.parentId))) return null
+    const siblings = items.filter(item => item.parentId === page.parentId && !ids.includes(item.id))
+    const zone = offset < 0.5 ? 'before' : 'after'
+    const next = siblings[siblings.findIndex(item => item.id === page.id) + 1]
+    return { key: page.id, parent: page.parentId, before: zone === 'before' ? page.id : next?.id ?? null, zone }
   }
-  const dragOver = (e: React.DragEvent, id: string | null) => {
-    if (!e.dataTransfer.types.includes('application/x-explorer')) return
-    e.preventDefault()
-    e.stopPropagation()
-    e.dataTransfer.dropEffect = 'move'
-    setDropOn(id ?? '__cwd')
+
+  const trackDrag = (e: PointerEvent) => {
+    const gesture = drag.current
+    if (!gesture || gesture.pointerId !== e.pointerId) return
+    if (!gesture.active) {
+      if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < 5) return
+      gesture.active = true
+      suppressClick.current = true
+      setDragging(true)
+      if (!gesture.ids.every(id => sel.has(id))) setSel(new Set(gesture.ids))
+    }
+    setDrop(targetAt(e.clientX, e.clientY, gesture.ids))
+  }
+
+  const finishDrag = (e?: PointerEvent, commit = false) => {
+    const gesture = drag.current
+    if (!gesture || (e && gesture.pointerId !== e.pointerId)) return
+    drag.current = null
+    setDragging(false)
+    setDrop(null)
+    if (!commit || !gesture.active || !e) return
+    const target = targetAt(e.clientX, e.clientY, gesture.ids)
+    if (target) void moveItems(gesture.ids, target.parent, target.before, target.zone !== 'inside')
   }
 
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: 1 }))
@@ -355,14 +415,14 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
 
   const row = (p: Page) => {
     const folder = p.kind === 'folder'
-    const holder = folder || subCount(p) > 0 // folders and pages with subpages accept drops
-    const cls = 'fx-item' + (sel.has(p.id) ? ' sel' : '') + (clip?.cut && clip.ids.includes(p.id) ? ' cut' : '') + (dropOn === p.id ? ' drop' : '')
+    const cls = 'fx-item' + (sel.has(p.id) ? ' sel' : '') + (clip?.cut && clip.ids.includes(p.id) ? ' cut' : '') + (drop?.key === p.id ? ' drop-' + drop.zone : '')
     return (
       <div
         key={p.id}
         data-id={p.id}
         className={cls}
-        draggable={renaming !== p.id}
+        onPointerDown={e => startDrag(e, p)}
+        onLostPointerCapture={finishDrag}
         onClick={(e) => pick(e, p)}
         onDoubleClick={() => open(p)}
         onContextMenu={(e) => {
@@ -371,11 +431,6 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
           if (!sel.has(p.id)) setSel(new Set([p.id]))
           setMenu({ rect: new DOMRect(e.clientX, e.clientY, 0, 0), id: p.id })
         }}
-        onDragStart={(e) => dragStart(e, p)}
-        onDragEnd={() => setDropOn(null)}
-        onDragOver={holder ? (e) => dragOver(e, p.id) : undefined}
-        onDragLeave={() => dropOn === p.id && setDropOn(null)}
-        onDrop={holder ? (e) => dropTo(e, p.id) : undefined}
       >
         <button
           type="button"
@@ -424,7 +479,22 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
     return items
   }
   return (
-    <div className="fx" ref={box} tabIndex={0} onKeyDown={onKey}>
+    <div
+      className={'fx' + (dragging ? ' dragging' : '')}
+      ref={box}
+      tabIndex={0}
+      onKeyDown={onKey}
+      onPointerDownCapture={() => { suppressClick.current = false }}
+      onPointerMove={trackDrag}
+      onPointerUp={e => finishDrag(e, true)}
+      onPointerCancel={finishDrag}
+      onClickCapture={e => {
+        if (!suppressClick.current || e.detail === 0) return
+        suppressClick.current = false
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
       <header className="fx-bar">
         <div className="fx-nav">
           <IconButton label={t('Back')} disabled={!hist.back.length} onClick={back}>
@@ -439,11 +509,9 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
         </div>
         <nav className="fx-path" aria-label={t('Path')}>
           <button
-            className={'fx-seg' + (dropOn === '__root' ? ' drop' : '')}
+            className={'fx-seg' + (drop?.key === '__root' ? ' drop' : '')}
+            data-fx-folder=""
             onClick={() => go(null)}
-            onDragOver={(e) => (dragOver(e, null), setDropOn('__root'))}
-            onDragLeave={() => setDropOn(null)}
-            onDrop={(e) => dropTo(e, null)}
           >
             <Icon name="vault" size={16} />
             {t('Vault')}
@@ -454,11 +522,9 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
                 <Icon name="chevron-right" size={14} className="ds-flip" />
               </span>
               <button
-                className={'fx-seg' + (dropOn === 'p' + p.id ? ' drop' : '')}
+                className={'fx-seg' + (drop?.key === p.id ? ' drop' : '')}
+                data-fx-folder={p.id}
                 onClick={() => go(p.id)}
-                onDragOver={(e) => (dragOver(e, p.id), setDropOn('p' + p.id))}
-                onDragLeave={() => setDropOn(null)}
-                onDrop={(e) => dropTo(e, p.id)}
                 dir="auto"
               >
                 {p.title || t('Untitled')}
@@ -545,7 +611,7 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
 
       <div
         ref={body}
-        className={'fx-body ' + mode + (dropOn === '__cwd' ? ' drop' : '')}
+        className={'fx-body ' + mode + (drop?.key === '__cwd' ? ' drop' : '')}
         onMouseDown={startBand}
         onClick={(e) => {
           if (banded.current) banded.current = false
@@ -553,9 +619,6 @@ export function Explorer({ pages, ops, onOpen, onChange, onToast, initialFolder 
           box.current?.focus()
         }}
         onContextMenu={(e) => (e.preventDefault(), setSel(new Set()), setMenu({ rect: new DOMRect(e.clientX, e.clientY, 0, 0), id: null }))}
-        onDragOver={(e) => dragOver(e, null)}
-        onDragLeave={() => setDropOn(null)}
-        onDrop={(e) => dropTo(e, cwd)}
       >
         {items.map(row)}
         {items.length === 0 && (

@@ -38,7 +38,14 @@ button.fx-h:hover { color: var(--ds-text); }
 .fx-item:hover { background: var(--ds-hover); }
 .fx-item.sel { background: var(--ds-accent-soft); }
 .fx-item.cut { opacity: 0.45; }
-.fx-item.drop { background: var(--ds-accent-soft); outline: 2px dashed var(--ds-accent); outline-offset: -2px; }
+.fx.dragging, .fx.dragging .fx-item { cursor: grabbing; }
+.fx-item.drop-before { box-shadow: inset 0 2px var(--ds-accent); }
+.fx-item.drop-after { box-shadow: inset 0 -2px var(--ds-accent); }
+.fx-body.grid .fx-item:is(.drop-before, .drop-after)::after { content: ''; position: absolute; inset-block: 0; inline-size: 2px; background: var(--ds-accent); }
+.fx-body.grid .fx-item.drop-before::after { inset-inline-start: 0; }
+.fx-body.grid .fx-item.drop-after::after { inset-inline-end: 0; }
+.fx-body.grid .fx-item:is(.drop-before, .drop-after) { box-shadow: none; }
+.fx-item.drop-inside { background: var(--ds-accent-soft); outline: 2px dashed var(--ds-accent); outline-offset: -2px; }
 
 /* icons view */
 .fx-body.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--ds-s3); align-content: start; padding: var(--ds-s3); }
